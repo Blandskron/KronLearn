@@ -1,0 +1,21 @@
+<div class="overlay" *ngIf="visible">
+  <div class="card animate-fade">
+    <button class="close-btn" (click)="visible = false">×</button>
+
+    <div class="icon">✨</div>
+    <h2>Inspiración del día</h2>
+
+    <div *ngIf="animal; else loading">
+      <h3 class="name">{{ animal.name }}</h3>
+      <p class="desc">{{ animal.description }}</p>
+
+      <ul *ngIf="animal.strengths?.length">
+        <li *ngFor="let s of animal.strengths">🌿 {{ s }}</li>
+      </ul>
+    </div>
+
+    <ng-template #loading>
+      <p class="loading">Cargando energía positiva...</p>
+    </ng-template>
+  </div>
+</div>

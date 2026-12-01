@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kronlearn-shared"
+version = "0.1.0"
+description = "Contratos compartidos, seguridad RS256/API-Key y observabilidad para KronLearn"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7.0",
+    "fastapi>=0.110.0",
+    "PyJWT[cryptography]>=2.8.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["kronlearn_shared*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

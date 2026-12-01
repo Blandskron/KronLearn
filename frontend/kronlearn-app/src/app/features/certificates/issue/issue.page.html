@@ -1,0 +1,42 @@
+<section class="wrap" aria-labelledby="title">
+  <h1 id="title">Emitir certificado (Admin)</h1>
+
+  <form (ngSubmit)="onSubmit(f)" #f="ngForm" class="form">
+    <div class="row">
+      <label class="label">user_ref</label>
+      <input class="input" name="user_ref" [(ngModel)]="form.user_ref" required />
+    </div>
+
+    <div class="row">
+      <label class="label">module_id (UUID)</label>
+      <input class="input" name="module_id" [(ngModel)]="form.module_id" required />
+    </div>
+
+    <div class="row">
+      <label class="label">Nombre alumno</label>
+      <input class="input" name="student_name" [(ngModel)]="form.student_name" required />
+    </div>
+
+    <div class="row">
+      <label class="label">Curso (opcional)</label>
+      <input class="input" name="course_name" [(ngModel)]="form.course_name" />
+    </div>
+
+    <button class="btn" [disabled]="f.invalid || loading()">
+      <span *ngIf="!loading()">Emitir</span>
+      <span *ngIf="loading()">Emitiendo…</span>
+    </button>
+  </form>
+
+  <p class="error" role="alert" *ngIf="error()">{{ error() }}</p>
+
+  <article class="card" *ngIf="result() as cert">
+    <h2>Certificado emitido ✅</h2>
+    <ul class="meta">
+      <li><strong>Alumno:</strong> {{ cert.student_name }}</li>
+      <li><strong>Curso:</strong> {{ cert.course_name }}</li>
+      <li><strong>Código:</strong> {{ cert.certificate_code }}</li>
+      <li><strong>Emitido:</strong> {{ cert.issued_at | date:'medium' }}</li>
+    </ul>
+  </article>
+</section>

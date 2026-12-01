@@ -1,0 +1,37 @@
+<div class="discusion-container" *ngIf="!cargando(); else loading">
+  <div class="pregunta">
+    <h2>💭 {{ pregunta()?.text }}</h2>
+    <p class="fecha">{{ pregunta()?.created_at | date: 'mediumDate':'':'es' }}</p>
+  </div>
+
+  <div class="respuestas">
+    <h3>Respuestas de la comunidad</h3>
+
+    <div
+      class="respuesta"
+      *ngFor="let r of respuestas(); trackBy: trackById"
+      [class.fade-in]="animando()"
+    >
+      <div class="avatar">
+        <span>{{ r.user_ref.charAt(0).toUpperCase() }}</span>
+      </div>
+      <div class="contenido">
+        <p class="username">{{ r.user_ref }}</p>
+        <p>{{ r.content }}</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="input-zone">
+    <textarea
+      [ngModel]="nuevaRespuesta()"
+      (ngModelChange)="nuevaRespuesta.set($event)"
+      placeholder="Escribe tu opinión..."
+    ></textarea>
+    <button (click)="enviarRespuesta()">Responder 🚀</button>
+  </div>
+</div>
+
+<ng-template #loading>
+  <p class="loading">Cargando pregunta del día...</p>
+</ng-template>

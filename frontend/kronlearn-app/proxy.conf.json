@@ -1,0 +1,91 @@
+{
+  "/api/auth": {
+    "target": "http://localhost:8000",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/auth": ""
+    },
+    "logLevel": "debug"
+  },
+  "/api/profile": {
+    "target": "http://localhost:8001",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/profile": ""
+    }
+  },
+  "/api/gamification": {
+    "target": "http://localhost:8002",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/gamification": ""
+    }
+  },
+  "/api/levels": {
+    "target": "http://localhost:8003",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/levels": ""
+    }
+  },
+  "/api/activities": {
+    "target": "http://localhost:8004",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/activities": ""
+    }
+  },
+  "/api/notifications": {
+    "target": "http://localhost:8005",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/notifications": ""
+    }
+  },
+  "/api/evaluation": {
+    "target": "http://localhost:8006",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/evaluation": ""
+    }
+  },
+  "/api/curriculum": {
+    "target": "http://localhost:8007",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/curriculum": ""
+    }
+  },
+  "/api/certificates": {
+    "target": "http://localhost:8008",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/certificates": ""
+    }
+  },
+  "/api/coaching": {
+    "target": "http://localhost:8020",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/coaching": ""
+    }
+  },
+  "/api/challenges": {
+    "target": "http://localhost:8030",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/api/challenges": ""
+    }
+  }
+}

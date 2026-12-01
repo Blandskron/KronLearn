@@ -1,0 +1,14 @@
+# Node / Angular
+node_modules
+dist
+.cache
+.angular
+
+# Logs
+npm-debug.log
+yarn-error.log
+
+# Sistema
+.DS_Store
+.git
+.gitignore

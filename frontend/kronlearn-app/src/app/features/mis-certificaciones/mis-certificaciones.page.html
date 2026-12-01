@@ -1,0 +1,145 @@
+<div class="certificaciones-wrapper">
+  <!-- Elementos de fondo -->
+  <div class="bg-elements">
+    <div class="logo-echo"></div>
+    <div class="logo-echo"></div>
+  </div>
+
+  <!-- Contenido Principal -->
+  <main class="main-content">
+
+    <!-- Header -->
+    <div class="page-header">
+      <button class="back-btn" (click)="goBack()">
+        ← Volver al Dashboard
+      </button>
+      <h1 class="page-title">🎓 Mis Certificaciones</h1>
+      <p class="page-subtitle">
+        Revisa tu progreso en cada certificación y los niveles que has completado
+      </p>
+    </div>
+
+    <!-- Loader -->
+    <div *ngIf="loading()" class="loader-container">
+      <div class="neural-loader">
+        <div class="neuron" *ngFor="let n of [1,2,3,4,5]"></div>
+      </div>
+      <p class="loader-text">Cargando tus certificaciones...</p>
+    </div>
+
+    <!-- Contenido -->
+    <div *ngIf="!loading()">
+      <!-- Stats Summary -->
+      <div class="stats-summary">
+        <div class="stat-card">
+          <div class="stat-icon">✅</div>
+          <div class="stat-content">
+            <div class="stat-value">{{ stats().completed }}</div>
+            <div class="stat-label">Completadas</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📚</div>
+          <div class="stat-content">
+            <div class="stat-value">{{ stats().total }}</div>
+            <div class="stat-label">Total</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📊</div>
+          <div class="stat-content">
+            <div class="stat-value">{{ stats().pct }}%</div>
+            <div class="stat-label">Progreso</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lista de Certificaciones -->
+      <div class="certificaciones-list">
+        <div *ngFor="let cert of certificaciones(); let i = index"
+             class="cert-item"
+             [class.completed]="cert.superado"
+             [class.blocked]="cert.bloqueado"
+             [class.in-progress]="!cert.superado && !cert.bloqueado">
+
+          <!-- Status Badge -->
+          <div class="cert-status-badge">
+            <span *ngIf="cert.superado" class="badge-completed">✓ Completada</span>
+            <span *ngIf="!cert.superado && !cert.bloqueado" class="badge-progress">⏳ En Progreso</span>
+            <span *ngIf="cert.bloqueado" class="badge-blocked">🔒 Bloqueada</span>
+          </div>
+
+          <!-- Cert Header -->
+          <div class="cert-header">
+            <div class="cert-number">{{ i + 1 }}</div>
+            <div class="cert-info">
+              <h3 class="cert-name">{{ cert.nombre }}</h3>
+              <p class="cert-description">{{ cert.descripcion }}</p>
+              <div class="cert-meta">
+                <span class="cert-segment">📍 Segmento: {{ cert.segmento | titlecase }}</span>
+                <span class="cert-levels">📋 {{ getNivelCompletados(cert) }}/{{ cert.niveles.length }} niveles completados</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="cert-progress-bar-container">
+            <div class="cert-progress-bar"
+                 [style.width.%]="getNivelProgress(cert)"
+                 [class.completed]="cert.superado">
+            </div>
+          </div>
+          <div class="cert-progress-label">{{ getNivelProgress(cert) }}% completado</div>
+
+          <!-- Niveles -->
+          <div class="niveles-list">
+            <h4 class="niveles-title">Niveles:</h4>
+            <div class="niveles-grid">
+              <div *ngFor="let nivel of cert.niveles"
+                   class="nivel-item"
+                   [class.completed]="nivel.superado"
+                   [class.blocked]="nivel.bloqueado">
+                <div class="nivel-icon">
+                  <span *ngIf="nivel.superado">✓</span>
+                  <span *ngIf="!nivel.superado && !nivel.bloqueado">○</span>
+                  <span *ngIf="nivel.bloqueado">🔒</span>
+                </div>
+                <div class="nivel-info">
+                  <div class="nivel-name">{{ nivel.nombre }}</div>
+                  <div class="nivel-desc">{{ nivel.descripcion }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="cert-actions">
+            <button
+              *ngIf="!cert.bloqueado"
+              class="cert-action-btn"
+              [class.completed]="cert.superado"
+              (click)="goToCursoDetalle(cert.id)">
+              <span *ngIf="cert.superado">Ver Detalles</span>
+              <span *ngIf="!cert.superado">Continuar →</span>
+            </button>
+
+            <button
+              *ngIf="cert.superado"
+              class="cert-diploma-btn"
+              (click)="verDiploma(cert.id)">
+              🎓 Ver Diploma
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mensaje si no hay certificaciones -->
+      <div *ngIf="certificaciones().length === 0" class="no-data">
+        <div class="no-data-icon">📚</div>
+        <h3>No hay certificaciones disponibles</h3>
+        <p>Completa tu perfil para acceder a las certificaciones personalizadas.</p>
+      </div>
+    </div>
+
+  </main>
+</div>

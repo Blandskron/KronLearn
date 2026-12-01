@@ -1,0 +1,72 @@
+<div class="curriculum-wrapper">
+  <!-- Background elements -->
+  <div class="bg-elements">
+    <div class="logo-echo"></div>
+    <div class="logo-echo"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="curriculum-header">
+    <div class="header-content">
+      <div class="curriculum-avatar-header">
+        <div class="neural-line"></div>
+        <div class="neural-line"></div>
+        <div class="neural-line"></div>
+        🧠
+      </div>
+      <div class="header-info">
+        <h1>CURRICULUM - Aprobar Nivel</h1>
+        <p>Control de calidad • 87% éxito en coaching</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <div class="approve-section">
+      <div class="info-card">
+        <div class="info-icon">⚖️</div>
+        <div class="info-content">
+          <h3>Revisión y Aprobación de Nivel</h3>
+          <p>CURRICULUM supervisa la calidad de los niveles generados, garantizando que cumplan con los estándares de validación antes de ser publicados.</p>
+        </div>
+      </div>
+
+      <form (ngSubmit)="go()" class="approve-form">
+        <div class="form-group">
+          <label class="form-label">ID del Nivel</label>
+          <input
+            [(ngModel)]="levelId"
+            name="levelId"
+            class="curriculum-input"
+            placeholder="Ingresa el ID del nivel..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Decisión</label>
+          <select [(ngModel)]="decision" name="decision" class="curriculum-select">
+            <option value="approved">✓ Aprobado</option>
+            <option value="changes_requested">⚡ Cambios Solicitados</option>
+            <option value="rejected">✗ Rechazado</option>
+          </select>
+        </div>
+
+        <button type="submit" class="curriculum-submit-btn">
+          <span class="btn-icon">✓</span>
+          Enviar Decisión
+        </button>
+      </form>
+
+      <div *ngIf="resp()" class="result-card">
+        <div class="result-header">
+          <span class="result-icon">✓</span>
+          <h3>Decisión Registrada</h3>
+        </div>
+        <div class="result-content">
+          <pre>{{ resp() | json }}</pre>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

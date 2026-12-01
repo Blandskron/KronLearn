@@ -1,0 +1,13 @@
+<div class="layout-wrapper" *ngIf="isAuthed()">
+  <app-topbar></app-topbar>
+
+  <div class="layout">
+    <!-- <app-sidebar></app-sidebar> -->
+
+    <main class="dashboard-content">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+</div>
+
+<app-fatigue-modal></app-fatigue-modal>

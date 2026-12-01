@@ -1,0 +1,151 @@
+<header class="topbar">
+  <div class="inner">
+
+    <!-- 🍔 Burger Menu Button (Mobile Only) -->
+    <button class="burger-btn" (click)="toggleBurgerMenu()" title="Menú">
+      <span class="burger-icon">
+        <span></span>
+        <span></span>
+        <span></span>
+      </span>
+    </button>
+
+    <div class="right">
+
+      <!-- 🏠 Dashboard -->
+      <button class="home-btn" [routerLink]="['/dashboard']" title="Volver al Dashboard">
+        🏠
+      </button>
+
+      <!-- 📘 Cursos / Niveles / Actividades -->
+      <button class="home-btn" [routerLink]="['/cursos/list']" title="Ir a Cursos">
+        📘
+      </button>
+
+      <!-- 🧩 Entrenamiento -->
+      <button class="home-btn" (click)="goToEntrenamiento()" title="Ir a Entrenamiento">
+        🧩
+      </button>
+
+      <!-- 💬 Discusión -->
+      <button class="home-btn" (click)="goToDiscusion()" title="Ir a Discusión">
+        💬
+      </button>
+      
+      <!-- 🔔 Notificaciones -->
+      <div class="stat streak" (click)="toggleModal()">
+        <span class="icon">🔔</span>
+        <span>{{ notifs().length }}</span>
+      </div>
+
+      <!-- 💎 Puntos -->
+      <div class="stat points">
+        <span class="icon">💎</span>
+        <span>{{ points()?.total_points ?? 0 }}</span>
+      </div>
+
+      <!-- Usuario -->
+      <ng-container *ngIf="userStore.user() as user">
+        <div class="user">
+          <span class="brand">{{ user.username }}</span><br>
+          <span class="username">Sesión Activa</span>
+        </div>
+      </ng-container>
+
+      <!-- 🔒 Logout -->
+      <div class="sidebar-footer">
+        <button (click)="logout()" class="logout-btn">
+          <span>Salir</span> 🔒
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- 🍔 Burger Menu Overlay (Mobile Only) -->
+<div class="burger-overlay" *ngIf="showBurgerMenu()" (click)="closeBurgerMenu()"></div>
+<nav class="burger-menu" [class.open]="showBurgerMenu()">
+  <div class="burger-header">
+    <span class="brand">KRONLEARN</span>
+    <button class="close-btn" (click)="closeBurgerMenu()">✕</button>
+  </div>
+
+  <ul class="burger-nav">
+    <li>
+      <button [routerLink]="['/dashboard']" (click)="closeBurgerMenu()">
+        <span class="icon">🏠</span>
+        <span>Dashboard</span>
+      </button>
+    </li>
+    <li>
+      <button [routerLink]="['/cursos/list']" (click)="closeBurgerMenu()">
+        <span class="icon">📘</span>
+        <span>Cursos</span>
+      </button>
+    </li>
+    <li>
+      <button (click)="goToEntrenamiento(); closeBurgerMenu()">
+        <span class="icon">🧩</span>
+        <span>Entrenamiento</span>
+      </button>
+    </li>
+    <li>
+      <button (click)="goToDiscusion(); closeBurgerMenu()">
+        <span class="icon">💬</span>
+        <span>Discusión</span>
+      </button>
+    </li>
+    <li>
+      <button (click)="toggleModal(); closeBurgerMenu()">
+        <span class="icon">🔔</span>
+        <span>Notificaciones ({{ notifs().length }})</span>
+      </button>
+    </li>
+  </ul>
+
+  <div class="burger-footer">
+    <div class="burger-stats">
+      <div class="stat-item">
+        <span class="icon">💎</span>
+        <span>{{ points()?.total_points ?? 0 }} puntos</span>
+      </div>
+      <ng-container *ngIf="userStore.user() as user">
+        <div class="stat-item">
+          <span class="icon">👤</span>
+          <span>{{ user.username }}</span>
+        </div>
+      </ng-container>
+    </div>
+    <button (click)="logout()" class="burger-logout">
+      <span>Salir</span> 🔒
+    </button>
+  </div>
+</nav>
+
+<!-- 🔔 Modal de notificaciones -->
+<div class="notif-modal" *ngIf="showModal()">
+  <h3>📬 Notificaciones</h3>
+
+  <ul class="notif-list">
+    <li *ngFor="let n of notifs()" [class.read]="n.is_read">
+      <div class="notif-icon">
+        <span *ngIf="n.type === 'module_completed'">🎉</span>
+        <span *ngIf="n.type !== 'module_completed'">📢</span>
+      </div>
+      <div class="notif-body">
+        <p class="notif-msg">{{ n.payload.message }}</p>
+        <p *ngIf="n.payload.points_awarded" class="notif-points">
+          💎 +{{ n.payload.points_awarded }} puntos
+        </p>
+        <small class="notif-date">{{ n.created_at | date: 'short' }}</small>
+      </div>
+      <button *ngIf="!n.is_read && n.id" (click)="markOne(n.id!)" class="btn tiny">
+        Leída
+      </button>
+    </li>
+  </ul>
+
+  <div *ngIf="!notifs()?.length" class="notif-empty">
+    <p>🎈 No hay notificaciones nuevas</p>
+  </div>
+</div>

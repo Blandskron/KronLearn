@@ -1,0 +1,12 @@
+<section class="resultado-wrapper">
+  <div class="feedback-box" [class.superado]="superado()">
+    <h2>
+      {{ superado() ? '🎉 Nivel aprobado' : '💪 Nivel no aprobado' }}
+    </h2>
+    <p class="feedback-text">{{ feedback() }}</p>
+  </div>
+
+  <div class="acciones">
+    <button class="btn-volver" (click)="volver()">⬅️ Volver a cursos</button>
+  </div>
+</section>

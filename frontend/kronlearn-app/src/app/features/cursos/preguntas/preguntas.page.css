@@ -1,0 +1,293 @@
+.page-wrapper {
+  padding: 2rem;
+  max-width: 800px;
+  margin: 0 auto;
+  color: #f1f5f9;
+}
+
+.pregunta-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 2rem;
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+  text-align: center;
+}
+
+.pregunta-card h2 {
+  color: #22c55e;
+  font-size: 1.2rem;
+  margin-bottom: 0.6rem;
+}
+
+.pregunta-card h3 {
+  font-size: 1.3rem;
+  color: #e2e8f0;
+  margin-bottom: 0.5rem;
+}
+
+.competencia {
+  color: #94a3b8;
+  font-style: italic;
+  margin-bottom: 1.5rem;
+}
+
+.opciones-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.opcion-btn {
+  background: #334155;
+  color: #e2e8f0;
+  border: none;
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  font-size: 1rem;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+
+.opcion-btn:hover {
+  background: #3b4252;
+}
+
+.opcion-btn.selected {
+  background: #22c55e;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.idea-box {
+  background: rgba(34, 197, 94, 0.1);
+  border-left: 3px solid #22c55e;
+  color: #a3e635;
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 8px;
+  font-style: italic;
+  animation: fadeIn 0.4s ease;
+}
+
+.acciones {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2rem;
+}
+
+.btn-pista,
+.btn-siguiente {
+  border: none;
+  border-radius: 8px;
+  padding: 0.8rem 1.2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-pista {
+  background: #3b82f6;
+  color: #fff;
+}
+
+.btn-pista:hover {
+  background: #2563eb;
+}
+
+.btn-siguiente {
+  background: #22c55e;
+  color: #0f172a;
+}
+
+.btn-siguiente:hover {
+  background: #16a34a;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 15px rgba(34, 197, 94, 0.35);
+}
+
+.loading-container {
+  text-align: center;
+  padding: 4rem 0;
+  color: #94a3b8;
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  border: 5px solid #334155;
+  border-top-color: #22c55e;
+  border-radius: 50%;
+  margin: 0 auto 1rem;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.no-questions {
+  text-align: center;
+  color: #94a3b8;
+  margin-top: 2rem;
+}
+
+.btn-volver {
+  background: #3b82f6;
+  color: #fff;
+  padding: 0.7rem 1.4rem;
+  border-radius: 8px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  margin-top: 1rem;
+}
+
+.btn-volver:hover {
+  background: #2563eb;
+}
+
+/* === ESTADO DE ENVÍO === */
+.loading-container {
+  text-align: center;
+  padding: 4rem 0;
+  color: #94a3b8;
+}
+
+.loading-container p {
+  font-size: 1.1rem;
+  margin-top: 1rem;
+  color: #e2e8f0;
+}
+
+.spinner {
+  width: 52px;
+  height: 52px;
+  border: 5px solid #334155;
+  border-top-color: #22c55e;
+  border-radius: 50%;
+  margin: 0 auto;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* === RESPONSIVO MOBILE === */
+@media (max-width: 768px) {
+  .page-wrapper {
+    padding: 1.5rem 1rem;
+  }
+
+  .pregunta-card {
+    padding: 1.5rem 1.25rem;
+  }
+
+  .pregunta-card h2 {
+    font-size: 1.1rem;
+  }
+
+  .pregunta-card h3 {
+    font-size: 1.15rem;
+    line-height: 1.4;
+  }
+
+  .competencia {
+    font-size: 0.9rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .opciones-grid {
+    gap: 0.7rem;
+  }
+
+  .opcion-btn {
+    padding: 0.8rem 0.9rem;
+    font-size: 0.95rem;
+  }
+
+  .idea-box {
+    padding: 0.85rem;
+    font-size: 0.9rem;
+  }
+
+  .acciones {
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+
+  .btn-pista,
+  .btn-siguiente,
+  .btn-volver {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+  }
+
+  .loading-container {
+    padding: 3rem 0;
+  }
+
+  .loading-container p {
+    font-size: 1rem;
+  }
+
+  .spinner {
+    width: 42px;
+    height: 42px;
+    border-width: 4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-wrapper {
+    padding: 1rem 0.75rem;
+  }
+
+  .pregunta-card {
+    padding: 1.25rem 1rem;
+  }
+
+  .pregunta-card h2 {
+    font-size: 1rem;
+  }
+
+  .pregunta-card h3 {
+    font-size: 1.05rem;
+  }
+
+  .competencia {
+    font-size: 0.85rem;
+  }
+
+  .opcion-btn {
+    padding: 0.7rem 0.8rem;
+    font-size: 0.9rem;
+  }
+
+  .btn-pista,
+  .btn-siguiente,
+  .btn-volver {
+    padding: 0.7rem 0.9rem;
+    font-size: 0.9rem;
+  }
+}

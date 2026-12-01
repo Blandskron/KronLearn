@@ -1,0 +1,61 @@
+<div class="evaluation-wrapper">
+  <!-- Background elements -->
+  <div class="bg-elements">
+    <div class="logo-echo"></div>
+    <div class="logo-echo"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="evaluation-header">
+    <div class="header-content">
+      <div class="evaluation-avatar-header">
+        <div class="orbit-ring"></div>
+        <div class="orbit-ring"></div>
+        📊
+      </div>
+      <div class="header-info">
+        <h1>EVALUATION - Generar Nivel</h1>
+        <p>Sistema de generación inteligente • Sin sesgos</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <section *ngIf="loading(); else ready" class="loading-section">
+      <app-loader />
+    </section>
+
+    <ng-template #ready>
+      <div class="generate-section">
+        <div class="info-card">
+          <div class="info-icon">🎯</div>
+          <div class="info-content">
+            <h3>Generación de Nivel Personalizado</h3>
+            <p>EVALUATION creará un nivel de evaluación adaptado al perfil del estudiante, garantizando:</p>
+            <ul>
+              <li>Evaluación sin sesgos (nivel < 0.2)</li>
+              <li>Feedback constructivo balanceado (70% positivo / 30% mejora)</li>
+              <li>Competencias medidas con precisión del 94%</li>
+            </ul>
+          </div>
+        </div>
+
+        <button (click)="generate()" class="evaluation-generate-btn">
+          <span class="btn-icon">✨</span>
+          Generar Nivel de Evaluación
+        </button>
+
+        <div *ngIf="result()" class="result-card">
+          <div class="result-header">
+            <span class="result-icon">✓</span>
+            <h3>Nivel Generado Exitosamente</h3>
+          </div>
+          <div class="result-content">
+            <pre>{{ result() | json }}</pre>
+          </div>
+        </div>
+      </div>
+    </ng-template>
+  </main>
+</div>

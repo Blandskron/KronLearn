@@ -1,0 +1,57 @@
+<div class="auth-wrapper">
+  <div
+    class="detect-container"
+    *ngIf="scenarios().length && !isProcessing(); else loadingTpl"
+  >
+    <div class="header-row">
+      <h1 class="title">🧠 Detección cognitiva</h1>
+      <div class="step">
+        Situación {{ currentIndex() + 1 }} / {{ scenarios().length }}
+      </div>
+    </div>
+
+    <div class="progress">
+      <div
+        class="progress-bar"
+        [style.width.%]="((currentIndex() + 1) / scenarios().length) * 100"
+      ></div>
+    </div>
+
+    <div class="card">
+      <h2 class="question">{{ scenarios()[currentIndex()].title }}</h2>
+      <p class="description">
+        {{ scenarios()[currentIndex()].description }}
+      </p>
+
+      <div class="options" *ngIf="!isProcessing()">
+        <button class="option-btn left" (click)="choose('option_a')" [disabled]="isProcessing()">
+          <span class="arrow">⬅️</span>
+          <span>{{ scenarios()[currentIndex()].option_a }}</span>
+        </button>
+
+        <button class="option-btn right" (click)="choose('option_b')" [disabled]="isProcessing()">
+          <span class="arrow">➡️</span>
+          <span>{{ scenarios()[currentIndex()].option_b }}</span>
+        </button>
+
+        <button class="option-btn up" (click)="choose('option_c')" [disabled]="isProcessing()">
+          <span class="arrow">⬆️</span>
+          <span>{{ scenarios()[currentIndex()].option_c }}</span>
+        </button>
+      </div>
+    </div>
+
+    <p class="helper-hint">
+      Elige la alternativa que mejor represente tu decisión en este contexto.
+    </p>
+  </div>
+
+  <ng-template #loadingTpl>
+    <div class="loading-wrap">
+      <div class="neural-loader">
+        <div class="neuron" *ngFor="let n of [1,2,3,4,5]"></div>
+      </div>
+      <p class="loading-msg">🧬 Analizando perfil cognitivo…</p>
+    </div>
+  </ng-template>
+</div>

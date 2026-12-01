@@ -1,0 +1,26 @@
+<section class="wrap" aria-labelledby="title">
+  <h1 id="title">Verificar certificado</h1>
+
+  <form (ngSubmit)="onSubmit(f)" #f="ngForm" class="form">
+    <label for="code" class="label">Código</label>
+    <input id="code" name="code" [(ngModel)]="code" required
+           class="input" placeholder="Ej: KRONLEARN-ABC123" aria-required="true"/>
+
+    <button class="btn" [disabled]="f.invalid || loading()">
+      <span *ngIf="!loading()">Verificar</span>
+      <span *ngIf="loading()">Verificando…</span>
+    </button>
+  </form>
+
+  <p class="error" role="alert" *ngIf="error()">{{ error() }}</p>
+
+  <article class="card" *ngIf="result() as cert">
+    <h2>Resultado</h2>
+    <ul class="meta">
+      <li><strong>Alumno:</strong> {{ cert.student_name }}</li>
+      <li><strong>Curso:</strong> {{ cert.course_name }}</li>
+      <li><strong>Código:</strong> {{ cert.certificate_code }}</li>
+      <li><strong>Emitido:</strong> {{ cert.issued_at | date:'medium' }}</li>
+    </ul>
+  </article>
+</section>

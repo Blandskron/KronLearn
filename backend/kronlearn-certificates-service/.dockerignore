@@ -1,0 +1,18 @@
+# Ignorar entornos virtuales
+venv/
+.env
+
+# Archivos de sistema
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Archivos de logs
+*.log
+
+# Directorios innecesarios
+.git/
+.gitignore
+Dockerfile
+docker-compose.yml

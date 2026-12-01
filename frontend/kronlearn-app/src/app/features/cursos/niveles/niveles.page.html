@@ -1,0 +1,30 @@
+<section class="page-wrapper">
+  <h1>{{ curso()?.nombre }}</h1>
+  <p>{{ curso()?.descripcion }}</p>
+
+  <div class="niveles-grid">
+    <div
+      class="nivel-card"
+      *ngFor="let n of curso()?.niveles"
+      [class.superado]="n.superado"
+      [class.bloqueado]="n.bloqueado"
+      (click)="!n.bloqueado && openPreguntas(n.id)"
+    >
+      <div class="nivel-info">
+        <h3>{{ n.nombre }}</h3>
+        <p>{{ n.descripcion }}</p>
+      </div>
+
+      <div class="nivel-footer">
+        <span>N° {{ n.orden }}</span>
+        <span
+          class="estado"
+          [class.text-green]="n.superado"
+          [class.text-gray]="n.bloqueado"
+        >
+          {{ n.superado ? '✅ Completado' : n.bloqueado ? '🔒 Bloqueado' : '🟢 Disponible' }}
+        </span>
+      </div>
+    </div>
+  </div>
+</section>

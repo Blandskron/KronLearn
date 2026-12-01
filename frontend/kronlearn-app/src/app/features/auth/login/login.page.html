@@ -1,0 +1,119 @@
+<div class="auth-wrapper">
+  <!-- 🧠 PANEL IA IZQUIERDO -->
+  <div class="ai-panel">
+    <div class="ai-header">
+      <h1 class="ai-title">KRONLEARN</h1>
+      <h2 class="ai-subtitle">Tres mentes artificiales</h2>
+      <p class="ai-description">
+        Un solo objetivo: desbloquear tu máximo potencial de liderazgo.
+      </p>
+    </div>
+
+    <h3 class="ai-section-title">Tu equipo de élite</h3>
+
+    <div class="ai-team">
+      <div class="ai-card coaching">
+        <div class="ai-icon">💫</div>
+        <div class="ai-name">COACHING</div>
+        <div class="ai-role">Mentora Empática</div>
+        <div class="ai-desc">
+          Impulsa tu motivación y mantiene tu foco emocional.
+        </div>
+      </div>
+
+      <div class="ai-card evaluation">
+        <div class="ai-icon">📊</div>
+        <div class="ai-name">EVALUATION</div>
+        <div class="ai-role">Evaluador Constructivo</div>
+        <div class="ai-desc">
+          Analiza tu progreso con precisión quirúrgica.
+        </div>
+      </div>
+
+      <div class="ai-card curriculum">
+        <div class="ai-icon">🧠</div>
+        <div class="ai-name">CURRICULUM</div>
+        <div class="ai-role">Curador Estratégico</div>
+        <div class="ai-desc">
+          Diseña tu evolución hacia el liderazgo.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 🔐 PANEL LOGIN -->
+  <div class="login-container">
+    <h1 class="login-title">
+      Tu <span class="highlight">evolución</span>
+    </h1>
+
+    <h2 class="login-subtitle">comienza aquí</h2>
+    <h2 class="login-subtitle">
+      Bienvenido. Inicia tu ruta neuroadaptativa.
+    </h2>
+
+    <!-- FORMULARIO DE ACCESO -->
+    <form
+      [formGroup]="form"
+      (ngSubmit)="submit(); $event.preventDefault()"
+      class="form"
+      autocomplete="off"
+    >
+      <!-- Usuario -->
+      <div class="input-wrapper">
+        <span class="input-icon">👤</span>
+        <input
+          type="text"
+          id="username"
+          formControlName="username"
+          placeholder="Nombre de usuario"
+          autocomplete="off"
+        />
+      </div>
+
+      <div
+        *ngIf="form.get('username')?.invalid && form.get('username')?.touched"
+        class="error-message"
+      >
+        Usuario requerido
+      </div>
+
+      <!-- Contraseña -->
+      <div class="input-wrapper">
+        <span
+          class="input-icon password-icon"
+          (click)="togglePassword()"
+          [attr.title]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+        >
+          {{ showPassword ? '🔓' : '🔒' }}
+        </span>
+
+        <input
+          [type]="showPassword ? 'text' : 'password'"
+          id="password"
+          formControlName="password"
+          placeholder="Contraseña"
+          autocomplete="off"
+        />
+      </div>
+
+      <div
+        *ngIf="form.get('password')?.invalid && form.get('password')?.touched"
+        class="error-message"
+      >
+        Contraseña requerida
+      </div>
+
+      <!-- Botón principal -->
+      <button type="submit" [disabled]="loading()">
+        {{ loading() ? 'Verificando...' : 'Acceder a KRONLEARN' }}
+      </button>
+    </form>
+
+    <!-- Registro -->
+    <p class="register-link">
+      ¿Aún no tienes cuenta?
+      <a routerLink="/register">Crea tu cuenta aquí</a>
+    </p>
+  </div>
+</div>

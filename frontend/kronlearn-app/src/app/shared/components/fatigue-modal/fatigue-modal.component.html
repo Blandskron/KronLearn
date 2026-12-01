@@ -1,0 +1,15 @@
+<div class="fatigue-backdrop" *ngIf="show()">
+  <div class="fatigue-card">
+    <h2>🧘 Pausa recomendada</h2>
+    <p class="message">{{ message() }}</p>
+
+    <div class="timer">
+      ⏳ Descanso sugerido: <strong>{{ formatTime(secondsLeft()) }}</strong>
+    </div>
+
+    <div class="actions">
+      <button class="btn-logout" (click)="logout()">Cerrar sesión</button>
+      <button class="btn-continue" (click)="continue()">Quiero continuar</button>
+    </div>
+  </div>
+</div>

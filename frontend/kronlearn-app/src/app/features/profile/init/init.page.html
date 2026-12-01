@@ -1,0 +1,109 @@
+<div class="auth-wrapper">
+  <!-- 🔍 Verificando perfil antes de mostrar formulario -->
+  <div *ngIf="checkingProfile()" class="processing-overlay">
+    <div class="neural-loader">
+      <div class="neuron" *ngFor="let n of [1,2,3,4,5,6]"></div>
+    </div>
+    <h2 class="preparing-text">🧭 Verificando tu perfil...</h2>
+    <p class="hint">Comprobando si ya existe un perfil registrado...</p>
+  </div>
+
+  <!-- 🧩 Formulario principal -->
+  <div class="login-container" *ngIf="!loading() && !checkingProfile(); else preparingTpl">
+    <h1 class="login-title">
+      <span class="highlight">🧠 Análisis Cognitivo</span>
+    </h1>
+    <p class="login-subtitle">
+      Cuéntanos qué deseas aprender hoy, tu nivel previo y tu ritmo preferido.
+    </p>
+
+    <form [formGroup]="form" (ngSubmit)="submit()" class="form">
+      <!-- Tema universal -->
+      <div class="input-wrapper">
+        <i class="input-icon">🎯</i>
+        <input
+          type="text"
+          formControlName="target_topic"
+          placeholder="¿Qué quieres aprender hoy? (ej. Python, Finanzas, Inglés)"
+        />
+      </div>
+      <div
+        class="error-message"
+        *ngIf="form.controls.target_topic.invalid && form.controls.target_topic.touched"
+      >
+        Indica una temática de al menos 2 caracteres.
+      </div>
+
+      <!-- Nivel previo -->
+      <div class="input-wrapper">
+        <i class="input-icon">📊</i>
+        <select formControlName="prior_knowledge_level" class="select-country">
+          <option value="none">Sin conocimientos previos</option>
+          <option value="beginner">Principiante</option>
+          <option value="intermediate">Intermedio</option>
+          <option value="advanced">Avanzado</option>
+        </select>
+      </div>
+
+      <!-- Ritmo -->
+      <div class="input-wrapper">
+        <i class="input-icon">⏱️</i>
+        <select formControlName="pace" class="select-country">
+          <option value="relaxed">Ritmo tranquilo</option>
+          <option value="moderate">Ritmo moderado</option>
+          <option value="intensive">Ritmo intensivo</option>
+        </select>
+      </div>
+      <!-- Edad -->
+      <div class="input-wrapper">
+        <i class="input-icon">🎂</i>
+        <input
+          type="number"
+          formControlName="age"
+          placeholder="Edad"
+          min="1"
+          max="120"
+        />
+      </div>
+      <div
+        class="error-message"
+        *ngIf="form.controls.age.invalid && form.controls.age.touched"
+      >
+        Ingresa una edad válida (1 a 120).
+      </div>
+
+      <!-- País -->
+      <div class="input-wrapper">
+        <i class="input-icon">🌍</i>
+        <select formControlName="country" class="select-country">
+          <option *ngFor="let c of latamCountries" [value]="c">{{ c }}</option>
+        </select>
+      </div>
+
+      <div class="country-hint">
+        <span *ngIf="detectingCountry()">Detectando país…</span>
+        <span *ngIf="!detectingCountry()">
+          País detectado: <strong>{{ detectedCountryName() }}</strong>.
+          Puedes cambiarlo si corresponde.
+        </span>
+      </div>
+
+      <button type="submit" [disabled]="loading() || detectingCountry()">
+        {{ loading() ? 'Creando perfil...' : 'Comenzar análisis' }}
+      </button>
+    </form>
+  </div>
+
+  <!-- 🧬 Loader al crear perfil -->
+  <ng-template #preparingTpl>
+    <div class="processing-overlay">
+      <div class="neural-loader">
+        <div class="neuron" *ngFor="let n of [1,2,3,4,5,6]"></div>
+      </div>
+      <h2 class="preparing-text">🧬 Preparando tu test cognitivo...</h2>
+      <p class="hint">
+        Analizando variables iniciales y generando escenarios personalizados…
+      </p>
+    </div>
+  </ng-template>
+</div>

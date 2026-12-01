@@ -1,0 +1,75 @@
+"""Rutas REST v1 para KRONLEARN-LEVELS-SERVICE."""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from kronlearn_shared.contracts import CourseBlueprint
+from sqlalchemy.orm import Session
+
+from app.core.security import AuthUser, get_current_user, get_internal_api_key_dep
+from app.db.session import get_db
+from app.repositories.levels_repo import LevelsRepository
+from app.schemas.level import (
+    CourseCreateIn,
+    CourseTreeOut,
+    EvaluateLevelIn,
+    EvaluateLevelOut,
+    QuestionPublicOut,
+)
+from app.services.levels_service import LevelsService
+
+router = APIRouter(tags=["levels"])
+
+
+@router.post("/levels/courses", response_model=CourseTreeOut, status_code=status.HTTP_201_CREATED)
+def create_course(
+    payload: CourseCreateIn,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+):
+    course = LevelsRepository.create_course(db, user.user_ref, payload)
+    trees = LevelsService.list_user_courses_tree(db, user.user_ref)
+    return next(t for t in trees if t.course_id == course.id)
+
+
+@router.post("/levels/courses/materialize", response_model=CourseTreeOut, status_code=status.HTTP_201_CREATED)
+def materialize_course_blueprint(
+    blueprint: CourseBlueprint,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+):
+    course = LevelsService.materialize_blueprint(db, user.user_ref, blueprint)
+    trees = LevelsService.list_user_courses_tree(db, user.user_ref)
+    return next(t for t in trees if t.course_id == course.id)
+
+
+@router.get("/levels/me", response_model=list[CourseTreeOut])
+def get_my_courses(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)):
+    return LevelsService.list_user_courses_tree(db, user.user_ref)
+
+
+@router.get("/levels/{level_id}/questions", response_model=list[QuestionPublicOut])
+def get_level_questions(
+    level_id: str,
+    db: Session = Depends(get_db),
+    _user: AuthUser = Depends(get_current_user),
+):
+    level = LevelsRepository.get_level_with_questions(db, level_id)
+    if not level:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nivel no encontrado")
+    return level.questions
+
+
+@router.post("/levels/evaluate", response_model=EvaluateLevelOut)
+async def evaluate_level(
+    payload: EvaluateLevelIn,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+):
+    return await LevelsService.evaluate_level(db, user, payload)
+
+
+@router.post("/levels/{user_ref}/generate-next", status_code=status.HTTP_202_ACCEPTED)
+def trigger_next_level(
+    user_ref: str,
+    _api_key: str = Depends(get_internal_api_key_dep()),
+):
+    return {"status": "accepted", "user_ref": user_ref}

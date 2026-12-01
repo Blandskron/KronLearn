@@ -1,0 +1,30 @@
+<section class="page-wrapper">
+  <h1>Cursos disponibles</h1>
+  <p *ngIf="loading()">Cargando...</p>
+
+  <div *ngIf="!loading()" class="cursos-list">
+    <div
+      class="curso-card"
+      *ngFor="let c of cursos()"
+      [class.bloqueado]="c.bloqueado"
+      [class.superado]="c.superado"
+      (click)="openNiveles(c)"
+    >
+      <div class="curso-info">
+        <h2>{{ c.nombre }}</h2>
+        <p>{{ c.descripcion }}</p>
+      </div>
+
+      <div class="curso-footer">
+        <span>{{ c.niveles.length }} niveles</span>
+        <span
+          class="estado"
+          [class.text-green]="c.superado"
+          [class.text-gray]="c.bloqueado"
+        >
+          {{ c.superado ? '✅ Completado' : c.bloqueado ? '🔒 Bloqueado' : '🟢 Disponible' }}
+        </span>
+      </div>
+    </div>
+  </div>
+</section>

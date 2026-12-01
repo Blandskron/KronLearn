@@ -1,0 +1,72 @@
+<section
+  class="page-wrapper"
+  *ngIf="!cargando() && !enviando(); else estadoTpl"
+>
+  <div
+    *ngIf="preguntas().length > 0; else noQuestionsTpl"
+    class="pregunta-container"
+  >
+    <div class="pregunta-card">
+      <h2>Pregunta {{ indiceActual() + 1 }} / {{ preguntas().length }}</h2>
+      <h3>{{ preguntas()[indiceActual()].pregunta }}</h3>
+      <p class="competencia">🧩 {{ preguntas()[indiceActual()].competencia }}</p>
+
+      <div class="opciones-grid">
+        <button
+          *ngFor="let opcion of ['A', 'B', 'C', 'D']"
+          class="opcion-btn"
+          [class.selected]="respuestas()[preguntas()[indiceActual()].id] === opcion"
+          (click)="seleccionar(preguntas()[indiceActual()].id, opcion)"
+        >
+          {{ obtenerRespuesta(preguntas()[indiceActual()], opcion) }}
+        </button>
+      </div>
+
+      <div class="idea-box" *ngIf="mostrarIdea()">
+        💡 <strong>Pista:</strong> {{ preguntas()[indiceActual()].idea }}
+      </div>
+
+      <div class="acciones">
+        <button class="btn-pista" (click)="toggleIdea()">
+          {{ mostrarIdea() ? 'Ocultar pista' : 'Ver pista 💡' }}
+        </button>
+
+        <button class="btn-siguiente" (click)="siguiente()">
+          {{
+            indiceActual() === preguntas().length - 1
+              ? 'Enviar respuestas 🚀'
+              : 'Siguiente ➡️'
+          }}
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 🌀 Estados de carga -->
+<ng-template #estadoTpl>
+  <div class="loading-container">
+    <div class="spinner"></div>
+    <p *ngIf="cargando()">Cargando preguntas del nivel {{ nivelId() }}...</p>
+    <p *ngIf="enviando()">Enviando tus respuestas... ✉️</p>
+  </div>
+</ng-template>
+
+<!-- ⚠️ No hay preguntas -->
+<ng-template #noQuestionsTpl>
+  <div class="no-questions">
+    <p>😅 No hay preguntas disponibles para este nivel.</p>
+    <button class="btn-volver" (click)="router.navigate(['/dashboard'])">
+      Volver al Dashboard
+    </button>
+  </div>
+</ng-template>
+
+<!-- Modal de Feedback EVALUATION -->
+<app-feedback-modal
+  *ngIf="showFeedbackModal() && feedbackData()"
+  [feedbackData]="feedbackData()!"
+  (close)="closeFeedbackModal()"
+  (startActivitiesEvent)="goToActivities()"
+  (goToDashboardEvent)="goToProgress()">
+</app-feedback-modal>

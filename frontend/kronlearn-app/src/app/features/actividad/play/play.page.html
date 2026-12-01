@@ -1,0 +1,55 @@
+<div *ngIf="!loading(); else loadingTpl" class="page-wrapper">
+  <h1>{{ current.title }}</h1>
+  <p class="question">{{ current.question }}</p>
+
+  <!-- Zona de respuesta -->
+  <div
+    cdkDropList
+    id="answerList"
+    class="drop-zone"
+    [cdkDropListData]="answer"
+    [cdkDropListConnectedTo]="['optionsList']"
+    (cdkDropListDropped)="drop($event)"
+  >
+    <div *ngIf="answer.length === 0" class="placeholder">
+      Suelta tu respuesta aquí 👇
+    </div>
+
+    <div
+      *ngFor="let opt of answer"
+      class="answer-card"
+      cdkDrag
+      [cdkDragDisabled]="true"
+    >
+      {{ opt.text }}
+    </div>
+  </div>
+
+  <!-- Opciones arrastrables -->
+  <div
+    cdkDropList
+    id="optionsList"
+    class="options-grid"
+    [cdkDropListData]="options"
+    [cdkDropListConnectedTo]="['answerList']"
+    (cdkDropListDropped)="drop($event)"
+  >
+    <div class="option-card" *ngFor="let option of options" cdkDrag>
+      {{ option.text }}
+    </div>
+  </div>
+
+  <p
+    class="feedback"
+    [class.correct]="feedback().includes('🎉')"
+    [class.wrong]="feedback().includes('❌')"
+  >
+    {{ feedback() }}
+  </p>
+</div>
+
+<ng-template #loadingTpl>
+  <div class="page-wrapper">
+    <p>Cargando preguntas...</p>
+  </div>
+</ng-template>

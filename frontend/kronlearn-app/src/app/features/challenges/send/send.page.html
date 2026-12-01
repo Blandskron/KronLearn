@@ -1,0 +1,39 @@
+<section class="auth-wrapper">
+  <div class="login-container">
+    <h2 class="login-title">🏆 Enviar Reto</h2>
+    <p class="login-subtitle">Selecciona un usuario de tu mismo nivel</p>
+
+    <div *ngIf="loading()">Cargando usuarios disponibles...</div>
+
+    <div *ngIf="!loading()">
+      <label for="userSelect">Selecciona usuario</label>
+      <select
+        id="userSelect"
+        [(ngModel)]="to_user_ref"
+        class="form-control"
+        required
+      >
+        <option value="">-- Selecciona --</option>
+        <option *ngFor="let u of availableUsers()" [value]="u.user_ref">
+          {{ u.username || u.user_ref }} — {{ u.points }} pts
+        </option>
+      </select>
+
+      <label for="message">Mensaje</label>
+      <textarea
+        id="message"
+        [(ngModel)]="message"
+        rows="3"
+        placeholder="Escribe un mensaje opcional..."
+      ></textarea>
+
+      <button
+        type="button"
+        [disabled]="sending()"
+        (click)="send()"
+      >
+        {{ sending() ? 'Enviando...' : 'Enviar Reto' }}
+      </button>
+    </div>
+  </div>
+</section>

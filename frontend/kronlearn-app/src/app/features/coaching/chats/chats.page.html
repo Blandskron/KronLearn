@@ -1,0 +1,108 @@
+<!-- coaching/chats/chats.page.html -->
+
+<section class="chat-wrapper">
+  <!-- Fondo animado sutil -->
+  <div class="bg-elements">
+    <div class="logo-echo"></div>
+    <div class="logo-echo"></div>
+  </div>
+
+  <!-- Header del Chat -->
+  <header class="chat-header">
+    <div class="header-left">
+      <div class="avatar coaching-avatar-chat">💫</div>
+      <div class="header-info">
+        <h1 class="title">{{ chatTitle() }}</h1>
+        <p class="subtitle">Activa • Adaptada a tu energía</p>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div *ngIf="emotionalState()" class="emotion-badge">
+        <span class="dot"></span>{{ emotionalState() }}
+      </div>
+      <div class="last-interaction" *ngIf="lastInteractionAt()">
+        Última interacción:
+        <strong>{{ lastInteractionAt() | date: 'short' }}</strong>
+      </div>
+    </div>
+  </header>
+
+  <!-- Chips de "key points" -->
+  <div class="keypoints" *ngIf="keyPoints().length">
+    <span class="kp-title">Enfoques de hoy:</span>
+    <div class="kp-list">
+      <span class="kp-chip" *ngFor="let k of keyPoints()">{{ k }}</span>
+    </div>
+  </div>
+
+  <!-- Caja del chat -->
+  <div class="chat-box">
+    <div class="chat-scroll">
+      <!-- Mensajes -->
+      <div
+        class="msg"
+        [class.me]="m.role === 'user'"
+        [class.assistant]="m.role === 'assistant'"
+        [class.system]="m.role === 'system'"
+        *ngFor="let m of messages()"
+      >
+        <div class="message-avatar coaching-msg-avatar" *ngIf="m.role === 'assistant'">💫</div>
+
+        <div class="message-content">
+          <div class="bubble">
+            <div class="role" *ngIf="m.role !== 'user'">
+              {{ m.role === 'assistant' ? 'COACHING' : 'Sistema' }}
+            </div>
+            <div class="content">{{ m.content }}</div>
+          </div>
+          <div class="timestamp">{{ m.at | date: 'shortTime' }}</div>
+        </div>
+      </div>
+
+      <!-- Typing indicator -->
+      <div class="typing" *ngIf="isTyping()">
+        <div class="message-avatar coaching-msg-avatar">💫</div>
+        <div class="message-content">
+          <div class="bubble typing-bubble">
+            <div class="typing-indicator">
+              <div class="typing-dot"></div>
+              <div class="typing-dot"></div>
+              <div class="typing-dot"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="composer">
+      <div class="quickbar quick-actions">
+        <button class="qbtn quick-action" (click)="quickPrompt('Hoy me siento desmotivado, ¿cómo puedo liderar mejor al equipo?')">
+          💪 Desmotivación
+        </button>
+        <button class="qbtn quick-action" (click)="quickPrompt('Quiero fomentar colaboración y confianza, ¿por dónde empiezo?')">
+          🤝 Colaboración
+        </button>
+        <button class="qbtn quick-action" (click)="quickPrompt('Ayúdame a preparar una conversación difícil con empatía.')">
+          💬 Conversación difícil
+        </button>
+      </div>
+
+      <div class="composer-row chat-input-area">
+        <textarea
+          class="input chat-input"
+          [disabled]="isSending()"
+          [(ngModel)]="inputText"
+          rows="2"
+          placeholder="Escribe con naturalidad… (Enter para enviar, Shift+Enter salto de línea)"
+          (keydown.enter)="onEnter($event)"
+        ></textarea>
+
+        <button class="send send-button" [disabled]="isSending() || !inputText().trim()" (click)="send()">
+          {{ isSending() ? '⏳' : '➤' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</section>

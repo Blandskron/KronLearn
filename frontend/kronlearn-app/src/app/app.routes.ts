@@ -1,0 +1,50 @@
+// src/app/app.routes.ts
+import { Routes } from '@angular/router';
+import { AuthGuard } from './core/auth/auth.guard';
+import { AdminGuard } from './core/auth/admin.guard';
+import { AUTH_ROUTES } from './features/auth/auth.routes';
+import { LayoutComponent } from './core/layout/layout.component';
+import { NotFoundPage } from './features/errors/not-found.page';
+import { LoginPage } from './features/auth/login/login.page';
+import { RegisterPage } from './features/auth/register/register.page';
+
+export const routes: Routes = [
+  { path: '', redirectTo: 'login', pathMatch: 'full' },
+  { path: 'login', component: LoginPage },
+  { path: 'register', component: RegisterPage },
+  ...AUTH_ROUTES,
+
+  // Autenticado
+  {
+    path: '',
+    component: LayoutComponent,
+    canActivate: [AuthGuard],
+    children: [
+      { path: 'dashboard', loadComponent: () => import('./dashboard/dashboard.page').then(m => m.DashboardPage) },
+      { path: 'mis-certificaciones', loadComponent: () => import('./features/mis-certificaciones/mis-certificaciones.page').then(m => m.MisCertificacionesPage) },
+      { path: 'profile', loadChildren: () => import('./features/profile/routes').then(m => m.PROFILE_ROUTES) },
+      { path: 'coaching', loadChildren: () => import('./features/coaching/routes').then(m => m.COACHING_ROUTES) },
+      { path: 'cursos', loadChildren: () => import('./features/cursos/routes').then(m => m.CURSOS_ROUTES) },
+      { path: 'entrenamiento', loadChildren: () => import('./features/entrenamiento/routes').then(m => m.ENTRENAMIENTO_ROUTES) },
+      { path: 'discusion', loadChildren: () => import('./features/discusion/routes').then(m => m.DISCUSION_ROUTES),},
+      { path: 'evaluation', loadChildren: () => import('./features/evaluation/routes').then(m => m.EVALUATION_ROUTES) },
+      { path: 'curriculum', canActivate: [AdminGuard], loadChildren: () => import('./features/curriculum/routes').then(m => m.CURRICULUM_ROUTES) },
+      { path: 'actividad', loadChildren: () => import('./features/actividad/routes').then(m => m.ACTIVIDAD_ROUTES) },
+      { path: 'gamification', loadChildren: () => import('./features/gamification/routes').then(m => m.GAMIFICATION_ROUTES) },
+      { path: 'challenges', loadChildren: () => import('./features/challenges/routes').then(m => m.CHALLENGES_ROUTES) },
+      { path: 'notifications', loadChildren: () => import('./features/notifications/routes').then(m => m.NOTIFICATIONS_ROUTES) },
+      { path: 'certificates', loadChildren: () => import('./features/certificates/routes').then(m => m.CERTIFICATES_ROUTES) },
+    ]
+  },
+
+  // Errores
+  { path: 'forbidden', loadComponent: () => import('./features/errors/forbidden.page').then(m => m.ForbiddenPage) },
+  { path: 'not-found', loadComponent: () => import('./features/errors/not-found.page').then(m => m.NotFoundPage) },
+
+
+  {
+    path: '**',
+    component: NotFoundPage,
+  }
+
+];

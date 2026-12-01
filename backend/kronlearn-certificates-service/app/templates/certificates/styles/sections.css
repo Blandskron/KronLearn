@@ -1,0 +1,111 @@
+/* Tipografía de títulos y textos */
+h1.recipient-name {
+  font-family: 'Times New Roman', serif;
+  font-size: 42px;
+  font-weight: bold;
+  color: #0f172a;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  font-size: 16px;
+  color: #555;
+  margin-bottom: 20px;
+}
+
+.course-details p {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+.course-name {
+  font-size: 26px;
+  font-weight: bold;
+  color: #333;
+  margin-top: 5px;
+}
+
+/* Sello decorativo */
+.seal {
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  border: 3px solid #22c55e;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background-color: rgba(255, 255, 255, 0.05);
+  margin-top: 20px;
+}
+
+.seal-text {
+  font-weight: bold;
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #e1c16e;
+}
+
+.seal-subtext {
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+/* Sección Gemini */
+.gemini-summary {
+  margin-top: 25px;
+  border-left: 3px solid #e1c16e;
+  padding-left: 15px;
+}
+
+.summary-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: #0a2d4d;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.summary-text {
+  font-size: 13px;
+  font-style: italic;
+  color: #555;
+  line-height: 1.5;
+}
+
+/* Firmas */
+.footer-signatures {
+  margin-top: 30px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.signature-block {
+  width: 45%;
+  text-align: center;
+}
+
+.signature-line {
+  border-bottom: 1px solid #ccc;
+  margin-bottom: 8px;
+}
+
+.signature-title {
+  font-size: 12px;
+  color: #777;
+}
+
+/* Verificación */
+.verification-block {
+  margin-top: auto; /* 👈 empuja este bloque al fondo del panel derecho */
+  font-size: 11px;
+  color: #555;
+  text-align: left;
+}
+
+
+.verification-block a {
+  color: #0a2d4d;
+  text-decoration: none;
+}

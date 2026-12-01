@@ -1,0 +1,14 @@
+<h2 class="titulo">Mis Puntos</h2>
+
+<section *ngIf="loading(); else ready">
+  <app-loader />
+</section>
+
+<ng-template #ready>
+  <div class="card">
+    <h3>Total acumulado</h3>
+    <p class="text-xl font-bold text-primary">
+      {{ points()?.total_points ?? 0 }} PL
+    </p>
+  </div>
+</ng-template>

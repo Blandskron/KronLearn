@@ -1,0 +1,17 @@
+<div class="page-container">
+  <h2>🔄 Cambiar Estado del Reto</h2>
+
+  <label>ID del reto:</label>
+  <input [(ngModel)]="id" placeholder="uuid del reto" />
+
+  <label>Nuevo estado:</label>
+  <select [(ngModel)]="status">
+    <option value="accepted">Aceptar</option>
+    <option value="rejected">Rechazar</option>
+    <option value="completed">Completado</option>
+  </select>
+
+  <button (click)="update()" [disabled]="loading()">Actualizar</button>
+
+  <div *ngIf="resp()">✅ {{ resp() | json }}</div>
+</div>

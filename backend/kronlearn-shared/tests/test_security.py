@@ -1,0 +1,79 @@
+"""Tests unitarios para JWT RS256 y APIKeyValidator."""
+
+from datetime import datetime, timedelta, timezone
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+
+from kronlearn_shared.security import APIKeyValidator, AuthUser, create_jwt_dependency
+
+
+def _generate_rsa_pair() -> tuple[str, str]:
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    priv_pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+    pub_pem = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("utf-8")
+    return priv_pem, pub_pem
+
+
+def test_jwt_dependency_validates_and_normalizes():
+    priv_pem, pub_pem = _generate_rsa_pair()
+    app = FastAPI()
+    get_user = create_jwt_dependency(public_key_pem=pub_pem)
+
+    @app.get("/me")
+    def me(user: AuthUser = Depends(get_user)):
+        return user.model_dump()
+
+    client = TestClient(app)
+
+    # Sin token -> 401
+    assert client.get("/me").status_code == 401
+
+    # Token válido con user_id (sin sub) -> normalizado a user_ref
+    token = jwt.encode(
+        {
+            "user_id": 42,
+            "email": "ada@kronlearn.ai",
+            "groups": ["user"],
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        },
+        priv_pem,
+        algorithm="RS256",
+    )
+    resp = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    assert resp.json()["user_ref"] == "42"
+    assert resp.json()["scopes"] == ["user"]
+
+    # Token expirado -> 401
+    expired = jwt.encode(
+        {"sub": "42", "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
+        priv_pem,
+        algorithm="RS256",
+    )
+    assert client.get("/me", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
+
+
+def test_api_key_validator_rejects_arbitrary_keys():
+    validator = APIKeyValidator(["secret-internal-key", None, ""])
+    app = FastAPI()
+
+    @app.post("/internal")
+    def internal(key: str = Depends(validator.as_dependency())):
+        return {"ok": True}
+
+    client = TestClient(app)
+    assert client.post("/internal").status_code == 401
+    assert client.post("/internal", headers={"X-API-KEY": "any-random-string"}).status_code == 403
+    assert client.post("/internal", headers={"X-API-KEY": "secret-internal-key"}).status_code == 200

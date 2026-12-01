@@ -1,0 +1,21 @@
+<section class="page-wrapper">
+  <h1>Entrenamiento de Competencias</h1>
+  <p *ngIf="cargando()">Cargando competencias...</p>
+
+  <div *ngIf="!cargando()">
+    <p *ngIf="competencias().length === 0" style="color: orange;">
+      ⚠️ No hay competencias disponibles. Total: {{ competencias().length }}
+    </p>
+
+    <div class="competencias-list">
+      <div
+        class="competencia-card"
+        *ngFor="let c of competencias()"
+        (click)="openCompetencia(c.competencia)"
+      >
+        <h2>{{ c.competencia }}</h2>
+        <p>{{ c.palabras.length }} palabras clave</p>
+      </div>
+    </div>
+  </div>
+</section>

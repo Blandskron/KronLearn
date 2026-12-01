@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Certificado - {{ app_name }}</title>
+
+  <!-- Cargar los estilos divididos -->
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/sections.css">
+</head>
+<body>
+
+  <div class="certificate-wrapper">
+    
+    <!-- Panel Izquierdo -->
+    <div class="left-panel">
+      {% if logo_svg %}
+        <div class="logo">{{ logo_svg | safe }}</div>
+      {% endif %}
+
+      <div class="issue-date">
+        <p>Emitido el:</p>
+        <p class="date">{{ issued_at.strftime('%d de %B de %Y') }}</p>
+      </div>
+
+      <div class="seal">
+        <p class="seal-text">KRONLEARN-CERTIFICATES</p>
+        <p class="seal-subtext">CERTIFIED EDUCATION</p>
+      </div>
+    </div>
+
+    <!-- Panel Derecho -->
+    <div class="right-panel">
+      <h1 class="recipient-name">{{ student_name }}</h1>
+      <p class="subtitle">ha completado satisfactoriamente los requisitos para</p>
+
+      <div class="course-details">
+        <p>CERTIFICADO DE FINALIZACIÓN</p>
+        <h2 class="course-name">{{ course_name }}</h2>
+      </div>
+
+      {% if gemini_summary %}
+      <div class="gemini-summary">
+        <h3 class="summary-title">✨ Habilidades Destacadas</h3>
+        <p class="summary-text">{{ gemini_summary }}</p>
+      </div>
+      {% endif %}
+
+      <div class="footer-signatures">
+        <div class="signature-block">
+          <div class="signature-line"></div>
+          <p class="signature-title">Instructor Principal</p>
+        </div>
+        <div class="signature-block">
+          <div class="signature-line"></div>
+          <p class="signature-title">Director de KRONLEARN certificates</p>
+        </div>
+      </div>
+
+      <!-- Bloque de verificación movido abajo -->
+      <div class="verification-block">
+        <p>Verifica este certificado en: <a href="{{ verify_url }}">{{ verify_url }}</a></p>
+        <p>Código de Certificado: <strong>{{ certificate_code }}</strong></p>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

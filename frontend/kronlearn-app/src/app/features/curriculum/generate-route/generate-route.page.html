@@ -1,0 +1,61 @@
+<div class="curriculum-wrapper">
+  <!-- Background elements -->
+  <div class="bg-elements">
+    <div class="logo-echo"></div>
+    <div class="logo-echo"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="curriculum-header">
+    <div class="header-content">
+      <div class="curriculum-avatar-header">
+        <div class="neural-line"></div>
+        <div class="neural-line"></div>
+        <div class="neural-line"></div>
+        🧠
+      </div>
+      <div class="header-info">
+        <h1>CURRICULUM - Generar Ruta</h1>
+        <p>Optimización estratégica • 78% integración</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <div class="route-section">
+      <div class="info-card">
+        <div class="info-icon">🎯</div>
+        <div class="info-content">
+          <h3>Ruta de Aprendizaje Personalizada</h3>
+          <p>CURRICULUM generará una ruta óptima basada en tu perfil cognitivo, competencias actuales y objetivos de desarrollo.</p>
+        </div>
+      </div>
+
+      <form (ngSubmit)="go()" class="route-form">
+        <label class="form-label">Payload de Configuración</label>
+        <textarea
+          [(ngModel)]="payload"
+          name="payload"
+          rows="8"
+          class="curriculum-textarea"
+          placeholder="Ingresa los datos de configuración..."
+        ></textarea>
+        <button type="submit" class="curriculum-submit-btn">
+          <span class="btn-icon">✨</span>
+          Generar Ruta Estratégica
+        </button>
+      </form>
+
+      <div *ngIf="resp()" class="result-card">
+        <div class="result-header">
+          <span class="result-icon">✓</span>
+          <h3>Ruta Generada Exitosamente</h3>
+        </div>
+        <div class="result-content">
+          <pre>{{ resp() | json }}</pre>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

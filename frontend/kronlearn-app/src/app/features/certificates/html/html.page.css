@@ -1,0 +1,8 @@
+.wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
+.form { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+.label { grid-column: 1 / -1; font-weight: 600; }
+.input { padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; }
+.btn { padding: 10px 16px; border-radius: 8px; background:#0ea5e9; color:#fff; border:0; cursor:pointer; }
+.btn[disabled] { opacity: .6; cursor: not-allowed; }
+.error { color: #b91c1c; margin-top: 12px; }
+.preview { margin-top: 16px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }

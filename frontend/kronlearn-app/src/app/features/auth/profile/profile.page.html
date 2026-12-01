@@ -1,0 +1,62 @@
+<!-- Card estilo KRONLEARN, sin cambiar tu TS -->
+<section class="page-header">
+  <h1>Mi Perfil</h1>
+</section>
+
+<!-- Card principal -->
+<section class="profile-card" *ngIf="!loading() && profile() as user; else loadingTpl">
+  <div class="card-header">
+    <div class="avatar">
+      {{ (user.username || 'U').charAt(0).toUpperCase() }}
+    </div>
+
+    <div class="title-wrap">
+      <h2 class="title">{{ user.username || 'Usuario' }}</h2>
+      <p class="subtitle">{{ user.email }}</p>
+    </div>
+
+    <span
+      class="badge"
+      [class.badge-success]="user.is_active"
+      [class.badge-danger]="!user.is_active"
+    >
+      {{ user.is_active ? 'Activo' : 'Inactivo' }}
+    </span>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="card-body">
+    <div class="row">
+      <div class="label">ID</div>
+      <div class="value">#{{ user.id }}</div>
+    </div>
+
+    <div class="row" *ngIf="user.groups?.length">
+      <div class="label">Grupos</div>
+      <div class="value chip-list">
+        <span class="chip" *ngFor="let g of user.groups">{{ g }}</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Skeleton loader minimalista (sin lógica extra) -->
+<ng-template #loadingTpl>
+  <section class="profile-card skeleton">
+    <div class="card-header">
+      <div class="avatar skeleton-box"></div>
+      <div class="title-wrap">
+        <div class="skeleton-line w-160"></div>
+        <div class="skeleton-line w-220"></div>
+      </div>
+      <span class="badge skeleton-box w-72 h-24"></span>
+    </div>
+    <div class="divider"></div>
+    <div class="card-body">
+      <div class="skeleton-line w-80"></div>
+      <div class="skeleton-line w-260"></div>
+      <div class="skeleton-line w-180"></div>
+    </div>
+  </section>
+</ng-template>

@@ -1,0 +1,18 @@
+<section class="wrap" aria-labelledby="title">
+  <h1 id="title">Certificado (HTML)</h1>
+
+  <form (ngSubmit)="onSubmit(f)" #f="ngForm" class="form">
+    <label for="code" class="label">Código</label>
+    <input id="code" name="code" [(ngModel)]="code" required
+           class="input" placeholder="Ej: KRONLEARN-ABC123" aria-required="true"/>
+
+    <button class="btn" [disabled]="f.invalid || loading()">
+      <span *ngIf="!loading()">Mostrar HTML</span>
+      <span *ngIf="loading()">Cargando…</span>
+    </button>
+  </form>
+
+  <p class="error" role="alert" *ngIf="error()">{{ error() }}</p>
+
+  <div class="preview" *ngIf="safeHtml" [innerHTML]="safeHtml"></div>
+</section>

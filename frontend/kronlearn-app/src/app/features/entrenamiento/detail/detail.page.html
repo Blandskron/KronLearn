@@ -1,0 +1,25 @@
+<section class="page-wrapper">
+  <h1>{{ competencia() }}</h1>
+  <p *ngIf="cargando()">Cargando palabras...</p>
+
+  <div *ngIf="!cargando() && palabras().length > 0" class="card-container">
+    <div
+      class="flip-card"
+      [class.flipped]="mostrandoSignificado()"
+      (click)="toggleTarjeta()"
+    >
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <h2>{{ palabras()[indice()].palabra }}</h2>
+        </div>
+        <div class="flip-card-back">
+          <p>{{ palabras()[indice()].significado }}</p>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-next" (click)="siguiente()">
+      {{ indice() < palabras().length - 1 ? 'Siguiente' : 'Volver al inicio' }}
+    </button>
+  </div>
+</section>

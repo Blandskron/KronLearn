@@ -1,0 +1,115 @@
+<div class="modal-overlay" (click)="closeModal()">
+    <div class="phone-mockup" (click)="$event.stopPropagation()">
+        <div class="phone-screen">
+            <!-- Top Bar with EVALUATION -->
+            <div class="top-bar">
+                <div class="evaluation-avatar-small">
+                    <div class="orbit-mini"></div>
+                    📊
+                </div>
+                <div class="evaluation-title">
+                    <h3>EVALUATION</h3>
+                    <p>Evaluación Completada</p>
+                </div>
+            </div>
+
+            <!-- Content -->
+            <div class="content">
+                <!-- Status Icon -->
+                <div class="status-icon">
+                    <div class="status-circle">📈</div>
+                    <div class="status-title">Progreso en Desarrollo</div>
+                    <div class="status-subtitle">Análisis basado en evidencia</div>
+                </div>
+
+                <!-- Score Card -->
+                <div class="score-card">
+                    <div class="score-label">Tu puntuación actual</div>
+                    <div class="score-display">
+                        <span class="score-value">{{ feedbackData.score }}</span>
+                        <span class="score-threshold">/ {{ feedbackData.threshold }} requerido</span>
+                    </div>
+                    <div class="score-message">
+                        Estás a {{ feedbackData.threshold - feedbackData.score }} puntos del umbral. ¡Casi lo logras!
+                    </div>
+                </div>
+
+                <!-- Positive Feedback (70%) -->
+                <div class="feedback-section positive">
+                    <div class="section-header">
+                        <span class="section-icon">✨</span>
+                        <span class="section-title positive">Lo que está funcionando bien</span>
+                    </div>
+                    <div class="feedback-text">
+                        {{ feedbackData.feedback }}
+                    </div>
+                    <ul class="feedback-list">
+                        <li *ngFor="let strength of feedbackData.strengths">
+                            <strong>{{ strength.area }}:</strong> {{ strength.detail }}
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Improvement Areas (30%) -->
+                <div class="feedback-section improvement">
+                    <div class="section-header">
+                        <span class="section-icon">🎯</span>
+                        <span class="section-title improvement">Áreas de oportunidad</span>
+                    </div>
+                    <div class="feedback-text">
+                        Basándome en el análisis de patrones, estas son las áreas específicas donde enfocarte te dará el mayor retorno:
+                    </div>
+                    <ul class="feedback-list">
+                        <li *ngFor="let area of feedbackData.growthAreas">
+                            <strong>{{ area.area }}:</strong> {{ area.detail }}
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Next Steps -->
+                <div class="next-steps">
+                    <div class="next-steps-title">
+                        🚀 Tu ruta de aprendizaje continúa
+                    </div>
+
+                    <div class="recommendation" *ngFor="let rec of feedbackData.recommendations">
+                        <div class="recommendation-title">↓ {{ rec.title }}</div>
+                        <div class="recommendation-desc">
+                            {{ rec.desc }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Preview de primera actividad -->
+                <div class="activity-preview">
+                    <div class="activity-header">
+                        <span class="activity-icon">🎯</span>
+                        <div>
+                            <div class="activity-title">Actividad 1 de 3</div>
+                            <div class="activity-subtitle">Lista para comenzar ↓</div>
+                        </div>
+                    </div>
+                    <div class="activity-desc">
+                        Análisis de caso práctico enfocado en <strong>aplicación práctica</strong> - tu principal área de oportunidad. 5 minutos estimados.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="actions">
+                <button class="btn btn-primary" (click)="$event.stopPropagation(); onStartActivities()">
+                    <span>Comenzar actividades ↓</span>
+                    <span class="btn-arrow">↓</span>
+                </button>
+                <button class="btn btn-secondary" (click)="$event.stopPropagation(); onGoToDashboard()">
+                    Ver mi progreso
+                </button>
+            </div>
+
+            <!-- Motivational Quote -->
+            <div class="motivation-quote">
+                "Cada evaluación es data que optimiza tu ruta de aprendizaje. Continúa avanzando para crecer."
+            </div>
+        </div>
+    </div>
+</div>

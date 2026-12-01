@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+SQLAlchemy
+psycopg[binary]
+pydantic
+pydantic-settings
+PyJWT[crypto]
+python-multipart
+requests

@@ -1,0 +1,132 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kronlearn_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth:
+    build: ../backend/kronlearn-auth-service
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  profile:
+    build: ../backend/kronlearn-learner-profile-service
+    ports: ["8001:8001"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gamification:
+    build: ../backend/kronlearn-gamification-service
+    ports: ["8002:8002"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_HOST: postgres
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  levels:
+    build: ../backend/kronlearn-learning-paths-service
+    ports: ["8003:8003"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      IA_LEVELS_TOKEN: ${IA_LEVELS_TOKEN:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  activities:
+    build: ../backend/kronlearn-activities-service
+    ports: ["8004:8004"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  notifications:
+    build: ../backend/kronlearn-notifications-service
+    ports: ["8005:8005"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
+      POSTGRES_HOST: postgres
+      JWT_PUBLIC_KEY_PATH: ./keys/jwt_public.pem
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  evaluation:
+    build: ../backend/kronlearn-evaluation-service
+    ports: ["8006:8006"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  curriculum:
+    build: ../backend/kronlearn-curriculum-service
+    ports: ["8007:8007"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      IA_CURRICULUM_TOKEN: ${IA_CURRICULUM_TOKEN:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  certificates:
+    build: ../backend/kronlearn-certificates-service
+    ports: ["8008:8008"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  coaching:
+    build: ../backend/kronlearn-coaching-service
+    ports: ["8020:8020"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  challenges:
+    build: ../backend/kronlearn-challenges-service
+    ports: ["8030:8030"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      IA_CHALLENGES_TOKEN: ${IA_CHALLENGES_TOKEN:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  frontend:
+    build: ../frontend/kronlearn-app
+    ports: ["4200:80"]
+    depends_on:
+      - auth
+      - profile
+      - curriculum
+      - evaluation
+      - levels
+      - activities
+      - coaching
+
+volumes:
+  pgdata:

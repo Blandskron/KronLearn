@@ -1,0 +1,76 @@
+<section class="auth-wrapper">
+  <div class="login-container">
+    <h2 class="login-title">⚔️ Mis Retos</h2>
+    <p class="login-subtitle">Desafíos enviados y recibidos</p>
+
+    <!-- Loading -->
+    <div *ngIf="loading()">Cargando...</div>
+
+    <!-- Lista de retos -->
+    <div *ngIf="!loading() && data().length === 0" class="empty-state">
+      <p>No tienes retos activos por ahora.</p>
+    </div>
+
+    <ul class="challenge-list" *ngIf="data().length > 0">
+      <li *ngFor="let ch of data(); trackBy: trackById" class="challenge-item">
+        <div class="info">
+          <div><strong>De:</strong> {{ ch.from_user_ref }}</div>
+          <div><strong>Para:</strong> {{ ch.to_user_ref }}</div>
+          <div><strong>Estado:</strong> {{ ch.status }}</div>
+          <div><strong>Fecha:</strong> {{ ch.created_at | date: 'short' }}</div>
+        </div>
+
+        <div class="actions">
+          <button
+            *ngIf="ch.status === 'sent'"
+            (click)="accept(ch.id)"
+            class="btn-accept"
+          >
+            Aceptar
+          </button>
+          <button
+            *ngIf="ch.status === 'accepted'"
+            (click)="complete(ch.id)"
+            class="btn-complete"
+          >
+            Completar
+          </button>
+        </div>
+      </li>
+    </ul>
+
+    <hr class="divider" />
+
+    <!-- Enviar nuevo reto -->
+    <h3 class="login-subtitle mt-3">🏹 Enviar nuevo reto</h3>
+
+    <div *ngIf="available().length === 0">
+      <p>No hay usuarios disponibles para desafiar.</p>
+    </div>
+
+    <div *ngIf="available().length > 0" class="form">
+      <label>Selecciona usuario</label>
+      <select [(ngModel)]="to_user_ref">
+        <option value="">-- Selecciona --</option>
+        <option *ngFor="let u of available()" [value]="u.user_ref">
+          {{ u.username || u.user_ref }} — {{ u.points }} pts
+        </option>
+      </select>
+
+      <label>Mensaje (opcional)</label>
+      <textarea
+        [(ngModel)]="message"
+        rows="2"
+        placeholder="Ej: Te desafío a completar el módulo más rápido 💥"
+      ></textarea>
+
+      <button
+        [disabled]="sending()"
+        (click)="send()"
+        class="btn-send"
+      >
+        {{ sending() ? 'Enviando...' : 'Enviar Reto' }}
+      </button>
+    </div>
+  </div>
+</section>

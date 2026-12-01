@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+SQLAlchemy
+psycopg2-binary  # PostgreSQL driver
+pydantic
+python-dotenv
+PyJWT
+cryptography
+Jinja2
+reportlab        # PDF corporativo
+WeasyPrint       # Render HTML+CSS a PDF (multiplataforma)
+PyPDF2           # Manipulación de PDFs (merge, split)
+PyPDFForm        # Rellenar formularios PDF
+requests

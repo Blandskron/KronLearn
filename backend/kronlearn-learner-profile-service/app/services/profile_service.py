@@ -1,0 +1,246 @@
+"""Motor de Motor de Perfilamiento (Perfilamiento y Diagnóstico Universal)."""
+
+import json
+import logging
+
+from fastapi import HTTPException, status
+from kronlearn_shared.contracts import CognitiveProfile, EmotionalBaseline, LearnerProfile
+from kronlearn_shared.observability import get_trace_id
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.repositories.profile_repo import ProfileRepository
+from app.schemas.profile import (
+    DiagnosticAnswersRequest,
+    ProfileFeedbackResponse,
+    ProfileInitRequest,
+    ProfileInitResponse,
+    UpdateFromIARequest,
+    age_to_band,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class ProfileAIService:
+    """Motor de Perfilamiento: identifica qué quiere aprender el usuario y construye su LearnerProfile."""
+
+    @staticmethod
+    def _client():
+        settings = get_settings()
+        if not settings.OPENAI_API_KEY:
+            return None
+        from openai import AsyncOpenAI
+
+        return AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+
+    @classmethod
+    async def _generate_scenarios(cls, req: ProfileInitRequest, band: str) -> list[dict]:
+        settings = get_settings()
+        client = cls._client()
+        if client is not None:
+            try:
+                resp = await client.chat.completions.create(
+                    model=settings.OPENAI_MODEL,
+                    temperature=settings.OPENAI_TEMPERATURE,
+                    max_tokens=settings.OPENAI_MAX_TOKENS,
+                    response_format={"type": "json_object"},
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": (
+                                "Eres el Agente de Perfilamiento y Diagnóstico de KronLearn. "
+                                "Genera 5 escenarios diagnósticos breves (sin sesgo hacia un único tema) "
+                                "para evaluar conocimientos previos, estilo cognitivo y preferencias del estudiante "
+                                "en el tema que eligió. Devuelve JSON: "
+                                '{"scenarios": [{"title": str, "description": str, "option_a": str, "option_b": str, "option_c": str}]}.'
+                            ),
+                        },
+                        {
+                            "role": "user",
+                            "content": json.dumps(
+                                {
+                                    "topic": req.target_topic,
+                                    "age_band": band,
+                                    "prior_knowledge": req.prior_knowledge_level,
+                                    "goals": req.learning_goals,
+                                },
+                                ensure_ascii=False,
+                            ),
+                        },
+                    ],
+                )
+                raw = json.loads(resp.choices[0].message.content or "{}")
+                scenarios = raw.get("scenarios", [])
+                if len(scenarios) >= 3:
+                    return scenarios[:5]
+            except Exception as exc:
+                logger.warning("Fallo LLM generando escenarios diagnósticos, usando respaldo: %s", exc)
+
+        topic = req.target_topic
+        return [
+            {
+                "title": f"Enfoque inicial en {topic}",
+                "description": f"Al comenzar un tema nuevo de {topic}, ¿cómo prefieres dar el primer paso?",
+                "option_a": "Leer los fundamentos teóricos y definiciones clave",
+                "option_b": "Probar un ejemplo práctico guiado de inmediato",
+                "option_c": "Analizar un caso real y deducir las reglas",
+            },
+            {
+                "title": f"Resolución de bloqueos en {topic}",
+                "description": f"Si te atascas con un concepto difícil de {topic}, ¿qué te ayuda más?",
+                "option_a": "Ver un esquema visual paso a paso",
+                "option_b": "Conversar o hacer preguntas hasta aclararlo",
+                "option_c": "Resolver ejercicios cortos incrementales",
+            },
+            {
+                "title": f"Ritmo y evaluación en {topic}",
+                "description": f"¿Cómo prefieres validar que dominas {topic}?",
+                "option_a": "Cuestionarios rápidos de comprobación",
+                "option_b": "Construir un mini-proyecto o solución aplicada",
+                "option_c": "Explicar el concepto con mis propias palabras",
+            },
+        ]
+
+    @classmethod
+    async def init_profile(cls, db: Session, user_ref: str, req: ProfileInitRequest) -> ProfileInitResponse:
+        trace_id = get_trace_id()
+        band = age_to_band(req.age)
+        scenarios_data = await cls._generate_scenarios(req, band)
+
+        learner = LearnerProfile(
+            trace_id=trace_id,
+            user_ref=user_ref,
+            target_topic=req.target_topic,
+            learning_goals=req.learning_goals,
+            age=req.age,
+            age_band=band,
+            prior_knowledge_level=req.prior_knowledge_level,
+            experience_summary=req.experience_summary,
+            interests=req.interests,
+            motivations=req.motivations,
+            preferred_modalities=req.preferred_modalities,
+            pace=req.pace,
+            language=req.language,
+        )
+
+        record = ProfileRepository.upsert_profile_with_scenarios(
+            db=db,
+            user_ref=user_ref,
+            full_name=req.full_name,
+            country=req.country,
+            age=req.age,
+            age_band=band,
+            target_topic=req.target_topic,
+            prior_knowledge_level=req.prior_knowledge_level,
+            pace=req.pace,
+            profile_payload=learner.model_dump(mode="json"),
+            scenarios_data=scenarios_data,
+        )
+        learner.profile_id = record.id
+        record.profile_payload = learner.model_dump(mode="json")
+        db.commit()
+        db.refresh(record)
+
+        return ProfileInitResponse(learner_profile=learner, scenarios=record.scenarios)  # type: ignore[arg-type]
+
+    @classmethod
+    async def submit_answers(
+        cls, db: Session, user_ref: str, req: DiagnosticAnswersRequest
+    ) -> ProfileFeedbackResponse:
+        record = ProfileRepository.get_by_user_ref(db, user_ref)
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Perfil no inicializado")
+
+        scenario_by_id = {s.id: s for s in record.scenarios}
+        counts = {"A": 0, "B": 0, "C": 0}
+        for ans in req.answers:
+            sc = scenario_by_id.get(ans.scenario_id)
+            if not sc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Escenario diagnóstico inválido: {ans.scenario_id}",
+                )
+            opt = ans.selected_option.upper()
+            sc.selected_option = opt
+            counts[opt] = counts.get(opt, 0) + 1
+
+        # Inferir estilo cognitivo y ritmo sin hardcoding de liderazgo ni "Moderado" fijo
+        if counts["B"] >= counts["A"] and counts["B"] >= counts["C"]:
+            style = "kinesthetic"
+            complexity = "project_based"
+            analytical = "practical"
+        elif counts["C"] > counts["A"]:
+            style = "visual"
+            complexity = "conceptual"
+            analytical = "balanced"
+        else:
+            style = "reading_writing"
+            complexity = "step_by_step"
+            analytical = "analytical"
+
+        learner = LearnerProfile(**record.profile_payload)
+        learner.profile_id = record.id
+        learner.trace_id = get_trace_id() or learner.trace_id
+        learner.cognitive_profile = CognitiveProfile(
+            learning_style=style,
+            analytical_vs_practical=analytical,
+            preferred_complexity=complexity,
+            notes=f"Preferencia diagnóstica A={counts['A']}, B={counts['B']}, C={counts['C']}",
+        )
+
+        record.profile_payload = learner.model_dump(mode="json")
+        outbox = ProfileRepository.update_profile_and_emit_outbox(
+            db=db,
+            record=record,
+            event_type="profile.learner_profile_ready",
+            trace_id=learner.trace_id,
+            outbox_payload=learner.model_dump(mode="json"),
+        )
+
+        return ProfileFeedbackResponse(
+            learner_profile=learner,
+            diagnostic_summary=(
+                f"Perfil completado para '{learner.target_topic}' (nivel {learner.prior_knowledge_level}, "
+                f"enfoque {analytical} y ritmo {learner.pace})."
+            ),
+            recommended_starting_focus=learner.learning_goals,
+            outbox_event_id=outbox.id,
+        )
+
+    @staticmethod
+    def get_my_profile(db: Session, user_ref: str) -> LearnerProfile:
+        record = ProfileRepository.get_by_user_ref(db, user_ref)
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Perfil no encontrado")
+        return LearnerProfile(**record.profile_payload)
+
+    @staticmethod
+    def update_from_ia(db: Session, req: UpdateFromIARequest) -> LearnerProfile:
+        record = ProfileRepository.get_by_user_ref(db, req.user_ref)
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Perfil objetivo no encontrado")
+
+        learner = LearnerProfile(**record.profile_payload)
+        if req.prior_knowledge_level:
+            learner.prior_knowledge_level = req.prior_knowledge_level
+            record.prior_knowledge_level = req.prior_knowledge_level
+        if req.pace:
+            learner.pace = req.pace
+            record.pace = req.pace
+        if req.emotional_state:
+            learner.emotional_baseline = EmotionalBaseline(state=req.emotional_state)  # type: ignore[arg-type]
+        if req.additional_interests:
+            learner.interests = list(dict.fromkeys(learner.interests + req.additional_interests))
+        if req.notes:
+            learner.cognitive_profile.notes = req.notes
+
+        record.profile_payload = learner.model_dump(mode="json")
+        ProfileRepository.update_profile_and_emit_outbox(
+            db=db,
+            record=record,
+            event_type="profile.updated_from_ia",
+            trace_id=get_trace_id(),
+            outbox_payload=learner.model_dump(mode="json"),
+        )
+        return learner
