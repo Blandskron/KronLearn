@@ -31,11 +31,12 @@ export class ProfileApi {
     country: string,
     target_topic = 'Aprendizaje General',
     prior_knowledge_level = 'beginner',
-    pace = 'moderate'
+    pace = 'moderate',
+    language = 'es'
   ): Observable<InitResponse> {
     return this.http.post<InitResponse>(
       `${this.BASE}/profile/init`,
-      { user_ref, age, country, target_topic, prior_knowledge_level, pace },
+      { user_ref, age, country, target_topic, prior_knowledge_level, pace, language },
       { headers: this.headers() }
     );
   }

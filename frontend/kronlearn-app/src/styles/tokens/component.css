@@ -1,0 +1,30 @@
+/* ==========================================================================
+   KronLearn Adaptive Design System — Level 3: Component Tokens
+   ========================================================================== */
+
+:root {
+  /* Buttons */
+  --kl-btn-radius: var(--radius-md);
+  --kl-btn-py: var(--space-3);
+  --kl-btn-px: var(--space-4);
+  --kl-btn-primary-bg: var(--brand-gradient);
+  --kl-btn-primary-fg: var(--kl-white);
+
+  /* Inputs & Form Controls */
+  --kl-input-bg: var(--bg-surface-elevated);
+  --kl-input-border: var(--border-subtle);
+  --kl-input-focus-border: var(--accent-primary);
+  --kl-input-radius: var(--radius-md);
+  --kl-input-height: 44px;
+
+  /* Cards (Bento & Soft UI) */
+  --kl-card-bg: var(--bg-surface);
+  --kl-card-glass-bg: var(--bg-glass);
+  --kl-card-border: var(--border-subtle);
+  --kl-card-radius: var(--radius-lg);
+  --kl-card-shadow: var(--shadow-soft);
+
+  /* Shell Navigation */
+  --kl-topbar-height: 64px;
+  --kl-sidebar-width: 248px;
+}

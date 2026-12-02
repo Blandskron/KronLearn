@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <linearGradient id="kroniWin" x1="40" y1="30" x2="200" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+  </defs>
+  <path d="M52 46L60 32L68 46" stroke="#F59E0B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="192" cy="56" r="8" fill="#F59E0B"/>
+  <circle cx="42" cy="108" r="6" fill="#F97316"/>
+  <circle cx="202" cy="128" r="6" fill="#8B5CF6"/>
+  <rect x="52" y="54" width="136" height="136" rx="44" fill="url(#kroniWin)"/>
+  <rect x="74" y="88" width="92" height="58" rx="22" fill="#0F172A"/>
+  <path d="M94 114C98 106 108 106 112 114" stroke="#4ADE80" stroke-width="5" stroke-linecap="round"/>
+  <path d="M128 114C132 106 142 106 146 114" stroke="#4ADE80" stroke-width="5" stroke-linecap="round"/>
+  <path d="M104 128C112 138 128 138 136 128" stroke="#F59E0B" stroke-width="5" stroke-linecap="round"/>
+  <polygon points="120,14 126,28 142,28 129,37 134,50 120,42 106,50 111,37 98,28 114,28" fill="#F59E0B"/>
+</svg>

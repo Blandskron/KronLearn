@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { ToastService } from '../shared/services/toast.service';
@@ -12,11 +13,11 @@ import { CursosApi, Curso, Nivel } from '../features/cursos/cursos.api';
 import { EntrenamientoApi, Competencia } from '../features/entrenamiento/entremaniento.api';
 import { AiCourseGeneratorComponent } from '../features/curriculum/components/ai-course-generator.component';
 import { AiDisclosureBadgeComponent } from '../design-system';
-import Chart from 'chart.js/auto';
 
 @Component({
   standalone: true,
   selector: 'app-dashboard',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterModule, AiCourseGeneratorComponent, AiDisclosureBadgeComponent],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.css'],
@@ -33,6 +34,7 @@ export class DashboardPage implements OnInit {
   private userStore = inject(UserStore);
   private cursosApi = inject(CursosApi);
   private entrenamientoApi = inject(EntrenamientoApi);
+  private destroyRef = inject(DestroyRef);
 
   loading = signal(true);
   aiLoading = signal(false);
@@ -48,7 +50,6 @@ export class DashboardPage implements OnInit {
   evaluationLastScore = signal<number>(0);
   evaluationStrengths = signal<{ name: string; score: number }[]>([]);
   evaluationWeeklyProgress = signal<number>(0);
-  private chart: Chart | null = null;
 
   // === CERTIFICACIONES ===
   certStats = signal<{ completed: number; total: number; pct: number }>({
@@ -71,14 +72,15 @@ export class DashboardPage implements OnInit {
 
   /** 🔍 Verifica si el usuario tiene un perfil cognitivo */
   private checkProfileStatus() {
-    localStorage.removeItem('profile');
-    this.profileApi.getMyProfile().subscribe({
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('profile');
+    }
+    this.profileApi.getMyProfile().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (profile) => {
-        if (profile && profile.id && profile.segment) {
-          console.log('🟢 Perfil existente → mostrando dashboard');
+        const p = profile as { id?: number | string; profile_id?: string; segment?: string; target_topic?: string } | null;
+        if (p && (p.profile_id || p.id) && (p.target_topic || p.segment)) {
           this.loading.set(false);
         } else {
-          console.warn('⚠️ Perfil incompleto → redirigiendo a flujo Init');
           this.toast.info('Completa tu perfil cognitivo para continuar.');
           this.router.navigateByUrl('/profile/init');
         }
@@ -159,8 +161,6 @@ export class DashboardPage implements OnInit {
 
     // Cargar datos dinámicos del último progreso
     await this.loadEvaluationDynamicData();
-
-    setTimeout(() => this.renderChart(), 0);
   }
 
   /** 📊 Carga datos dinámicos de EVALUATION desde localStorage o backend */
@@ -227,37 +227,6 @@ export class DashboardPage implements OnInit {
 
   closeEvaluationModal() {
     this.showEvaluationModal.set(false);
-    if (this.chart) {
-      this.chart.destroy();
-      this.chart = null;
-    }
-  }
-
-  private renderChart() {
-    const { done, pending } = this.stats();
-    const canvas = document.getElementById(
-      'evaluationProgressChart'
-    ) as HTMLCanvasElement | null;
-    if (!canvas) return;
-    if (this.chart) this.chart.destroy();
-
-    this.chart = new Chart(canvas, {
-      type: 'doughnut',
-      data: {
-        labels: ['Completados', 'Pendientes'],
-        datasets: [
-          {
-            data: [done, pending],
-            backgroundColor: ['#4ade80', 'rgba(148,163,184,0.2)'],
-            borderWidth: 1,
-          },
-        ],
-      },
-      options: {
-        cutout: '70%',
-        plugins: { legend: { display: false } },
-      },
-    });
   }
 
   // ===========================================================

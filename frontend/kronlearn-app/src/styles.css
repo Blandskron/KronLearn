@@ -98,3 +98,49 @@ button, .btn {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* === Shared Auth / Onboarding Shell (Design System) === */
+.auth-page-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-canvas);
+  background-image: var(--mesh-gradient);
+  color: var(--text-primary);
+}
+
+.kl-auth-topbar {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.kl-auth-brand {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.kl-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kl-back-link,
+.kl-theme-btn {
+  text-decoration: none;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+}

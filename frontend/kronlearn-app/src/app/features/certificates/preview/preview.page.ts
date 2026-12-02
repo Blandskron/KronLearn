@@ -59,6 +59,11 @@ export class CertificatePreviewPage implements OnInit {
 
     this.api.download(this.certificateCode).subscribe({
       next: (blob) => {
+        if (!blob || blob.type !== 'application/pdf') {
+          this.error.set('El archivo recibido no es un documento PDF válido.');
+          this.loading.set(false);
+          return;
+        }
         if (this.activeObjectUrl) {
           URL.revokeObjectURL(this.activeObjectUrl);
         }

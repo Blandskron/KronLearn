@@ -1,6 +1,12 @@
-export * from './theme.service';
-export * from './components/badge.component';
-export * from './components/bento-card.component';
-export * from './components/state-view.component';
-export * from './components/ai-badge.component';
-export * from './components/progress-tracker.component';
+export { ThemeService, type ThemeMode } from './theme.service';
+export { AiDisclosureBadgeComponent } from './components/ai-badge.component';
+export { BadgeComponent, type BadgeTone } from './components/badge.component';
+export { BentoCardComponent } from './components/bento-card.component';
+export { ProgressTrackerComponent } from './components/progress-tracker.component';
+export { StateViewComponent, type ViewState } from './components/state-view.component';
+export { KlButtonComponent, type KlButtonSize, type KlButtonVariant } from './atoms/kl-button.component';
+export { KlIconComponent, type KlIconCategory } from './atoms/kl-icon.component';
+export { KlSkeletonComponent } from './atoms/kl-skeleton.component';
+export { KlFormFieldComponent } from './molecules/kl-form-field.component';
+export { KlLearningPathComponent, type LearningPathNode } from './organisms/kl-learning-path.component';
+export { KlAuthLayoutComponent } from './templates/kl-auth-layout.component';

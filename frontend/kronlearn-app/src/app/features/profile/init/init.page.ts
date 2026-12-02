@@ -1,15 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { ProfileApi } from '../profile.api';
 import { InitResponse, Profile } from '../models';
 import { tokenStore } from '../../../core/auth/token.store';
+import { ArrowLeft, LucideAngularModule, SunMoon } from 'lucide-angular';
+import { ThemeService } from '../../../design-system';
 
 @Component({
   standalone: true,
   selector: 'app-profile-init',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, LucideAngularModule],
   templateUrl: './init.page.html',
   styleUrls: ['./init.page.css'],
   providers: [ProfileApi],
@@ -19,6 +21,8 @@ export class InitPage {
   private api = inject(ProfileApi);
   private router = inject(Router);
   private tokens = tokenStore();
+  readonly theme = inject(ThemeService);
+  readonly icons = { ArrowLeft, SunMoon };
 
   loading = signal(false);
   detectingCountry = signal(true);
@@ -32,10 +36,20 @@ export class InitPage {
     'Uruguay', 'Venezuela',
   ];
 
+  readonly languages = [
+    { code: 'es', label: 'Español' },
+    { code: 'en', label: 'English' },
+    { code: 'pt', label: 'Português' },
+    { code: 'fr', label: 'Français' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'it', label: 'Italiano' },
+  ];
+
   form = this.fb.group({
     target_topic: ['', [Validators.required, Validators.minLength(2)]],
     prior_knowledge_level: ['beginner', [Validators.required]],
     pace: ['moderate', [Validators.required]],
+    language: ['es', [Validators.required]],
     age: [25, [Validators.required, Validators.min(5), Validators.max(120)]],
     country: ['Chile', [Validators.required]],
   });
@@ -82,13 +96,12 @@ export class InitPage {
 
     this.api.getMyProfile().subscribe({
       next: (profile: Profile) => {
-        if (profile && profile.id && profile.segment) {
-          console.log('🟢 Perfil existente → Dashboard.');
+        const p = profile as { id?: number | string; profile_id?: string; segment?: string; target_topic?: string } | null;
+        if (p && (p.profile_id || p.id) && (p.target_topic || p.segment)) {
           localStorage.setItem('profile', JSON.stringify(profile));
-          localStorage.setItem('perfil_segmento', profile.segment);
+          localStorage.setItem('perfil_segmento', p.segment || 'alfa');
           this.router.navigateByUrl('/dashboard');
         } else {
-          console.warn('⚠️ Perfil incompleto → mostrar formulario Init.');
           this.checkingProfile.set(false);
         }
       },
@@ -112,7 +125,7 @@ export class InitPage {
 
     const token = this.tokens.accessToken();
     const user_ref = this.getUserIdFromToken(token || '');
-    const { target_topic, prior_knowledge_level, pace, age, country } = this.form.value;
+    const { target_topic, prior_knowledge_level, pace, language, age, country } = this.form.value;
 
     this.api.init(
       user_ref,
@@ -120,7 +133,8 @@ export class InitPage {
       country!,
       target_topic!,
       prior_knowledge_level || 'beginner',
-      pace || 'moderate'
+      pace || 'moderate',
+      language || 'es'
     ).subscribe({
       next: (res: any) => {
         const profileObj = res.learner_profile ?? res.profile;

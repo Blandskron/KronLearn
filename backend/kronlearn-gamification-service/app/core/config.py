@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,7 +26,10 @@ class Settings(BaseSettings):
 
     # JWT & Seguridad
     JWT_ALG: str = "RS256"
-    PUBLIC_KEY_PATH: str = "./app/keys/jwt_public.pem"
+    PUBLIC_KEY_PATH: str = Field(
+        default="./app/keys/jwt_public.pem",
+        validation_alias=AliasChoices("JWT_PUBLIC_KEY_PATH", "PUBLIC_KEY_PATH"),
+    )
     INTERNAL_API_KEYS: str = ""
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
 

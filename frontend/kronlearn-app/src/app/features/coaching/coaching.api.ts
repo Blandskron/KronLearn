@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { environment } from '../../../environments/environment';
+import { tokenStore } from '../../core/auth/token.store';
 import { firstValueFrom, Observable } from 'rxjs';
 
 export interface ChatInitRequest {
@@ -35,7 +36,7 @@ export class CoachingApi {
   private readonly BASE = `${this.services.coaching}/api/v1/chat`;
 
   private getToken(): string | null {
-    return localStorage.getItem('token');
+    return tokenStore().accessToken() || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
   }
 
   private headers(): HttpHeaders {
@@ -62,7 +63,7 @@ export class CoachingApi {
     return firstValueFrom(
       this.http.post<ChatResponse>(
         `${this.BASE}/continue`,
-        { name, text },
+        { name, message: text, text },
         { headers: this.headers() }
       )
     );

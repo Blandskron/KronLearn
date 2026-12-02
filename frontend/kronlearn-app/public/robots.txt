@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /verify
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /cursos
+Disallow: /entrenamiento
+Disallow: /evaluation
+Disallow: /curriculum
+Disallow: /coaching
+Disallow: /admin
+Disallow: /settings
+Disallow: /api/
+
+Sitemap: /sitemap.xml

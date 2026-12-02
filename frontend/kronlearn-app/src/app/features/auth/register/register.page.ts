@@ -1,16 +1,18 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AuthApi } from '../auth.api';
 import { RegisterDto, RegisterResponse } from '../models';
+import { KlAuthLayoutComponent } from '../../../design-system';
 
 @Component({
   standalone: true,
   selector: 'app-register',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './register.page.html',
   styleUrls: ['./register.page.css'],
-  imports: [CommonModule, ReactiveFormsModule, RouterModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, KlAuthLayoutComponent],
   providers: [AuthApi],
 })
 export class RegisterPage {

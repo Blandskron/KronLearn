@@ -1,15 +1,12 @@
-# Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
-
 # ===========================================
 # Dockerfile para Frontend Service
-# Angular 20 SPA + Nginx
+# Angular 20 SPA/SSG + Nginx (MIT Open Source)
 # ===========================================
 
 # ===========================================
 # Stage 1: Build Angular 20 Application
 # ===========================================
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 
 # Metadata for build stage
 LABEL maintainer="KRONLEARN Team"
@@ -25,13 +22,8 @@ RUN npm ci --legacy-peer-deps
 # Copy application source
 COPY . .
 
-# Build Angular SPA (without SSR/prerendering)
-RUN npx ng build --configuration production --ssr=false --prerender=false \
-  || npx ng build --configuration production --no-prerender \
-  || npx ng build --configuration production
-
-# Copy login index to root to avoid nginx 302 redirect
-RUN cp dist/kronlearn/browser/login/index.html dist/kronlearn/browser/index.html || true
+# Build Angular production bundle (preserves prerendered landing index.html)
+RUN npx ng build --configuration production
 
 # ===========================================
 # Stage 2: Production Nginx Server

@@ -80,7 +80,7 @@ export class CursosApi {
   private readonly BASE = `${this.services.levels}/api/v1`;
 
   private headers(): HttpHeaders {
-    const token = localStorage.getItem('token');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     let headers = new HttpHeaders({
       'Content-Type': 'application/json',
       Accept: 'application/json',

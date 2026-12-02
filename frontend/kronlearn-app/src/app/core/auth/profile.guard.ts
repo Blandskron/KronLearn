@@ -18,11 +18,10 @@ export const ProfileGuard: CanActivateFn = () => {
 
   return api.getMyProfile().pipe(
     map(profile => {
-      if (profile && profile.id && profile.segment) {
-        console.log('🟢 Perfil existente detectado, redirigiendo a dashboard.');
+      const p = profile as { id?: number | string; profile_id?: string; segment?: string; target_topic?: string } | null;
+      if (p && (p.profile_id || p.id) && (p.target_topic || p.segment)) {
         return router.parseUrl('/dashboard');
       }
-      console.warn('⚠️ Perfil incompleto → se permite continuar a Init');
       return true;
     }),
     catchError(err => {

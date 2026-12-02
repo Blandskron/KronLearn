@@ -152,6 +152,12 @@ export class TopbarComponent implements OnInit, OnDestroy {
     this.router.navigate(['/discusion']);
   }
 
+  /** 🤖 Navega al Chat de Acompañamiento y Feedback */
+  goToChat() {
+    const userName = this.userStore.user()?.username || 'Estudiante';
+    this.router.navigate(['/coaching/chats'], { queryParams: { name: userName } });
+  }
+
   logout() {
     this.authService.logout().subscribe();
   }

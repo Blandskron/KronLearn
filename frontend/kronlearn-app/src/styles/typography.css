@@ -1,0 +1,23 @@
+/* ==========================================================================
+   KronLearn Typography Foundation
+   ========================================================================== */
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--kl-text-base);
+  line-height: 1.55;
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-top: 0;
+  color: var(--text-primary);
+}
+
+code, pre, kbd {
+  font-family: var(--font-mono);
+}

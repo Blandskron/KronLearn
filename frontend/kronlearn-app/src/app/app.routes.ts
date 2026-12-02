@@ -5,13 +5,11 @@ import { AdminGuard } from './core/auth/admin.guard';
 import { AUTH_ROUTES } from './features/auth/auth.routes';
 import { LayoutComponent } from './core/layout/layout.component';
 import { NotFoundPage } from './features/errors/not-found.page';
-import { LoginPage } from './features/auth/login/login.page';
-import { RegisterPage } from './features/auth/register/register.page';
 
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/landing/landing.page').then(m => m.LandingPage), pathMatch: 'full' },
-  { path: 'login', component: LoginPage },
-  { path: 'register', component: RegisterPage },
+  { path: 'login', loadComponent: () => import('./features/auth/login/login.page').then(m => m.LoginPage) },
+  { path: 'register', loadComponent: () => import('./features/auth/register/register.page').then(m => m.RegisterPage) },
   { path: 'verify', loadComponent: () => import('./features/public-verify/public-verify.page').then(m => m.PublicVerifyPage) },
   { path: 'u/:handle', loadComponent: () => import('./features/portfolio/public-portfolio.page').then(m => m.PublicPortfolioPage) },
   ...AUTH_ROUTES,

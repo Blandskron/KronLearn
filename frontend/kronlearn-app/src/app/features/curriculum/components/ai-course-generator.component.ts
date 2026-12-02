@@ -39,6 +39,12 @@ import { ToastService } from '../../../shared/services/toast.service';
           <option value="intensive">Ritmo intensivo</option>
         </select>
 
+        <select name="language" [(ngModel)]="language" aria-label="Idioma del curso">
+          @for (lang of languages; track lang.code) {
+            <option [value]="lang.code">{{ lang.label }}</option>
+          }
+        </select>
+
         <button type="submit" class="btn btn-primary" [disabled]="generating()">
           {{ generating() ? 'Diseñando curso...' : 'Diseñar ruta adaptativa' }}
         </button>
@@ -101,6 +107,15 @@ export class AiCourseGeneratorComponent {
   readonly generating = signal(false);
   topic = '';
   pace: 'relaxed' | 'moderate' | 'intensive' = 'moderate';
+  language = 'es';
+  readonly languages = [
+    { code: 'es', label: 'Español' },
+    { code: 'en', label: 'English' },
+    { code: 'pt', label: 'Português' },
+    { code: 'fr', label: 'Français' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'it', label: 'Italiano' },
+  ];
   readonly presets = [
     'Inteligencia Artificial',
     'Programación en Python',
@@ -124,6 +139,7 @@ export class AiCourseGeneratorComponent {
           learning_goals: [`Dominar ${clean}`],
           prior_knowledge_level: 'beginner',
           pace: this.pace,
+          language: this.language,
         })
       );
       await firstValueFrom(

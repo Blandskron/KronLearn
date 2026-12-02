@@ -46,6 +46,39 @@ def get_my_courses(db: Session = Depends(get_db), user: AuthUser = Depends(get_c
     return LevelsService.list_user_courses_tree(db, user.user_ref)
 
 
+@router.get("/certificaciones")
+def list_certifications_compat(
+    segmento: str = "alfa",
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+):
+    """Compatibilidad con clientes que consultan certificaciones por segmento."""
+    trees = LevelsService.list_user_courses_tree(db, user.user_ref)
+    certificaciones = [
+        {
+            "id": t.course_id,
+            "nombre": t.title,
+            "segmento": segmento.capitalize(),
+            "descripcion": t.topic,
+            "superado": t.completed,
+            "bloqueado": False,
+            "niveles": [
+                {
+                    "id": lvl.id,
+                    "nombre": lvl.title,
+                    "descripcion": None,
+                    "orden": lvl.order_index,
+                    "superado": lvl.passed,
+                    "bloqueado": lvl.locked,
+                }
+                for lvl in t.levels
+            ],
+        }
+        for t in trees
+    ]
+    return {"segmento": segmento, "certificaciones": certificaciones}
+
+
 @router.get("/levels/{level_id}/questions", response_model=list[QuestionPublicOut])
 def get_level_questions(
     level_id: str,

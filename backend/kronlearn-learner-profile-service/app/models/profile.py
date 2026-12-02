@@ -29,6 +29,7 @@ class LearnerProfileRecord(Base):
     target_topic: Mapped[str] = mapped_column(String(255), nullable=False)
     prior_knowledge_level: Mapped[str] = mapped_column(String(32), nullable=False, default="beginner")
     pace: Mapped[str] = mapped_column(String(32), nullable=False, default="moderate")
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="es")
     profile_payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

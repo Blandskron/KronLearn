@@ -46,6 +46,7 @@ async def generate_route(
         learning_goals=payload.learning_goals,
         prior_knowledge_level=payload.prior_knowledge_level,
         pace=payload.pace,
+        language=payload.language,
     )
     return await CurriculumAIService.design_course(db, profile)
 

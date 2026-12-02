@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 EmotionType = Literal["neutral", "motivado", "estresado", "triste", "calmado", "ansioso", "resiliente", "frustrado"]
 
@@ -32,7 +32,7 @@ class ChatInitRequest(BaseModel):
 
 
 class ChatContinueRequest(BaseModel):
-    message: str = Field(..., min_length=1)
+    message: str = Field(..., min_length=1, validation_alias=AliasChoices("message", "text"))
     topic: str | None = None
 
 

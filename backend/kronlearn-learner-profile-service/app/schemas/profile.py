@@ -3,7 +3,7 @@
 from typing import Literal
 
 from kronlearn_shared.contracts import LearnerProfile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def age_to_band(age: int | None) -> Literal["child", "teen", "young_adult", "adult", "senior", "unspecified"]:
@@ -61,6 +61,15 @@ class ProfileInitResponse(BaseModel):
 class DiagnosticAnswerItem(BaseModel):
     scenario_id: str
     selected_option: Literal["A", "B", "C", "a", "b", "c"]
+
+    @field_validator("selected_option", mode="before")
+    @classmethod
+    def normalize_option(cls, value: object) -> object:
+        if isinstance(value, str):
+            clean = value.strip().lower()
+            mapping = {"option_a": "A", "option_b": "B", "option_c": "C", "a": "A", "b": "B", "c": "C"}
+            return mapping.get(clean, value)
+        return value
 
 
 class DiagnosticAnswersRequest(BaseModel):

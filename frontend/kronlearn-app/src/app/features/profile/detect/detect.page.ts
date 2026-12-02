@@ -36,10 +36,15 @@ export class DetectPage {
   choose(option: 'option_a' | 'option_b' | 'option_c') {
     if (this.isProcessing()) return; // bloquear clicks mientras procesa
 
+    const optionMap: Record<'option_a' | 'option_b' | 'option_c', 'A' | 'B' | 'C'> = {
+      option_a: 'A',
+      option_b: 'B',
+      option_c: 'C',
+    };
     const current = this.scenarios()[this.currentIndex()];
     this.answers.update((arr) => [
       ...arr,
-      { scenario_id: current.id, selected_option: option },
+      { scenario_id: current.id, selected_option: optionMap[option] },
     ]);
 
     if (this.currentIndex() < this.scenarios().length - 1) {
@@ -58,8 +63,23 @@ export class DetectPage {
     };
 
     this.api.submitAnswers(payload).subscribe({
-      next: (res) => {
-        localStorage.setItem('feedback', JSON.stringify(res.feedback));
+      next: (res: {
+        feedback?: unknown;
+        diagnostic_summary?: string;
+        recommended_starting_focus?: string[];
+        learner_profile?: unknown;
+      }) => {
+        if (res.learner_profile) {
+          localStorage.setItem('profile', JSON.stringify(res.learner_profile));
+        }
+        localStorage.setItem(
+          'feedback',
+          JSON.stringify({
+            diagnostic_summary: res.diagnostic_summary ?? '',
+            recommended_starting_focus: res.recommended_starting_focus ?? [],
+            legacy: res.feedback ?? null,
+          })
+        );
         this.router.navigateByUrl('/profile/finalize');
       },
       error: (err) => {

@@ -56,6 +56,7 @@ class ProfileRepository:
                 target_topic=target_topic,
                 prior_knowledge_level=prior_knowledge_level,
                 pace=pace,
+                language=str(profile_payload.get("language") or "es")[:16],
                 profile_payload=profile_payload,
             )
             db.add(record)

@@ -1,0 +1,102 @@
+/* ==========================================================================
+   KronLearn Adaptive Design System — Level 2: Semantic Tokens (WCAG 2.2 AA)
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces & Text */
+  --bg-canvas: var(--kl-slate-900);
+  --bg-surface: var(--kl-slate-850);
+  --bg-surface-elevated: var(--kl-slate-800);
+  --bg-glass: rgba(22, 32, 54, 0.78);
+  --border-subtle: rgba(248, 250, 252, 0.12);
+  --border-strong: rgba(96, 165, 250, 0.45);
+  --text-primary: var(--kl-slate-50);
+  --text-secondary: var(--kl-slate-300);
+  --text-muted: var(--kl-slate-400);
+
+  /* Semantic Accents & Status (contrast >= 4.5:1 on Dark) */
+  --accent-primary: var(--kl-blue-400);
+  --accent-primary-solid: var(--kl-blue-600);
+  --accent-primary-hover: var(--kl-blue-500);
+  --accent-ai: var(--kl-violet-400);
+  --status-success: var(--kl-green-500);
+  --status-success-text: var(--kl-green-400);
+  --status-warning: var(--kl-amber-500);
+  --status-warning-text: var(--kl-amber-400);
+  --status-energy: var(--kl-coral-500);
+  --status-energy-text: var(--kl-coral-400);
+  --status-danger: var(--kl-red-600);
+  --status-danger-text: var(--kl-red-400);
+
+  /* Shadows & Gradients */
+  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
+  --shadow-glow: 0 0 24px rgba(37, 99, 235, 0.32);
+  --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.45);
+  --brand-gradient: linear-gradient(135deg, var(--kl-blue-600), var(--kl-violet-500));
+  --mesh-gradient:
+    radial-gradient(at 15% 10%, rgba(37, 99, 235, 0.18) 0px, transparent 45%),
+    radial-gradient(at 85% 15%, rgba(139, 92, 246, 0.14) 0px, transparent 42%),
+    radial-gradient(at 50% 90%, rgba(34, 197, 94, 0.08) 0px, transparent 45%);
+
+  /* Legacy Compatibility Aliases (retained during Cycles 2-7 migration) */
+  --kron-indigo: var(--accent-primary);
+  --kron-indigo-hover: var(--accent-primary-hover);
+  --learning-violet: var(--kl-violet-500);
+  --knowledge-cyan: var(--kl-cyan-400);
+  --mastery-emerald: var(--status-success);
+  --achievement-gold: var(--status-warning);
+  --danger-rose: var(--status-danger-text);
+  --kron-midnight: var(--kl-slate-900);
+  --deep-slate: var(--kl-slate-850);
+  --learning-white: var(--kl-slate-50);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces & Text */
+  --bg-canvas: var(--kl-slate-50);
+  --bg-surface: var(--kl-white);
+  --bg-surface-elevated: var(--kl-slate-100);
+  --bg-glass: rgba(255, 255, 255, 0.84);
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(37, 99, 235, 0.45);
+  --text-primary: var(--kl-slate-900);
+  --text-secondary: var(--kl-slate-700);
+  --text-muted: var(--kl-slate-600);
+
+  /* Semantic Accents & Status (contrast >= 4.5:1 on Light) */
+  --accent-primary: var(--kl-blue-600);
+  --accent-primary-solid: var(--kl-blue-600);
+  --accent-primary-hover: var(--kl-blue-700);
+  --accent-ai: var(--kl-violet-600);
+  --status-success: var(--kl-green-600);
+  --status-success-text: var(--kl-green-700);
+  --status-warning: var(--kl-amber-500);
+  --status-warning-text: var(--kl-amber-700);
+  --status-energy: var(--kl-coral-500);
+  --status-energy-text: var(--kl-coral-700);
+  --status-danger: var(--kl-red-600);
+  --status-danger-text: var(--kl-red-600);
+
+  /* Shadows & Gradients */
+  --shadow-soft: 0 8px 28px rgba(15, 23, 42, 0.08);
+  --shadow-glow: 0 4px 18px rgba(37, 99, 235, 0.22);
+  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.35);
+  --brand-gradient: linear-gradient(135deg, var(--kl-blue-600), var(--kl-violet-600));
+  --mesh-gradient:
+    radial-gradient(at 15% 10%, rgba(37, 99, 235, 0.08) 0px, transparent 45%),
+    radial-gradient(at 85% 15%, rgba(139, 92, 246, 0.07) 0px, transparent 42%);
+
+  /* Legacy Compatibility Aliases */
+  --kron-indigo: var(--accent-primary);
+  --kron-indigo-hover: var(--accent-primary-hover);
+  --learning-violet: var(--kl-violet-600);
+  --knowledge-cyan: var(--kl-cyan-600);
+  --mastery-emerald: var(--status-success-text);
+  --achievement-gold: var(--status-warning-text);
+  --danger-rose: var(--status-danger-text);
+}

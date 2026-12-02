@@ -35,16 +35,18 @@ export interface InitResponse {
 }
 
 export interface AnswerItem {
-  scenario_id: number;
-  selected_option: 'option_a' | 'option_b' | 'option_c';
+  scenario_id: string | number;
+  selected_option: 'A' | 'B' | 'C' | 'option_a' | 'option_b' | 'option_c';
 }
 
 export interface AnswersPayload {
-  profile_id: number;
+  profile_id?: string | number;
   answers: AnswerItem[];
 }
 
 export interface FeedbackResponse {
-  profile: Profile;
-  feedback: Feedback;
+  profile?: Profile;
+  learner_profile?: Profile;
+  feedback?: Feedback;
+  diagnostic_summary?: string;
 }

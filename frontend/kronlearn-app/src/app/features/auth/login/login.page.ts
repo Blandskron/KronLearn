@@ -1,7 +1,7 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router, RouterModule  } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { AuthApi } from '../auth.api';
 import { UserStore } from '../../../core/state/user.store';
 import { LoginDto, LoginResponse } from '../models';
@@ -9,16 +9,18 @@ import { tokenStore } from '../../../core/auth/token.store';
 import { ToastService } from '../../../shared/services/toast.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { StorageUtil } from '../../../utils/storage';
+import { KlAuthLayoutComponent } from '../../../design-system';
 
 @Component({
   standalone: true,
   selector: 'app-login',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.page.html',
   styleUrls: [
     './login-layout.css',
     './login-ai-panel.css'
   ],
-  imports: [CommonModule, ReactiveFormsModule, RouterModule ],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, KlAuthLayoutComponent],
   providers: [AuthApi],
 })
 export class LoginPage implements OnInit {

@@ -1,5 +1,6 @@
 """Lógica de progresión por curso, evaluación en servidor y emisión de certificados."""
 
+from datetime import datetime, timezone
 import logging
 
 import httpx
@@ -7,6 +8,7 @@ from fastapi import HTTPException, status
 from kronlearn_shared.contracts import CourseBlueprint
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.security import AuthUser
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -40,10 +42,26 @@ class LevelsService:
 
     @classmethod
     def materialize_blueprint(cls, db: Session, user_ref: str, blueprint: CourseBlueprint) -> Course:
+        has_rubrics_table = inspect(db.get_bind()).has_table("rubrics")
         levels_in: list[LevelSeedIn] = []
         order = 1
         for mod in sorted(blueprint.modules, key=lambda m: m.order):
             for lvl in sorted(mod.levels, key=lambda item: item.order):
+                if has_rubrics_table and lvl.rubric and lvl.rubric.rubric_id:
+                    db.execute(
+                        text(
+                            "INSERT INTO rubrics (id, title, passing_threshold, evaluation_methodology, created_at) "
+                            "VALUES (:id, :title, :passing_threshold, :evaluation_methodology, :created_at) "
+                            "ON CONFLICT (id) DO NOTHING"
+                        ),
+                        {
+                            "id": lvl.rubric.rubric_id,
+                            "title": lvl.rubric.title,
+                            "passing_threshold": lvl.rubric.passing_threshold,
+                            "evaluation_methodology": lvl.rubric.evaluation_methodology,
+                            "created_at": datetime.now(timezone.utc),
+                        },
+                    )
                 obj = lvl.learning_objectives[0] if lvl.learning_objectives else lvl.title
                 starter_q = QuestionSeedIn(
                     prompt=f"¿Cuál es el enfoque principal del nivel '{lvl.title}'?",

@@ -32,6 +32,11 @@
         <span class="kl-nav-label">Foro</span>
       </button>
 
+      <button type="button" class="home-btn kl-nav-btn" (click)="goToChat()" title="Chat con Tutor IA" aria-label="Abrir Chat con Tutor IA">
+        <lucide-icon [img]="icons.BrainCircuit" [size]="17" />
+        <span class="kl-nav-label">Tutor IA</span>
+      </button>
+
       @if (userStore.groups().includes('admin') || userStore.groups().includes('curriculum:admin')) {
         <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/admin']" title="Consola de Administración" aria-label="Consola de Administración">
           <lucide-icon [img]="icons.Settings" [size]="17" />

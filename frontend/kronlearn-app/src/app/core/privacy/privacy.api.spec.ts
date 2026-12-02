@@ -31,7 +31,7 @@ describe('PrivacyApiService', () => {
   it('envía credenciales HttpOnly al exportar datos del perfil', async () => {
     const promise = service.exportProfileData();
     const req = httpMock.expectOne((r) => r.url.endsWith('/api/v1/privacy/export'));
-    expect(req.request.withCredentials).toBeTrue();
+    expect(req.request.withCredentials).toBe(true);
     req.flush({ user_ref: 'u-1', profile: null, consents: [] });
     const res = await promise;
     expect(res['user_ref']).toBe('u-1');

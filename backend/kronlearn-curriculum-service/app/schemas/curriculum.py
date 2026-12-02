@@ -28,6 +28,7 @@ class GenerateRouteRequest(BaseModel):
     learning_goals: list[str] = Field(default_factory=lambda: ["Dominar fundamentos y práctica"])
     prior_knowledge_level: Literal["none", "beginner", "intermediate", "advanced"] = "beginner"
     pace: Literal["relaxed", "moderate", "intensive"] = "moderate"
+    language: str = Field(default="es", min_length=2, max_length=16)
 
 
 class QuickTrainingCreate(BaseModel):

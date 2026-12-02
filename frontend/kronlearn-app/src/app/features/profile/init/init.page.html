@@ -1,3 +1,23 @@
+<div class="auth-page-shell">
+  <header class="kl-auth-topbar">
+    <a routerLink="/" class="kl-auth-brand">KRONLEARN</a>
+    <div class="kl-auth-actions">
+      <button
+        type="button"
+        class="btn btn-secondary kl-theme-btn"
+        (click)="theme.cycleMode()"
+        [attr.aria-label]="'Cambiar tema, actual: ' + theme.resolvedTheme()"
+        [title]="'Tema: ' + theme.resolvedTheme()"
+      >
+        <lucide-icon [img]="icons.SunMoon" [size]="16" />
+      </button>
+      <a routerLink="/" class="btn btn-secondary kl-back-link">
+        <lucide-icon [img]="icons.ArrowLeft" [size]="16" />
+        <span>Volver al inicio</span>
+      </a>
+    </div>
+  </header>
+
 <div class="auth-wrapper">
   <!-- 🔍 Verificando perfil antes de mostrar formulario -->
   <div *ngIf="checkingProfile()" class="processing-overlay">
@@ -48,10 +68,18 @@
       <!-- Ritmo -->
       <div class="input-wrapper">
         <i class="input-icon">⏱️</i>
-        <select formControlName="pace" class="select-country">
+        <select formControlName="pace" class="select-country" aria-label="Ritmo de aprendizaje">
           <option value="relaxed">Ritmo tranquilo</option>
           <option value="moderate">Ritmo moderado</option>
           <option value="intensive">Ritmo intensivo</option>
+        </select>
+      </div>
+
+      <!-- Idioma del curso -->
+      <div class="input-wrapper">
+        <i class="input-icon">🌐</i>
+        <select formControlName="language" class="select-country" aria-label="Idioma del curso">
+          <option *ngFor="let lang of languages" [value]="lang.code">{{ lang.label }}</option>
         </select>
       </div>
       <!-- Edad -->
@@ -106,4 +134,5 @@
       </p>
     </div>
   </ng-template>
+</div>
 </div>

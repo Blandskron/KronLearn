@@ -1,121 +1,43 @@
-<div class="phone-mockup">
-    <div class="phone-screen">
-        <!-- Top Bar -->
-        <div class="top-bar">
-            <div class="header-row">
-                <div class="curriculum-avatar-small">
-                    <div class="neural-mini"></div>
-                    <div class="neural-mini"></div>
-                    🧠
-                </div>
-                <div class="curriculum-title">
-                    <h3>CURRICULUM</h3>
-                    <p>Supervisor Estratégico</p>
-                </div>
-                <div class="confidence-badge">92% precisión</div>
-            </div>
+<kl-auth-layout backRoute="/dashboard" backLabel="Ir al Dashboard">
+  <section class="kl-finalize-wrap">
+    <kl-bento-card
+      title="Diagnóstico Completado"
+      [subtitle]="'Ruta preparada para: ' + profile().target_topic"
+      [glass]="true"
+    >
+      <div class="kl-finalize-hero">
+        <kl-icon name="kroni-celebrating" category="mascot" [size]="96" [decorative]="false" label="Mascota Kroni celebrando" />
+        <div class="kl-finalize-badges">
+          <kl-badge tone="indigo">Nivel: {{ profile().prior_knowledge_level }}</kl-badge>
+          <kl-badge tone="cyan">Ritmo: {{ profile().pace }}</kl-badge>
+          <kl-badge tone="emerald">Idioma: {{ profile().language | uppercase }}</kl-badge>
         </div>
+      </div>
 
-        <!-- Content -->
-        <div class="content" *ngIf="feedback() as fb; else noData">
-            <!-- Success Section -->
-            <div class="success-section">
-                <div class="success-icon">✨</div>
-                <div class="success-title">Análisis Completado</div>
-                <div class="success-subtitle">
-                    Hemos identificado tu perfil cognitivo y competencias de liderazgo con alta precisión
-                </div>
-            </div>
+      <div class="kl-finalize-summary">
+        <h3>Resumen de tu Perfil de Aprendizaje</h3>
+        <p>{{ feedback().diagnostic_summary }}</p>
+      </div>
 
-            <!-- Cognitive Profile -->
-            <div class="profile-card">
-                <div class="profile-header">
-                    <div class="profile-icon">🧠</div>
-                    <div class="profile-title">
-                        <h4>Tu Perfil Cognitivo</h4>
-                        <p>Detectado con 92% de confianza</p>
-                    </div>
-                    <div class="profile-badge">{{ profile().segment | uppercase }}</div>
-                </div>
-
-                <div class="profile-description">
-                    <strong>Perfil general:</strong> {{ fb.summary.perfil || 'Sin datos disponibles.' }}
-                </div>
-
-                <div class="characteristics">
-                    <span class="characteristic-tag">🎯 Equilibrado</span>
-                    <span class="characteristic-tag">🔍 Analítico</span>
-                    <span class="characteristic-tag">💡 Reflexivo</span>
-                    <span class="characteristic-tag">📈 Adaptable</span>
-                </div>
-            </div>
-
-            <!-- Leadership Competencies -->
-            <div class="section-title">
-                💎 Competencias de Liderazgo Identificadas
-            </div>
-
-            <div class="competency-card">
-                <div class="competency-header">
-                    <div class="competency-icon">💖</div>
-                    <div class="competency-content">
-                        <div class="competency-name">Liderazgo emocional</div>
-                        <div class="competency-description">
-                            {{ fb.summary.liderazgo_emocional || 'Sin datos disponibles.' }}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="competency-card">
-                <div class="competency-header">
-                    <div class="competency-icon">⚖️</div>
-                    <div class="competency-content">
-                        <div class="competency-name">Toma de decisiones éticas</div>
-                        <div class="competency-description">
-                            {{ fb.summary.toma_de_decisiones_eticas || 'Sin datos disponibles.' }}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="competency-card">
-                <div class="competency-header">
-                    <div class="competency-icon">💬</div>
-                    <div class="competency-content">
-                        <div class="competency-name">Comunicación efectiva</div>
-                        <div class="competency-description">
-                            {{ fb.summary.comunicacion_efectiva || 'Sin datos disponibles.' }}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Next Steps -->
-            <div class="next-steps-box">
-                <div class="next-steps-title">
-                    🚀 Tu Ruta Personalizada
-                </div>
-                <div class="next-steps-text">
-                    Basado en tu perfil {{ profile().segment | uppercase }} y competencias identificadas, he optimizado una ruta de aprendizaje que maximizará tu potencial. Comenzaremos fortaleciendo tu liderazgo emocional, seguido por tu toma de decisiones estratégicas.
-                </div>
-            </div>
+      @if (feedback().recommended_starting_focus.length > 0) {
+        <div class="kl-finalize-focus">
+          <h4>Focos Recomendados para Comenzar</h4>
+          <ul>
+            @for (item of feedback().recommended_starting_focus; track item) {
+              <li>{{ item }}</li>
+            }
+          </ul>
         </div>
+      }
 
-        <ng-template #noData>
-            <div class="content">
-                <p class="loading-msg">No se encontró información de feedback.</p>
-            </div>
-        </ng-template>
-
-        <!-- Actions -->
-        <div class="actions">
-            <button class="btn btn-primary" (click)="startJourney()">
-                Comenzar mi journey →
-            </button>
-            <button class="btn btn-secondary" (click)="goToDashboard()">
-                Ir al dashboard
-            </button>
-        </div>
-    </div>
-</div>
+      <div class="kl-finalize-actions">
+        <button type="button" class="btn btn-primary" (click)="goToDashboard()">
+          Ir a mi Dashboard
+        </button>
+        <button type="button" class="btn btn-secondary" (click)="startJourney()">
+          Explorar mis Cursos
+        </button>
+      </div>
+    </kl-bento-card>
+  </section>
+</kl-auth-layout>

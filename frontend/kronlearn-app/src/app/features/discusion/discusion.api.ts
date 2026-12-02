@@ -15,7 +15,7 @@ export class DiscusionApi {
   private readonly BASE = `${this.services.evaluation}/forum`;
 
   private headers(): HttpHeaders {
-    const token = localStorage.getItem('token');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     let headers = new HttpHeaders({
       Accept: 'application/json',
     });
@@ -37,10 +37,9 @@ export class DiscusionApi {
     await firstValueFrom(
       this.http.post(
         `${this.BASE}/current/answer`,
-        {},
+        { content },
         {
-          headers: this.headers(),
-          params: { content },
+          headers: this.headers().set('Content-Type', 'application/json'),
         }
       )
     );

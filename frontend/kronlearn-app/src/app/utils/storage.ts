@@ -3,7 +3,7 @@ export class StorageUtil {
     return typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined';
   }
 
-  static setSession(key: string, value: any): void {
+  static setSession(key: string, value: unknown): void {
     if (this.isBrowser()) sessionStorage.setItem(key, JSON.stringify(value));
   }
 
@@ -21,7 +21,7 @@ export class StorageUtil {
     if (this.isBrowser()) sessionStorage.clear();
   }
 
-  static setLocal(key: string, value: any): void {
+  static setLocal(key: string, value: unknown): void {
     if (this.isBrowser()) localStorage.setItem(key, JSON.stringify(value));
   }
 
