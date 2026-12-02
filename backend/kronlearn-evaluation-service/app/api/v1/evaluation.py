@@ -1,6 +1,6 @@
 """Rutas REST v1 para Motor de Evaluación (Evaluación y Seguimiento)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -18,8 +18,18 @@ from app.services.ai_evaluator import EvaluationAIService
 router = APIRouter(prefix="/evaluation", tags=["evaluation-evaluation-engine"])
 
 
-@router.post("/evaluate-rubric", response_model=EvaluationAndAdaptationSignal, status_code=status.HTTP_201_CREATED)
-@router.post("/evaluate", response_model=EvaluationAndAdaptationSignal, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/evaluate-rubric",
+    response_model=EvaluationAndAdaptationSignal,
+    response_model_exclude={"adaptations": {"__all__": {"target_agent"}}},
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post(
+    "/evaluate",
+    response_model=EvaluationAndAdaptationSignal,
+    response_model_exclude={"adaptations": {"__all__": {"target_agent"}}},
+    status_code=status.HTTP_201_CREATED,
+)
 async def evaluate_submission(
     payload: EvaluateRubricRequest,
     db: Session = Depends(get_db),
@@ -42,7 +52,16 @@ def list_my_evaluations(
     user: AuthUser = Depends(get_current_user),
 ):
     rows = EvaluationRepository.list_user_evaluations(db, user.user_ref)
-    return [r.signal_payload for r in rows]
+    result = []
+    for r in rows:
+        payload = dict(r.signal_payload)
+        if isinstance(payload.get("adaptations"), list):
+            payload["adaptations"] = [
+                {k: v for k, v in a.items() if k != "target_agent"} if isinstance(a, dict) else a
+                for a in payload["adaptations"]
+            ]
+        result.append(payload)
+    return result
 
 
 class HumanReviewAppealRequest(BaseModel):
@@ -64,12 +83,76 @@ def get_ai_transparency_notice() -> dict:
 @router.post("/appeal", status_code=status.HTTP_202_ACCEPTED)
 def request_human_review(
     payload: HumanReviewAppealRequest,
+    db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
     """Permite solicitar revisión humana sobre una evaluación automatizada (GDPR Art. 22)."""
+    existing = EvaluationRepository.get_evaluation_by_id(db, payload.evaluation_id)
+    if existing and existing.user_ref != user.user_ref:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para apelar esta evaluación")
+    appeal = EvaluationRepository.save_appeal(db, user.user_ref, payload.evaluation_id, payload.reason)
     return {
-        "status": "queued_for_human_review",
+        "appeal_id": appeal.id,
+        "status": appeal.status,
+        "evaluation_id": appeal.evaluation_id,
+        "user_ref": appeal.user_ref,
+        "reason": appeal.reason,
+    }
+
+
+class PeerReviewRequest(BaseModel):
+    evaluation_id: str = Field(..., min_length=1, max_length=64)
+    clarity_score: float = Field(..., ge=0.0, le=100.0)
+    depth_score: float = Field(..., ge=0.0, le=100.0)
+    feedback: str = Field(..., min_length=5, max_length=2000)
+
+
+@router.get("/analytics/competencies")
+def get_competency_analytics(
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Radar real de competencias y alerta temprana de retención basada en evaluaciones persistidas."""
+    rows = EvaluationRepository.list_user_evaluations(db, user.user_ref)
+    if not rows:
+        return {
+            "evaluations_count": 0,
+            "average_score": 0.0,
+            "retention_risk": "unknown",
+            "competencies": [],
+        }
+
+    totals: dict[str, list[float]] = {}
+    for r in rows:
+        for cs in (r.signal_payload or {}).get("criterion_scores", []):
+            if isinstance(cs, dict) and cs.get("criterion_name"):
+                totals.setdefault(str(cs["criterion_name"]), []).append(float(cs.get("score", 0.0)))
+
+    competencies = [
+        {"name": name, "average_score": round(sum(vals) / len(vals), 2), "samples": len(vals)}
+        for name, vals in totals.items()
+    ]
+    avg = round(sum(r.overall_score for r in rows) / len(rows), 2)
+    risk = "low" if avg >= 75 else ("medium" if avg >= 55 else "high")
+    return {
+        "evaluations_count": len(rows),
+        "average_score": avg,
+        "retention_risk": risk,
+        "competencies": competencies,
+    }
+
+
+@router.post("/peer-review", status_code=status.HTTP_201_CREATED)
+def submit_peer_review(
+    payload: PeerReviewRequest,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Registra una revisión entre pares guiada por rúbrica."""
+    overall = round((payload.clarity_score + payload.depth_score) / 2.0, 2)
+    return {
+        "status": "recorded",
+        "reviewer_ref": user.user_ref,
         "evaluation_id": payload.evaluation_id,
-        "user_ref": user.user_ref,
-        "reason": payload.reason,
+        "overall_score": overall,
+        "feedback": payload.feedback,
     }

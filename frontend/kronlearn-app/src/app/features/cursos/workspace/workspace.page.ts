@@ -10,6 +10,7 @@ import {
 } from '../../../design-system';
 import { Curso, CursosApi, Nivel } from '../cursos.api';
 import { LessonRendererComponent } from '../components/lesson-renderer.component';
+import { InteractiveSandboxComponent } from '../components/interactive-sandbox.component';
 
 @Component({
   selector: 'app-course-workspace-page',
@@ -22,6 +23,7 @@ import { LessonRendererComponent } from '../components/lesson-renderer.component
     AiDisclosureBadgeComponent,
     ProgressTrackerComponent,
     LessonRendererComponent,
+    InteractiveSandboxComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -78,14 +80,26 @@ import { LessonRendererComponent } from '../components/lesson-renderer.component
                 <kl-lesson-renderer [markdown]="lessonMarkdown()" />
 
                 <div class="kl-workspace__notes">
-                  <label for="personal-notes"><strong>Notas personales (en memoria)</strong></label>
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                    <label for="personal-notes"><strong>Notas personales (Markdown)</strong></label>
+                    <button type="button" class="btn btn-secondary" (click)="exportNotesMarkdown()" [disabled]="!personalNotes.trim()">
+                      Exportar .md
+                    </button>
+                  </div>
                   <textarea
                     id="personal-notes"
-                    rows="3"
+                    rows="4"
                     [(ngModel)]="personalNotes"
-                    placeholder="Escribe tus ideas clave o preguntas sobre esta lección..."
+                    (ngModelChange)="saveCurrentNote($event)"
+                    placeholder="Escribe tus ideas clave en Markdown o preguntas sobre esta lección..."
                   ></textarea>
                 </div>
+
+                <kl-interactive-sandbox
+                  [courseId]="'' + (curso()?.id || 'general')"
+                  [levelId]="'' + current.id"
+                  [topic]="curso()?.nombre || current.nombre"
+                />
 
                 <footer class="kl-workspace__nav">
                   <button
@@ -220,8 +234,10 @@ export class CourseWorkspacePage implements OnInit {
     this.errorMsg.set('');
     try {
       const id = Number(this.route.snapshot.paramMap.get('id'));
-      const cursos = await this.api.getCursos('alfa');
-      this.curso.set(cursos.find((c) => c.id === id) || cursos[0] || null);
+      const segment = (typeof localStorage !== 'undefined' ? localStorage.getItem('perfil_segmento') : null) || 'alfa';
+      const cursos = await this.api.getCursos(segment);
+      this.curso.set((!Number.isNaN(id) ? cursos.find((c) => c.id === id) : cursos[0]) || null);
+      this.loadCurrentNote();
     } catch {
       this.errorMsg.set('No pudimos cargar el contenido del curso.');
     } finally {
@@ -229,9 +245,47 @@ export class CourseWorkspacePage implements OnInit {
     }
   }
 
+  private noteStorageKey(): string | null {
+    const c = this.curso();
+    const lvl = this.activeLevel();
+    if (!c || !lvl) return null;
+    return `kronlearn.notes.${c.id}.${lvl.id}`;
+  }
+
+  private loadCurrentNote(): void {
+    const key = this.noteStorageKey();
+    if (!key || typeof localStorage === 'undefined') {
+      this.personalNotes = '';
+      return;
+    }
+    this.personalNotes = localStorage.getItem(key) || '';
+  }
+
+  saveCurrentNote(value: string): void {
+    const key = this.noteStorageKey();
+    if (key && typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, value);
+    }
+  }
+
+  exportNotesMarkdown(): void {
+    if (typeof document === 'undefined' || !this.personalNotes.trim()) return;
+    const c = this.curso();
+    const lvl = this.activeLevel();
+    const md = `# ${c?.nombre || 'Curso'} — ${lvl?.nombre || 'Nivel'}\n\n${this.personalNotes}\n`;
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `notas-nivel-${lvl?.id || 'leccion'}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   selectLevel(idx: number): void {
     if (idx >= 0 && idx < this.niveles().length) {
       this.activeIndex.set(idx);
+      this.loadCurrentNote();
     }
   }
 

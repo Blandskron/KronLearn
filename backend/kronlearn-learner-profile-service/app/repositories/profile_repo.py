@@ -72,8 +72,7 @@ class ProfileRepository:
                     option_c=sc["option_c"],
                 )
             )
-        db.commit()
-        db.refresh(record)
+        db.flush()
         return record
 
     @staticmethod
@@ -98,11 +97,22 @@ class ProfileRepository:
         return event
 
     @staticmethod
-    def list_pending_outbox(db: Session, limit: int = 50) -> list[OutboxEventRecord]:
+    def list_pending_outbox(db: Session, limit: int = 50, offset: int = 0) -> list[OutboxEventRecord]:
         return (
             db.query(OutboxEventRecord)
             .filter(OutboxEventRecord.status == "pending")
             .order_by(OutboxEventRecord.created_at.asc())
+            .offset(offset)
             .limit(limit)
             .all()
         )
+
+    @staticmethod
+    def ack_outbox_event(db: Session, event_id: str, new_status: str = "processed") -> OutboxEventRecord | None:
+        event = db.query(OutboxEventRecord).filter(OutboxEventRecord.id == event_id).first()
+        if not event:
+            return None
+        event.status = new_status
+        db.commit()
+        db.refresh(event)
+        return event

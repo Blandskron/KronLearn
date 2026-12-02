@@ -41,7 +41,12 @@ class MeView(APIView):
         description="Anonimiza y desactiva la cuenta autenticada conforme a GDPR Art. 17 y Ley 21.719.",
     )
     def delete(self, request):
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
         user = request.user
+        for token in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=token)
+
         user.username = f"deleted_{user.id}"
         user.email = ""
         user.first_name = ""
@@ -49,7 +54,10 @@ class MeView(APIView):
         user.is_active = False
         user.set_unusable_password()
         user.save()
-        return Response({"status": "erased", "user_id": user.id})
+        response = Response({"status": "erased", "user_id": user.id})
+        response.delete_cookie("access_token")
+        response.delete_cookie("refresh_token")
+        return response
 
 
 class MeExportView(APIView):

@@ -8,37 +8,55 @@
 
     <form [formGroup]="form" (ngSubmit)="submit()" class="form">
       <div class="input-wrapper">
-        <span class="input-icon">👤</span>
+        <span class="input-icon" aria-hidden="true">👤</span>
         <input
+          id="reg-username"
           type="text"
           formControlName="username"
           placeholder="Nombre de usuario"
+          aria-label="Nombre de usuario"
         />
+      </div>
+      <div *ngIf="form.get('username')?.invalid && form.get('username')?.touched" class="error-message">
+        El nombre de usuario es requerido.
       </div>
 
       <div class="input-wrapper">
-        <span class="input-icon">📧</span>
+        <span class="input-icon" aria-hidden="true">📧</span>
         <input
+          id="reg-email"
           type="email"
           formControlName="email"
           placeholder="Correo electrónico"
+          aria-label="Correo electrónico"
         />
+      </div>
+      <div *ngIf="form.get('email')?.invalid && form.get('email')?.touched" class="error-message">
+        Ingresa un correo electrónico válido.
       </div>
 
       <!-- Campo con toggle de contraseña -->
       <div class="input-wrapper">
-        <span
+        <button
+          type="button"
           class="input-icon password-icon"
           (click)="togglePassword()"
           [attr.title]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+          [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+          style="background: none; border: none; cursor: pointer;"
         >
           {{ showPassword() ? '🔓' : '🔒' }}
-        </span>
+        </button>
         <input
+          id="reg-password"
           [type]="showPassword() ? 'text' : 'password'"
           formControlName="password"
-          placeholder="Contraseña"
+          placeholder="Contraseña (mín. 6 caracteres)"
+          aria-label="Contraseña"
         />
+      </div>
+      <div *ngIf="form.get('password')?.invalid && form.get('password')?.touched" class="error-message">
+        La contraseña debe tener al menos 6 caracteres.
       </div>
 
       <button type="submit" [disabled]="loading()">Crear cuenta</button>

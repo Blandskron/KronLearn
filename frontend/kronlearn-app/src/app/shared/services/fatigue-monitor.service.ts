@@ -19,7 +19,9 @@ export class FatigueMonitorService {
 
   constructor() {
     // Reinicia el contador si el usuario elige "continuar" desde el modal
-    document.addEventListener('resetFatigueTimer', () => this.resetTimer());
+    if (typeof document !== 'undefined') {
+      document.addEventListener('resetFatigueTimer', () => this.resetTimer());
+    }
   }
 
   /** 🟢 Inicia el monitoreo (si no está ya activo) */

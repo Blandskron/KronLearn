@@ -50,11 +50,12 @@ def get_my_courses(db: Session = Depends(get_db), user: AuthUser = Depends(get_c
 def get_level_questions(
     level_id: str,
     db: Session = Depends(get_db),
-    _user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
 ):
     level = LevelsRepository.get_level_with_questions(db, level_id)
     if not level:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nivel no encontrado")
+    LevelsService.ensure_level_accessible(db, user.user_ref, level)
     return level.questions
 
 
@@ -70,6 +71,8 @@ async def evaluate_level(
 @router.post("/levels/{user_ref}/generate-next", status_code=status.HTTP_202_ACCEPTED)
 def trigger_next_level(
     user_ref: str,
+    db: Session = Depends(get_db),
     _api_key: str = Depends(get_internal_api_key_dep()),
 ):
-    return {"status": "accepted", "user_ref": user_ref}
+    courses = LevelsRepository.list_courses_for_user(db, user_ref)
+    return {"status": "accepted", "user_ref": user_ref, "courses_count": len(courses)}

@@ -37,49 +37,26 @@
       <kl-ai-course-generator />
     </section>
 
-    <!-- Grid de IAs -->
+    <!-- Módulos Principales de Aprendizaje -->
     <section class="adaptive-modules-grid" *ngIf="!loading()">
       <div class="ai-card ai-card-coaching coaching">
         <div class="avatar-container">
           <div class="ai-avatar ai-avatar-coaching">💫</div>
         </div>
 
-        <h2 class="ia-name coaching-name">Acompañamiento Integral</h2>
-        <div class="ia-role">Mentora Empática Inteligente</div>
-
-        <div class="personality-tags">
-          <span class="tag">Empática</span>
-          <span class="tag">Motivadora</span>
-          <span class="tag">Cálida</span>
-        </div>
+        <h2 class="ia-name coaching-name">Acompañamiento de Estudio</h2>
+        <div class="ia-role">Guía Empática y Bienestar</div>
 
         <p class="ai-description">
-          Tu acompañante personal de aprendizaje y bienestar. COACHING te entiende, te motiva y te acompaña en cada paso de tu ruta educativa con empatía y claridad.
+          Tu acompañante personal de aprendizaje. Te ayuda a mantener el foco, resolver dudas y cuidar tu ritmo de estudio.
         </p>
 
-        <ul class="features-list">
-          <li>Motivación personalizada adaptada a tu estado emocional actual</li>
-          <li>Inteligencia emocional que detecta cuando necesitas un descanso</li>
-          <li>Adaptación contextual a tus metas, ritmo e intereses</li>
-          <li>Bienestar digital con sugerencias inteligentes y no invasivas</li>
-        </ul>
-
-        <div class="stats-grid">
-          <div class="stat-item">
-            <span class="stat-value">4.7/5</span>
-            <span class="stat-label">Satisfacción</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-value">89%</span>
-            <span class="stat-label">Precisión cultural</span>
-          </div>
-        </div>
-
         <button
+          type="button"
           class="activate-btn activate-btn-coaching"
           (click)="goToCoachingChat()"
         >
-          Conocer a COACHING →
+          Abrir chat de estudio →
         </button>
       </div>
 
@@ -90,39 +67,26 @@
           <div class="ai-avatar ai-avatar-evaluation">📊</div>
         </div>
 
-        <h2 class="ia-name evaluation-name">Evaluación Adaptativa</h2>
-        <div class="ia-role">Evaluador Constructivo Justo</div>
-
-        <div class="personality-tags">
-          <span class="tag">Analítico</span>
-          <span class="tag">Preciso</span>
-          <span class="tag">Justo</span>
-        </div>
+        <h2 class="ia-name evaluation-name">Evaluación y Progreso</h2>
+        <div class="ia-role">Retroalimentación Formativa</div>
 
         <p class="ai-description">
-          Tu evaluador constructivo basado en datos. EVALUATION analiza tu desempeño con precisión, elimina sesgos y te da feedback balanceado (70% positivo, 30% oportunidades de mejora).
+          Sigue tu avance real por curso y recibe retroalimentación estructurada para fortalecer tus competencias.
         </p>
-
-        <ul class="features-list">
-          <li>Evaluación sin sesgos con sistema anti-discriminación avanzado</li>
-          <li>Feedback constructivo balanceado que no desmotiva</li>
-          <li>Análisis de competencias granular en tiempo real</li>
-          <li>Métricas genuinas enfocadas en habilidades desarrolladas, no en tiempo</li>
-        </ul>
 
         <div class="stats-grid">
           <div class="stat-item">
-            <span class="stat-value">94%</span>
-            <span class="stat-label">Precisión</span>
+            <span class="stat-value">{{ stats().pct }}%</span>
+            <span class="stat-label">Avance total</span>
           </div>
           <div class="stat-item">
-            <span class="stat-value">0.18</span>
-            <span class="stat-label">Nivel de sesgo</span>
+            <span class="stat-value">{{ stats().done }}/{{ stats().done + stats().pending }}</span>
+            <span class="stat-label">Cursos completados</span>
           </div>
         </div>
 
-        <button class="activate-btn activate-btn-evaluation" (click)="openEvaluationModal()">
-          Conocer a EVALUATION →
+        <button type="button" class="activate-btn activate-btn-evaluation" (click)="openEvaluationModal()">
+          Ver mi progreso →
         </button>
       </div>
 
@@ -134,56 +98,27 @@
           <div class="ai-avatar ai-avatar-curriculum">🧠</div>
         </div>
 
-        <h2 class="ia-name curriculum-name">CURRICULUM</h2>
-        <div class="ia-role">Supervisor & Curador Estratégico</div>
-
-        <div class="personality-tags">
-          <span class="tag">Visionario</span>
-          <span class="tag">Estratégico</span>
-          <span class="tag">Holístico</span>
-        </div>
+        <h2 class="ia-name curriculum-name">Rutas de Aprendizaje</h2>
+        <div class="ia-role">Diseño Curricular Adaptativo</div>
 
         <p class="ai-description">
-          Tu estratega de conocimiento. CURRICULUM supervisa todo el ecosistema, mejora continuamente a COACHING y EVALUATION, cura contenido educativo y optimiza tu ruta de aprendizaje completa.
+          Explora tus cursos activos, retoma tu último nivel y avanza paso a paso según tus metas.
         </p>
-
-        <ul class="features-list">
-          <li>Coaching automático que mejora las otras IAs en tiempo real</li>
-          <li>Curación de conocimiento desde fuentes académicas verificadas</li>
-          <li>Optimización de rutas de aprendizaje personalizadas</li>
-          <li>Visión estratégica que conecta todas tus competencias</li>
-        </ul>
 
         <div class="stats-grid">
           <div class="stat-item">
-            <span class="stat-value">87%</span>
-            <span class="stat-label">Éxito coaching</span>
+            <span class="stat-value">{{ cursos().length }}</span>
+            <span class="stat-label">Cursos activos</span>
           </div>
           <div class="stat-item">
-            <span class="stat-value">78%</span>
-            <span class="stat-label">Integración</span>
+            <span class="stat-value">{{ certStats().pct }}%</span>
+            <span class="stat-label">Certificación</span>
           </div>
         </div>
 
-        <button class="activate-btn activate-btn-curriculum" (click)="openCurriculumModal()">
-          Conocer a CURRICULUM →
+        <button type="button" class="activate-btn activate-btn-curriculum" (click)="openCurriculumModal()">
+          Explorar mi ruta →
         </button>
-      </div>
-    </section>
-
-    <section class="handoff-explanation" *ngIf="!loading()">
-      <h2 class="handoff-title">Colaboración inteligente</h2>
-      <p class="handoff-description">
-        Las tres IAs trabajan en conjunto y cambian dinámicamente según tus
-        necesidades. Si EVALUATION detecta frustración, COACHING toma el control. Cuando
-        alcanzas un logro, CURRICULUM interviene para guiar tu siguiente paso.
-      </p>
-      <div class="handoff-demo">
-        <div class="handoff-ai">COACHING motivando</div>
-        <div class="handoff-arrow">→</div>
-        <div class="handoff-ai">EVALUATION analizando</div>
-        <div class="handoff-arrow">→</div>
-        <div class="handoff-ai">CURRICULUM estrategia</div>
       </div>
     </section>
 
@@ -250,7 +185,7 @@
 
 <!-- ===== Modal Progreso EVALUATION ===== -->
 <div class="modal-backdrop" *ngIf="showEvaluationModal()">
-  <div class="modal modal-evaluation">
+  <div class="modal modal-evaluation" role="dialog" aria-modal="true" aria-label="Resumen de Progreso">
     <div class="modal-header-evaluation">
       <div class="evaluation-header-top">
         <div class="evaluation-avatar-modal">
@@ -259,13 +194,13 @@
           📊
         </div>
         <div class="evaluation-title-compact">
-          <h3>EVALUATION</h3>
-          <p class="evaluation-subtitle-compact">Análisis completado • 94% precisión</p>
+          <h3>Resumen de Progreso</h3>
+          <p class="evaluation-subtitle-compact">Evaluación formativa</p>
         </div>
       </div>
       <div class="evaluation-confidence-compact">
-        <span class="confidence-label-compact">Nivel de Confianza</span>
-        <span class="confidence-value-compact">92%</span>
+        <span class="confidence-label-compact">Avance</span>
+        <span class="confidence-value-compact">{{ stats().pct }}%</span>
       </div>
     </div>
 
@@ -382,9 +317,9 @@
   </div>
 </div>
 
-<!-- ===== Modal CURRICULUM ===== -->
+<!-- ===== Modal Ruta de Aprendizaje ===== -->
 <div class="modal-backdrop" *ngIf="showCurriculumModal()">
-  <div class="modal modal-curriculum">
+  <div class="modal modal-curriculum" role="dialog" aria-modal="true" aria-label="Ruta de Aprendizaje">
     <div class="modal-header-curriculum">
       <div class="curriculum-header-top">
         <div class="curriculum-avatar-modal">
@@ -394,8 +329,8 @@
           🧠
         </div>
         <div class="curriculum-title-compact">
-          <h3>CURRICULUM</h3>
-          <p class="curriculum-subtitle-compact">Optimizando tu journey • Sistema activo</p>
+          <h3>Tu Ruta de Aprendizaje</h3>
+          <p class="curriculum-subtitle-compact">Cursos activos: {{ cursos().length }}</p>
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { Observable } from 'rxjs';
@@ -12,6 +12,7 @@ import {
   LogoutResponse,
 } from './models';
 
+@Injectable({ providedIn: 'root' })
 export class AuthApi {
   private http = inject(HttpClient);
   private endpoints = inject(ENV_SERVICES);

@@ -3,13 +3,14 @@ import { tokenStore } from '../auth/token.store';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = tokenStore().accessToken();
-  if (!token) return next(req);
-
-  const cloned = req.clone({
-    setHeaders: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  const cloned = token
+    ? req.clone({
+        withCredentials: true,
+        setHeaders: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+    : req.clone({ withCredentials: true });
 
   return next(cloned);
 };

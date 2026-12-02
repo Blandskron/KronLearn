@@ -62,9 +62,18 @@ import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api
             <button type="button" class="btn btn-primary" (click)="downloadExport()">
               Exportar mis datos (JSON)
             </button>
-            <button type="button" class="btn btn-secondary" (click)="confirmErase()">
-              Solicitar supresión de cuenta
-            </button>
+            @if (!confirmingErase()) {
+              <button type="button" class="btn btn-secondary" (click)="requestErase()">
+                Solicitar supresión de cuenta
+              </button>
+            } @else {
+              <button type="button" class="btn btn-primary" (click)="confirmErase()">
+                Confirmar eliminación irreversible
+              </button>
+              <button type="button" class="btn btn-secondary" (click)="cancelErase()">
+                Cancelar
+              </button>
+            }
           </div>
           @if (statusMessage()) {
             <p class="kl-status" role="status">{{ statusMessage() }}</p>
@@ -112,6 +121,7 @@ export class SettingsPrivacyPage implements OnInit {
   readonly loading = signal(true);
   readonly errorMsg = signal('');
   readonly statusMessage = signal('');
+  readonly confirmingErase = signal(false);
   readonly notice = signal<PrivacyNotice | null>(null);
 
   readonly themeOptions: Array<{ value: ThemeMode; label: string }> = [
@@ -160,7 +170,18 @@ export class SettingsPrivacyPage implements OnInit {
     }
   }
 
+  requestErase(): void {
+    this.confirmingErase.set(true);
+    this.statusMessage.set('Esta acción anonimizará tu cuenta de forma irreversible. Confirma para continuar.');
+  }
+
+  cancelErase(): void {
+    this.confirmingErase.set(false);
+    this.statusMessage.set('');
+  }
+
   async confirmErase(): Promise<void> {
+    this.confirmingErase.set(false);
     this.statusMessage.set('Procesando solicitud de supresión de cuenta...');
     try {
       await this.privacyApi.eraseMyAccount();

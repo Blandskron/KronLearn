@@ -65,3 +65,16 @@ class DebateAnswerRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
     prompt: Mapped[DebatePromptRecord] = relationship(back_populates="answers")
+
+
+class EvaluationAppealRecord(Base):
+    """Registro persistente de solicitudes de revisión humana (GDPR Art. 22)."""
+
+    __tablename__ = "evaluation_appeals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    evaluation_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="queued_for_human_review", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)

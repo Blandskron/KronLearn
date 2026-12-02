@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, require_admin_user, require_issuer_or_internal
 from app.schemas.certificate import CertificateCreate, CertificatePublic, CertificateRevokeRequest
 from app.services.certificate_service import issue_certificate, revoke_certificate_service
 from app.models.certificate import Certificate
@@ -23,9 +23,9 @@ def _extract_user_ref(user) -> str:
 def issue_certificate_route(
     body: CertificateCreate,
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(require_issuer_or_internal),
 ):
-    """Emitir un nuevo certificado (validación determinista e idempotencia)."""
+    """Emitir un nuevo certificado (restringido a servicios internos o administradores)."""
     user_ref = _extract_user_ref(user)
     return issue_certificate(db, body, user_ref=user_ref)
 
@@ -35,16 +35,16 @@ def revoke_certificate_route(
     code: str,
     body: CertificateRevokeRequest,
     db: Session = Depends(get_db),
-    user=Depends(get_current_user),
+    user=Depends(require_admin_user),
 ):
-    """Revoca un certificado emitido por su código único."""
+    """Revoca un certificado emitido por su código único (solo administradores)."""
     actor_ref = _extract_user_ref(user)
     return revoke_certificate_service(db, code, reason=body.reason, actor_ref=actor_ref)
 
 
 @router.get("/me")
 @router.get("/certificates/user/me", deprecated=True)
-async def get_my_certificates(user=Depends(get_current_user), db: Session = Depends(get_db)):
+def get_my_certificates(user=Depends(get_current_user), db: Session = Depends(get_db)):
     """Retorna todos los certificados emitidos para el usuario autenticado."""
     user_ref = _extract_user_ref(user)
 

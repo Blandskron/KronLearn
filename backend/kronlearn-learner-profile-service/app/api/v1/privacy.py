@@ -133,7 +133,7 @@ def revoke_consent(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    record = db.scalar(
+    active_records = db.scalars(
         select(ConsentRecord)
         .where(
             ConsentRecord.user_ref == user.user_ref,
@@ -141,13 +141,16 @@ def revoke_consent(
             ConsentRecord.status == "granted",
         )
         .order_by(ConsentRecord.granted_at.desc())
-    )
-    if not record:
+    ).all()
+    if not active_records:
         raise HTTPException(status_code=404, detail="No active consent found for purpose")
 
-    record.status = "revoked"
-    record.revoked_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    for rec in active_records:
+        rec.status = "revoked"
+        rec.revoked_at = now
     db.commit()
+    record = active_records[0]
     db.refresh(record)
     return ConsentRecordOut(
         id=record.id,

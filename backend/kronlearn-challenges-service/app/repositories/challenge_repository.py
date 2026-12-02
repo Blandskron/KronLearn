@@ -36,10 +36,12 @@ class ChallengeRepository:
         return row
 
     @staticmethod
-    def list_for_user(db: Session, user_ref: str) -> list[Challenge]:
+    def list_for_user(db: Session, user_ref: str, limit: int = 20, offset: int = 0) -> list[Challenge]:
         return (
             db.query(Challenge)
             .filter(or_(Challenge.challenger_ref == user_ref, Challenge.challenged_ref == user_ref))
             .order_by(Challenge.created_at.desc())
+            .offset(offset)
+            .limit(limit)
             .all()
         )

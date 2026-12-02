@@ -6,7 +6,12 @@ from sqlalchemy.orm import Session
 from app.core.security import AuthUser, get_current_user
 from app.db.session import get_db
 from app.repositories.curriculum_repo import QuickTrainingRepository
-from app.schemas.curriculum import QuickTrainingCreate, QuickTrainingOut
+from app.schemas.curriculum import (
+    QuickTrainingAnswerIn,
+    QuickTrainingAnswerOut,
+    QuickTrainingCreate,
+    QuickTrainingOut,
+)
 
 router = APIRouter(prefix="/training", tags=["training"])
 
@@ -41,3 +46,20 @@ def create_training(
     _user: AuthUser = Depends(get_current_user),
 ):
     return QuickTrainingRepository.create(db, payload)
+
+
+@router.post("/{training_id}/answer", response_model=QuickTrainingAnswerOut)
+def answer_training(
+    training_id: str,
+    payload: QuickTrainingAnswerIn,
+    db: Session = Depends(get_db),
+    _user: AuthUser = Depends(get_current_user),
+):
+    item = QuickTrainingRepository.get_by_id(db, training_id)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ejercicio no encontrado")
+    return QuickTrainingAnswerOut(
+        training_id=item.id,
+        correct=payload.selected_option.upper() == item.correct_option.strip().upper(),
+        correct_option=item.correct_option,
+    )

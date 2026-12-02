@@ -1,6 +1,8 @@
+import hmac
 from typing import Generator
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
+from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.security.jwt_utils import verify_jwt_and_get_payload
 
@@ -26,3 +28,45 @@ def get_current_user(authorization: str | None = Header(default=None)) -> dict[s
     token = authorization.split(" ", 1)[1].strip()
     payload = verify_jwt_and_get_payload(token)
     return payload
+
+
+def _has_privilege(payload: dict[str, object], allowed: set[str]) -> bool:
+    for claim in ("groups", "roles", "scopes"):
+        val = payload.get(claim)
+        if isinstance(val, str):
+            items = {s.strip().lower() for s in val.split() if s.strip()}
+        elif isinstance(val, (list, tuple, set)):
+            items = {str(s).strip().lower() for s in val}
+        else:
+            items = set()
+        if items & allowed:
+            return True
+    return False
+
+
+def require_admin_user(user: dict[str, object] = Depends(get_current_user)) -> dict[str, object]:
+    """Exige rol admin/issuer para operaciones administrativas como revocación."""
+    if not _has_privilege(user, {"admin", "issuer"}):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Se requieren privilegios de administrador o emisor",
+        )
+    return user
+
+
+def require_issuer_or_internal(
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+) -> dict[str, object]:
+    """Permite emisión solo a servicios internos (X-API-KEY) o JWT con rol admin/issuer."""
+    settings = get_settings()
+    valid_keys = [k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()]
+    is_internal = bool(x_api_key and any(hmac.compare_digest(x_api_key, k) for k in valid_keys))
+
+    user = get_current_user(authorization=authorization)
+    if is_internal or _has_privilege(user, {"admin", "issuer"}):
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Emisión restringida a servicios autorizados o administradores",
+    )

@@ -1,6 +1,7 @@
-import { Component, Input, OnInit, OnDestroy, signal } from '@angular/core';
+import { Component, inject, Input, OnInit, OnDestroy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
 import { tokenStore } from '../../../core/auth/token.store';
 
 @Component({
@@ -16,9 +17,12 @@ export class FatigueModalComponent implements OnInit, OnDestroy {
   secondsLeft = signal<number>(0);
   private countdownId: any = null;
 
+  private authService = inject(AuthService);
+
   constructor(private router: Router) {}
 
   ngOnInit() {
+    if (typeof document === 'undefined') return;
     // Escucha evento global del monitor
     document.addEventListener('showFatigueModal', (e: any) => {
       const detail = e.detail;
@@ -51,9 +55,8 @@ export class FatigueModalComponent implements OnInit, OnDestroy {
 
   /** Cerrar sesión */
   logout() {
-    tokenStore().clear();
     this.show.set(false);
-    this.router.navigate(['/login']);
+    this.authService.logout().subscribe();
   }
 
   /** Continuar sin descanso */

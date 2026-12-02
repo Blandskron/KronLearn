@@ -134,13 +134,14 @@ def test_activities_glossary_and_e2e_flow(tmp_path, monkeypatch):
         with (
             patch("app.services.clients.ServiceClients.get_profile", new=AsyncMock(return_value={"full_name": "Ada Lovelace", "target_topic": "Python Asíncrono"})),
             patch("app.services.clients.ServiceClients.get_points", new=AsyncMock(return_value=6500)),
-            patch("app.services.clients.ServiceClients.get_levels", new=AsyncMock(return_value=[{"status": "completed"}])),
+            patch("app.services.clients.ServiceClients.get_levels", new=AsyncMock(return_value=[{"course_id": "c1", "levels": [{"status": "completed"}]}])),
             patch("app.services.clients.ServiceClients.get_user_certificates", new=AsyncMock(return_value=[])),
             patch("app.services.clients.ServiceClients.issue_certificate", new=AsyncMock(return_value={"certificate_code": "CERT-2026-ABC123"})) as mock_issue,
         ):
             r_summary = client.get("/api/v1/activities/progress-summary", headers=headers)
             assert r_summary.status_code == 200
             assert r_summary.json()["learning_topic"] == "Python Asíncrono"
+            assert r_summary.json()["modules_completed"] == 1
             assert r_summary.json()["tier_name"] == "Practicante"
 
             r_ach = client.get("/api/v1/activities/achievements", headers=headers)

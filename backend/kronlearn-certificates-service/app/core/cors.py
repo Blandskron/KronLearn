@@ -1,21 +1,17 @@
 import os
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
-from app.core.config import get_settings
-
-settings = get_settings()
+from fastapi.middleware.cors import CORSMiddleware
+from kronlearn_shared.cors import build_cors_config
 
 
 def setup_cors(app: FastAPI):
-    """Configura CORS según entorno y variables .env"""
-    allowed_origins = (
-        ["*"] if settings.ENV == "dev"
-        else os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if os.getenv("CORS_ALLOWED_ORIGINS") else []
-    )
+    """Configura CORS estricto desde variables de entorno."""
+    raw = os.getenv("CORS_ALLOW_ORIGINS", os.getenv("CORS_ALLOWED_ORIGINS", ""))
+    cfg = build_cors_config(raw, allow_credentials=True)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=allowed_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=cfg.allow_origins,
+        allow_credentials=cfg.allow_credentials,
+        allow_methods=cfg.allow_methods,
+        allow_headers=cfg.allow_headers,
     )

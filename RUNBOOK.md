@@ -34,11 +34,13 @@ PYTHONPATH=db python db/scripts/db_manager.py rollback --target base
 ```bash
 cp .env.example .env
 # Completar POSTGRES_PASSWORD y GROQ_API_KEY (o usar perfil local-ai con Ollama)
-docker compose -f deploy/docker-compose.yml up --build
+docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
 
 # Modo 100% local sin APIs externas (incluye Ollama)
-docker compose -f deploy/docker-compose.yml --profile local-ai up --build
+docker compose --env-file .env -f deploy/docker-compose.yml --profile local-ai up --build -d
 ```
+
+> El servicio `auth` ejecuta automáticamente `migrate` y `ensure_superuser` al iniciar (`admin_kron` en grupo `admin`).
 
 ---
 

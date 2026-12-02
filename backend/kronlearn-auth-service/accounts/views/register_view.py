@@ -19,7 +19,6 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
 from drf_spectacular.utils import extend_schema, OpenApiResponse
-from django.contrib.auth.models import Group
 from ..serializers import RegisterSerializer, UserSerializer
 import os
 import requests
@@ -54,34 +53,34 @@ class RegisterView(APIView):
         if serializer.is_valid():
             user = serializer.save()
 
-            try:
-                user_group, _ = Group.objects.get_or_create(name="user")
-                user.groups.add(user_group)
-            except Exception as e:
-                print(f"[WARN] No se pudo asignar grupo 'user': {e}")
+            # Enviar notificación de bienvenida en segundo plano (no bloqueante)
+            import logging
+            import threading
 
-            # Enviar notificación de bienvenida (no bloqueante)
-            try:
-                notifications_url = os.getenv("NOTIFICATIONS_URL", "http://notifications:8005")
-                api_key = os.getenv("IA_AUTH_TOKEN", "")
-                payload = {
-                    "user_ref": str(user.id),
-                    "type": "system",
-                    "payload": {
-                        "username": user.username,
-                        "message": f"¡Bienvenido/a a KronLearn, {user.username}! 🎉"
-                    }
-                }
-                headers = {"X-API-KEY": api_key}
-                requests.post(
-                    f"{notifications_url}/api/v1/notifications/send",
-                    json=payload,
-                    headers=headers,
-                    timeout=3
-                )
-                print(f"[INFO] Notificación de bienvenida enviada al usuario {user.id}")
-            except Exception as e:
-                print(f"[WARN] Error al enviar notificación de bienvenida: {e}")
+            logger = logging.getLogger(__name__)
+            notifications_url = os.getenv("NOTIFICATIONS_URL", "http://notifications:8005")
+            api_key = os.getenv("IA_AUTH_TOKEN", "")
+            payload = {
+                "user_ref": str(user.id),
+                "type": "system",
+                "payload": {
+                    "username": user.username,
+                    "message": f"¡Bienvenido/a a KronLearn, {user.username}!",
+                },
+            }
+
+            def _send_welcome():
+                try:
+                    requests.post(
+                        f"{notifications_url}/api/v1/notifications/send",
+                        json=payload,
+                        headers={"X-API-KEY": api_key},
+                        timeout=3,
+                    )
+                except Exception as exc:
+                    logger.warning("Error al enviar notificación de bienvenida: %s", exc)
+
+            threading.Thread(target=_send_welcome, daemon=True).start()
 
             return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 

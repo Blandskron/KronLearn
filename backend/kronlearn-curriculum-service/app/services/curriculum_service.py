@@ -85,6 +85,9 @@ class CurriculumAIService:
             ],
         )
 
+        primary_goal = profile.learning_goals[0] if profile.learning_goals else f"Dominar {topic}"
+        learning_goals = profile.learning_goals or [primary_goal]
+
         rubric_2 = RubricSpec(
             title=f"Rúbrica de Dominio Aplicado en {topic}",
             passing_threshold=75.0,
@@ -92,7 +95,7 @@ class CurriculumAIService:
             criteria=[
                 RubricCriterion(
                     name="Ejecución práctica",
-                    description=f"Implementa una solución real relacionada con {profile.learning_goals[0]}.",
+                    description=f"Implementa una solución real relacionada con {primary_goal}.",
                     weight=0.6,
                     levels=[
                         RubricLevel(label="Inicial", score=45.0, description="Implementación parcial"),
@@ -118,10 +121,10 @@ class CurriculumAIService:
             title=f"Ruta Personalizada: {topic}",
             description=(
                 f"Curso diseñado para nivel {profile.prior_knowledge_level} con ritmo {profile.pace}, "
-                f"enfocado en {', '.join(profile.learning_goals[:2])}."
+                f"enfocado en {', '.join(learning_goals[:2])}."
             ),
             target_profile_id=profile.profile_id,
-            learning_outcomes=profile.learning_goals,
+            learning_outcomes=learning_goals,
             modules=[
                 ModuleSpec(
                     order=1,
@@ -148,15 +151,15 @@ class CurriculumAIService:
                 ModuleSpec(
                     order=2,
                     title=f"Aplicación Práctica en {topic}",
-                    description=f"Proyecto guiado orientado a {profile.learning_goals[0]}.",
+                    description=f"Proyecto guiado orientado a {primary_goal}.",
                     levels=[
                         LevelSpec(
                             order=1,
                             title=f"Desafío integrador de {topic}",
-                            learning_objectives=profile.learning_goals,
+                            learning_objectives=learning_goals,
                             activities=[
                                 ActivitySpec(
-                                    title=f"Proyecto aplicado: {profile.learning_goals[0]}",
+                                    title=f"Proyecto aplicado: {primary_goal}",
                                     kind="case_study",
                                     instructions="Desarrolla y documenta tu propuesta aplicando los criterios de la rúbrica.",
                                     estimated_minutes=pace_minutes + 10,
@@ -174,7 +177,9 @@ class CurriculumAIService:
         )
 
     @classmethod
-    async def design_course(cls, db: Session, profile: LearnerProfile) -> CourseBlueprint:
+    async def design_course(
+        cls, db: Session, profile: LearnerProfile, title_override: str | None = None
+    ) -> CourseBlueprint:
         trace_id = get_trace_id() or profile.trace_id
         messages = [
             {
@@ -198,6 +203,8 @@ class CurriculumAIService:
         blueprint.target_profile_id = profile.profile_id
         blueprint.trace_id = trace_id
 
+        if title_override:
+            blueprint.title = title_override
         CurriculumRepository.save_blueprint(
             db=db,
             user_ref=blueprint.user_ref,
@@ -213,18 +220,21 @@ class CurriculumAIService:
         cls, db: Session, profile: LearnerProfile, signal: EvaluationAndAdaptationSignal
     ) -> CourseBlueprint:
         """Recalibra dinámicamente la ruta de aprendizaje a partir de una señal de Motor de Evaluación."""
+        updated_profile = profile.model_copy(deep=True)
         actions = {a.action for a in signal.adaptations}
         if "remedial_content" in actions and signal.knowledge_gaps:
-            profile.learning_goals = list(dict.fromkeys(signal.knowledge_gaps + profile.learning_goals))
-            profile.pace = "relaxed"
-        elif "accelerate" in actions:
+            updated_profile.learning_goals = list(dict.fromkeys(signal.knowledge_gaps + updated_profile.learning_goals))
+            updated_profile.pace = "relaxed"
+        if "accelerate" in actions:
             next_level = {"none": "beginner", "beginner": "intermediate", "intermediate": "advanced", "advanced": "advanced"}
-            profile.prior_knowledge_level = next_level[profile.prior_knowledge_level]  # type: ignore[assignment]
-            profile.pace = "intensive"
+            updated_profile.prior_knowledge_level = next_level[updated_profile.prior_knowledge_level]  # type: ignore[assignment]
+            updated_profile.pace = "intensive"
 
-        blueprint = await cls.design_course(db, profile)
-        blueprint.title = f"Ruta Recalibrada: {profile.target_topic}"
-        return blueprint
+        return await cls.design_course(
+            db,
+            updated_profile,
+            title_override=f"Ruta Recalibrada: {updated_profile.target_topic}",
+        )
 
     @classmethod
     async def review_level(cls, db: Session, level_id: str, req: ApproveLevelRequest) -> ApproveLevelResponse:
@@ -241,9 +251,12 @@ class CurriculumAIService:
             if trace_id:
                 headers["X-Trace-ID"] = trace_id
             try:
+                from urllib.parse import quote
+
+                safe_ref = quote(req.user_ref, safe="")
                 async with httpx.AsyncClient(timeout=6.0) as client:
                     r = await client.post(
-                        f"{settings.LEVELS_URL}/api/v1/levels/{req.user_ref}/generate-next",
+                        f"{settings.LEVELS_URL}/api/v1/levels/{safe_ref}/generate-next",
                         headers=headers,
                     )
                     triggered = r.status_code in (200, 201)

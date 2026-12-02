@@ -1,5 +1,6 @@
 """Gateway de IA con reintentos, fallback multi-proveedor y validación Pydantic v2."""
 
+from collections import deque
 import asyncio
 import json
 import logging
@@ -22,9 +23,9 @@ T = TypeVar("T", bound=BaseModel)
 class LLMGateway:
     """Orquesta llamadas a proveedores LLM locales/remotos con resiliencia y validación."""
 
-    def __init__(self, routing: AIRoutingConfig | None = None) -> None:
+    def __init__(self, routing: AIRoutingConfig | None = None, max_traces: int = 1000) -> None:
         self.routing = routing or AIRoutingConfig.from_env()
-        self.traces: list[AITraceEntry] = []
+        self.traces: deque[AITraceEntry] = deque(maxlen=max_traces)
 
     async def generate_text(
         self,
@@ -68,7 +69,7 @@ class LLMGateway:
             AITraceEntry(
                 trace_id=trace_id,
                 agent_name=capability,
-                user_ref=user_ref,
+                user_ref=safe_user_ref,
                 model_name="deterministic-fallback",
                 fallback_used=True,
                 schema_valid=True,
@@ -130,7 +131,7 @@ class LLMGateway:
             AITraceEntry(
                 trace_id=trace_id,
                 agent_name=capability,
-                user_ref=user_ref,
+                user_ref=safe_user_ref,
                 model_name="deterministic-fallback",
                 fallback_used=True,
                 schema_valid=True,

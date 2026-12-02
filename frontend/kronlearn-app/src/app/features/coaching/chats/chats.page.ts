@@ -39,8 +39,8 @@ export class ChatsPage implements OnInit, OnDestroy {
 
   chatTitle = computed(() =>
     this.emotionalState()
-      ? `COACHING • ${this.capitalize(this.emotionalState()!)}` 
-      : 'COACHING'
+      ? `Acompañamiento • ${this.capitalize(this.emotionalState()!)}`
+      : 'Acompañamiento'
   );
 
   private typingTimer: any;
@@ -71,7 +71,7 @@ export class ChatsPage implements OnInit, OnDestroy {
   }
 
   private async bootstrapInit() {
-    this.pushSystem(`Iniciando sesión empática con COACHING para ${this.userName()}…`);
+    this.pushSystem(`Iniciando sesión de acompañamiento para ${this.userName()}…`);
 
     this.isTyping.set(true);
     try {

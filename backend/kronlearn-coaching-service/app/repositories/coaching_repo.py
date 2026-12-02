@@ -1,5 +1,6 @@
 """Repositorio con commit explícito para contexto conversacional e interacciones COACHING."""
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.coaching import CoachingConversationTurn, CoachingInteraction, CoachingUserContext
@@ -30,9 +31,16 @@ class CoachingRepository:
             current_topic=topic or "Aprendizaje General",
         )
         db.add(ctx)
-        db.commit()
-        db.refresh(ctx)
-        return ctx, True
+        try:
+            db.commit()
+            db.refresh(ctx)
+            return ctx, True
+        except IntegrityError:
+            db.rollback()
+            existing = db.query(CoachingUserContext).filter(CoachingUserContext.user_ref == user_ref).first()
+            if existing is None:
+                raise
+            return existing, False
 
     @staticmethod
     def append_turn_and_update_context(

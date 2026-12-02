@@ -120,7 +120,7 @@ export class PublicVerifyPage implements OnInit {
     this.result.set(null);
     try {
       const data = await firstValueFrom(
-        this.http.get<VerifyResult>(`${this.services.certificates}/api/v1/certificates/verify/${encodeURIComponent(trimmed)}`)
+        this.http.get<VerifyResult>(`${this.services.certificates}/certificates/${encodeURIComponent(trimmed)}`)
       );
       this.result.set(data);
     } catch {

@@ -28,21 +28,23 @@ python manage.py migrate --noinput
 echo "Recolectando archivos estáticos..."
 python manage.py collectstatic --noinput
 
-# Crear superusuario solo si no existe
-echo "Creando superusuario inicial (si no existe)..."
-python manage.py shell <<EOF
-from django.contrib.auth import get_user_model
-User = get_user_model()
-import os
-username = os.getenv('DJANGO_SUPERUSER_USERNAME')
-email = os.getenv('DJANGO_SUPERUSER_EMAIL')
-password = os.getenv('DJANGO_SUPERUSER_PASSWORD')
-if username and password and email and not User.objects.filter(username=username).exists():
-    User.objects.create_superuser(username=username, email=email, password=password)
-    print("Superusuario creado:", username)
-else:
-    print("ℹ Superusuario ya existe o variables no definidas")
-EOF
+# Generar par de claves RSA para JWT RS256 si no existen (entorno local/sandbox)
+if [ ! -f /app/keys/jwt_private.pem ] || [ ! -f /app/keys/jwt_public.pem ]; then
+  echo "Generando par de claves RSA JWT RS256 en /app/keys/..."
+  mkdir -p /app/keys
+  python -c "
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+open('/app/keys/jwt_private.pem', 'wb').write(priv.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+open('/app/keys/jwt_public.pem', 'wb').write(priv.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+"
+  chmod 644 /app/keys/jwt_public.pem
+fi
+
+# Crear o asegurar superusuario inicial y grupo admin
+echo "Asegurando superusuario inicial y grupo admin..."
+python manage.py ensure_superuser
 
 echo "Iniciando servidor Gunicorn..."
 exec gunicorn authproject.wsgi:application --bind 0.0.0.0:8000 --workers 4

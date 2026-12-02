@@ -3,10 +3,12 @@ FROM python:3.13-slim
 WORKDIR /app
 RUN addgroup --system kronlearn && adduser --system --ingroup kronlearn kronlearn
 
-COPY requirements.txt .
+COPY kronlearn-shared /kronlearn-shared
+RUN pip install --no-cache-dir /kronlearn-shared
+COPY kronlearn-evaluation-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
+COPY kronlearn-evaluation-service/app ./app
 USER kronlearn
 EXPOSE 8006
 

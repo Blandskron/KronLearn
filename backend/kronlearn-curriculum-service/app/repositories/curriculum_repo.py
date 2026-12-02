@@ -25,11 +25,13 @@ class CurriculumRepository:
         return row
 
     @staticmethod
-    def list_user_blueprints(db: Session, user_ref: str) -> list[CourseBlueprintRecord]:
+    def list_user_blueprints(db: Session, user_ref: str, limit: int = 20, offset: int = 0) -> list[CourseBlueprintRecord]:
         return (
             db.query(CourseBlueprintRecord)
             .filter(CourseBlueprintRecord.user_ref == user_ref)
             .order_by(CourseBlueprintRecord.created_at.desc())
+            .offset(offset)
+            .limit(limit)
             .all()
         )
 
@@ -71,6 +73,14 @@ class QuickTrainingRepository:
         if topic:
             q = q.filter(QuickTrainingRecord.topic.ilike(f"%{topic}%"))
         return q.order_by(func.random()).first()
+
+    @staticmethod
+    def get_by_id(db: Session, training_id: str) -> QuickTrainingRecord | None:
+        return (
+            db.query(QuickTrainingRecord)
+            .filter(QuickTrainingRecord.id == training_id, QuickTrainingRecord.active.is_(True))
+            .first()
+        )
 
     @staticmethod
     def create(db: Session, data: QuickTrainingCreate) -> QuickTrainingRecord:

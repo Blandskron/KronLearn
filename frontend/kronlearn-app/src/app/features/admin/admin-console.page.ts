@@ -9,6 +9,7 @@ import { ENV_SERVICES } from '../../core/config/environment.token';
 import { CurriculumApi } from '../curriculum/curriculum.api';
 import { EvaluationApi } from '../evaluation/evaluation.api';
 import { ToastService } from '../../shared/services/toast.service';
+import { CourseAuthoringStudioComponent } from './course-authoring-studio.component';
 
 interface AiTransparencyInfo {
   ai_generated: boolean;
@@ -33,8 +34,9 @@ interface ServiceHealthStatus {
     BadgeComponent,
     BentoCardComponent,
     StateViewComponent,
+    CourseAuthoringStudioComponent,
   ],
-  providers: [CurriculumApi],
+  providers: [CurriculumApi, EvaluationApi],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="kl-admin-wrap" aria-labelledby="admin-title">
@@ -166,6 +168,8 @@ interface ServiceHealthStatus {
             }
           </ul>
         </kl-bento-card>
+
+        <kl-course-authoring-studio />
       </div>
     </main>
   `,

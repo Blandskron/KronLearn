@@ -16,7 +16,7 @@
 
 ## 2. Meta Tags SEO & SSR
 - Configurados en `src/index.html`: `<title>`, `description`, `theme-color`, `robots`, `og:title`, `og:description`, `og:type`.
-- Prerenderizado estático habilitado en `angular.json` (`outputMode: "static"`, `10` rutas estáticas prerenderizadas en `ng build`).
+- Prerenderizado estático habilitado en `angular.json` (`outputMode: "static"`, `14` rutas estáticas prerenderizadas y SSR en `/u/:handle` en `ng build`).
 
 ## 3. Comando de Auditoría Lighthouse (Entorno Local / CI)
 Para ejecutar Lighthouse contra el build SSR/estático servido localmente:

@@ -139,7 +139,7 @@ def upgrade() -> None:
         sa.Column("passed", sa.Boolean(), nullable=False),
         sa.Column("feedback", sa.Text(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("user_ref", "level_id", name="uq_user_level_progress"),
+        sa.UniqueConstraint("user_ref", "level_id", name="uq_user_lvl_progress"),
     )
     op.create_index("ix_user_level_progress_user_ref", "user_level_progress", ["user_ref"])
 

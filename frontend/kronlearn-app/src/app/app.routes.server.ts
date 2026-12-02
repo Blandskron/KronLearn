@@ -13,6 +13,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: '', renderMode: RenderMode.Prerender },
   { path: 'login', renderMode: RenderMode.Prerender },
   { path: 'register', renderMode: RenderMode.Prerender },
+  { path: 'u/:handle', renderMode: RenderMode.Server },
 
   // 🔹 Dashboard (solo estructura general prerenderizable)
   { path: 'dashboard', renderMode: RenderMode.Prerender },

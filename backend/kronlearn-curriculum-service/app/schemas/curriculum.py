@@ -34,10 +34,10 @@ class QuickTrainingCreate(BaseModel):
     topic: str = Field(default="General", min_length=1, max_length=255)
     title: str = Field(..., min_length=1, max_length=255)
     question: str = Field(..., min_length=1)
-    option_a: str
-    option_b: str
-    option_c: str
-    option_d: str
+    option_a: str = Field(..., min_length=1, max_length=500)
+    option_b: str = Field(..., min_length=1, max_length=500)
+    option_c: str = Field(..., min_length=1, max_length=500)
+    option_d: str = Field(..., min_length=1, max_length=500)
     correct_option: Literal["A", "B", "C", "D"]
 
 
@@ -48,13 +48,22 @@ class QuickTrainingOut(BaseModel):
     topic: str
     title: str
     question: str
-    option_a: str
-    option_b: str
-    option_c: str
-    option_d: str
-    correct_option: str
+    option_a: str = Field(..., min_length=1, max_length=500)
+    option_b: str = Field(..., min_length=1, max_length=500)
+    option_c: str = Field(..., min_length=1, max_length=500)
+    option_d: str = Field(..., min_length=1, max_length=500)
     active: bool
     created_at: datetime
+
+
+class QuickTrainingAnswerIn(BaseModel):
+    selected_option: Literal["A", "B", "C", "D"]
+
+
+class QuickTrainingAnswerOut(BaseModel):
+    training_id: str
+    correct: bool
+    correct_option: str
 
 
 __all__ = [

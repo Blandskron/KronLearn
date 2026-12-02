@@ -4,9 +4,9 @@
 [![Standard: KronForge](https://img.shields.io/badge/Standard-KronForge%20v3.5-blue.svg)](https://github.com/Blandskron/KronForge)
 [![Open Source](https://img.shields.io/badge/Open%20Source-Agents--First-brightgreen.svg)](AGENTS.md)
 
-**KronLearn** es una plataforma educativa **Open Source**, modular, universal y adaptativa impulsada por inteligencia artificial. Analiza el perfil cognitivo y los objetivos de cada estudiante sobre **cualquier temática** (IA, programación, matemáticas, ciencias, idiomas, liderazgo, etc.), diseña rutas de aprendizaje con rúbricas dinámicas, evalúa competencias de forma continua, acompaña el bienestar del usuario y emite certificados digitales verificables.
+**KronLearn** es una plataforma educativa **Open Source y de uso libre (Licencia MIT)**, modular, universal y adaptativa impulsada por inteligencia artificial. Analiza el perfil cognitivo y los objetivos de cada estudiante sobre **cualquier temática** (IA, programación, matemáticas, ciencias, idiomas, liderazgo, etc.), diseña rutas de aprendizaje con rúbricas dinámicas, evalúa competencias de forma continua, acompaña el bienestar del usuario y emite certificados digitales verificables.
 
-Autoría y mantenimiento inicial: **Bastián Landskron (`@Blandskron`)**. Licencia libre bajo [MIT License](LICENSE).
+Autoría y mantenimiento inicial: **Bastián Landskron (`@Blandskron`)**. Software libre bajo [MIT License](LICENSE).
 
 ---
 
@@ -41,6 +41,7 @@ KronLearn/
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── PRIVACY.md
+├── ROADMAP.md
 ├── GOVERNANCE.md
 ├── CODE_OF_CONDUCT.md
 ├── SUPPORT.md
@@ -49,27 +50,31 @@ KronLearn/
 └── NOTICE
 ```
 
-## Inicio Rápido
+## Inicio Rápido (1 Comando Docker)
 
 ```bash
 # 1. Configurar variables de entorno locales (plantilla sin secretos)
 cp .env.example .env
 
-# 2. Provisionar o migrar la base de datos de forma independiente (33 tablas)
+# 2. Construir, migrar, crear superusuario (admin_kron) y levantar todo el ecosistema
+docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
+
+# Aplicación web: http://localhost:4200
+# Ver contraseña generada del superusuario:
+docker compose -f deploy/docker-compose.yml logs auth | grep -i password
+```
+
+### Desarrollo Local (Opcional)
+
+```bash
 PYTHONPATH=db python db/scripts/db_manager.py install
-
-# 3. Levantar todo el ecosistema con Docker Compose (opcional perfil local-ai con Ollama)
-docker compose -f deploy/docker-compose.yml up --build
-
-# 4. Instalar paquete compartido en entorno local Python
 pip install -e ./backend/kronlearn-shared --no-deps
-
-# 5. Validar calidad y gobernanza KronForge
 npm run quality
 ```
 
 ## Documentación del Proyecto
 
+- [Roadmap y Evolución del Ecosistema](ROADMAP.md)
 - [Arquitectura del Sistema](ARCHITECTURE.md)
 - [Esquema de Datos (`kronlearn_db`)](DATA_SCHEMA.md)
 - [Runbook Operativo](RUNBOOK.md)

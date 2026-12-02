@@ -37,7 +37,7 @@ def test_certificates_health_issue_verify_and_me(monkeypatch):
     with _setup_test_client(monkeypatch) as client:
         assert client.get("/health").status_code == 200
 
-        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "user-77"}):
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "user-77", "groups": ["admin"]}):
             r_issue = client.post(
                 "/certificates/",
                 headers={"Authorization": "Bearer fake-token"},
@@ -60,7 +60,7 @@ def test_certificates_health_issue_verify_and_me(monkeypatch):
 
 def test_idempotency_deterministic_rules_and_xss_safety(monkeypatch):
     with _setup_test_client(monkeypatch) as client:
-        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "user-88"}):
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "user-88", "groups": ["admin"]}):
             # Regla determinista: achievement con score < 70 debe fallar (422)
             r_fail = client.post(
                 "/certificates/",
@@ -112,7 +112,7 @@ def test_idempotency_deterministic_rules_and_xss_safety(monkeypatch):
 
 def test_pdf_download_integrity_w3c_vc_and_revocation(monkeypatch):
     with _setup_test_client(monkeypatch) as client:
-        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "user-99"}):
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "user-99", "groups": ["admin"]}):
             r_issue = client.post(
                 "/certificates/",
                 headers={"Authorization": "Bearer fake-token"},
@@ -147,8 +147,23 @@ def test_pdf_download_integrity_w3c_vc_and_revocation(monkeypatch):
         assert "https://www.w3.org/ns/credentials/v2" in vc["@context"]
         assert "OpenBadgeCredential" in vc["type"]
 
+        # Revocación denegada a usuario sin rol admin (403)
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "student-attacker"}):
+            r_forbid_issue = client.post(
+                "/certificates/",
+                headers={"Authorization": "Bearer fake-token"},
+                json={"student_name": "Attacker", "course_name": "Fake"},
+            )
+            assert r_forbid_issue.status_code == 403
+            r_forbid_rev = client.post(
+                f"/certificates/{code}/revoke",
+                headers={"Authorization": "Bearer fake-token"},
+                json={"reason": "Intento de revocación no autorizado"},
+            )
+            assert r_forbid_rev.status_code == 403
+
         # Revocación y verificación posterior
-        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "admin-1"}):
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "admin-1", "groups": ["admin"]}):
             r_rev = client.post(
                 f"/certificates/{code}/revoke",
                 headers={"Authorization": "Bearer fake-token"},
@@ -173,6 +188,6 @@ def test_public_verify_rate_limiter():
     limiter.check("127.0.0.1")
     try:
         limiter.check("127.0.0.1")
-        assert False, "Se esperaba HTTPException 429"
+        raise AssertionError("Se esperaba HTTPException 429")
     except HTTPException as exc:
         assert exc.status_code == 429

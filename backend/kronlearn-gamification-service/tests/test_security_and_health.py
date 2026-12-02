@@ -48,14 +48,40 @@ def test_gamification_health_and_api_key_validation(monkeypatch):
             )
             assert r_bad_key.status_code == 403
 
-            # X-API-KEY válida -> 200
+            # X-API-KEY válida -> 200 (con idempotencia y límite no negativo)
             r_ok = client.post(
                 "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": 50, "reason": "test"},
+                json={"user_ref": "u1", "points": 50, "reason": "test", "idempotency_key": "k1"},
                 headers={"X-API-KEY": "valid-secret-key"},
             )
             assert r_ok.status_code == 200
             assert r_ok.json()["total_points"] == 50
+
+            # Reintento con misma idempotency_key no duplica puntos
+            r_dup = client.post(
+                "/api/v1/gamification/points/add-internal",
+                json={"user_ref": "u1", "points": 50, "reason": "test", "idempotency_key": "k1"},
+                headers={"X-API-KEY": "valid-secret-key"},
+            )
+            assert r_dup.status_code == 200
+            assert r_dup.json()["total_points"] == 50
+
+            # Puntos excesivos rechazados (422)
+            r_over = client.post(
+                "/api/v1/gamification/points/add-internal",
+                json={"user_ref": "u1", "points": 999999, "reason": "hack"},
+                headers={"X-API-KEY": "valid-secret-key"},
+            )
+            assert r_over.status_code == 422
+
+            # Saldo nunca baja de 0
+            r_neg = client.post(
+                "/api/v1/gamification/points/add-internal",
+                json={"user_ref": "u1", "points": -500, "reason": "penalty"},
+                headers={"X-API-KEY": "valid-secret-key"},
+            )
+            assert r_neg.status_code == 200
+            assert r_neg.json()["total_points"] == 0
 
             # Ranking y restricción de /points/add para usuario no admin
             from datetime import datetime, timedelta, timezone
@@ -91,3 +117,12 @@ def test_gamification_health_and_api_key_validation(monkeypatch):
                 r_rank = client.get("/api/v1/gamification/ranking", headers={"Authorization": f"Bearer {user_tok}"})
                 assert r_rank.status_code == 200
                 assert r_rank.json()[0]["user_ref"] == "u1"
+
+                r_streak = client.post(
+                    "/api/v1/gamification/streak/checkin",
+                    json={"minutes_studied": 25, "daily_goal_minutes": 20},
+                    headers={"Authorization": f"Bearer {user_tok}"},
+                )
+                assert r_streak.status_code == 200
+                assert r_streak.json()["current_streak"] == 1
+                assert r_streak.json()["minutes_today"] == 25

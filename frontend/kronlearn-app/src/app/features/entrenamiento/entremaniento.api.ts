@@ -27,7 +27,7 @@ export class EntrenamientoApi {
   private readonly BASE = `${this.services.activities}/api/v1/glosario`;
 
   private headers(): HttpHeaders {
-    const token = localStorage.getItem('token');
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
     let headers = new HttpHeaders({
       'Content-Type': 'application/json',
       Accept: 'application/json',

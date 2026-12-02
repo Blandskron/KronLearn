@@ -38,11 +38,11 @@ def default_universal_rubric(topic: str = "General") -> RubricSpec:
 
 
 class EvaluateRubricRequest(BaseModel):
-    course_id: str = "default-course"
-    module_id: str = "default-module"
-    level_id: str = "default-level"
-    topic: str = "Aprendizaje General"
-    submission_text: str = Field(..., min_length=1)
+    course_id: str = Field(default="default-course", max_length=128)
+    module_id: str = Field(default="default-module", max_length=128)
+    level_id: str = Field(default="default-level", max_length=128)
+    topic: str = Field(default="Aprendizaje General", min_length=1, max_length=255)
+    submission_text: str = Field(..., min_length=1, max_length=10000)
     rubric: RubricSpec | None = None
 
 

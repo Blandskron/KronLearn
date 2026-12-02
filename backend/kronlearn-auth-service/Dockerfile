@@ -39,8 +39,8 @@ COPY . .
 # Ensure entrypoint has correct permissions
 RUN chmod +x /app/entrypoint.sh
 
-# Create non-root user for security
-RUN useradd -m -u 1000 kronlearn && chown -R kronlearn:kronlearn /app
+# Create non-root user and keys directory for security
+RUN mkdir -p /app/keys && useradd -m -u 1000 kronlearn && chown -R kronlearn:kronlearn /app
 USER kronlearn
 
 # Health check

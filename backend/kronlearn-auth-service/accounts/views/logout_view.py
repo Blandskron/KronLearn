@@ -52,7 +52,10 @@ class LogoutView(APIView):
                 )
             token = RefreshToken(refresh_token)
             token.blacklist()
-            return Response({"message": "Sesión cerrada"})
+            response = Response({"message": "Sesión cerrada"})
+            response.delete_cookie("access_token")
+            response.delete_cookie("refresh_token")
+            return response
         except Exception:
             return Response(
                 {"error": "Token inválido"}, status=status.HTTP_400_BAD_REQUEST

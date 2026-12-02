@@ -1,7 +1,8 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { catchError, switchMap, throwError } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
 import { tokenStore } from '../auth/token.store';
 import { StorageUtil } from '../../utils/storage';
 import { UserStore } from '../state/user.store';
@@ -9,11 +10,12 @@ import { UserStore } from '../state/user.store';
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const userStore = inject(UserStore);
+  const authService = inject(AuthService);
 
   return next(req).pipe(
     catchError((err: HttpErrorResponse) => {
-      // 🚫 No redirigir si el error viene del endpoint de login
-      const isLoginEndpoint = req.url.includes('/auth/login');
+      const isAuthEndpoint =
+        req.url.includes('/auth/login') || req.url.includes('/auth/refresh') || req.url.includes('/auth/logout');
 
       const unauth =
         err.status === 401 ||
@@ -21,14 +23,26 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           typeof err.error?.detail === 'string' &&
           err.error.detail.toLowerCase().includes('not authenticated'));
 
-      if (unauth && !isLoginEndpoint) {
-        console.warn('🔒 Sesión inválida → limpiando y redirigiendo a /login');
-        tokenStore().clear();
-        userStore.clear();
-        StorageUtil.clearSession();
-        StorageUtil.clearLocal();
-        router.navigateByUrl('/login');
-      } else if (err.status === 403 && !isLoginEndpoint) {
+      if (unauth && !isAuthEndpoint) {
+        return authService.refresh().pipe(
+          switchMap((resp) => {
+            const retried = req.clone({
+              withCredentials: true,
+              setHeaders: { Authorization: `Bearer ${resp.access}` },
+            });
+            return next(retried);
+          }),
+          catchError((refreshErr) => {
+            console.warn('🔒 Sesión inválida → limpiando y redirigiendo a /login');
+            tokenStore().clear();
+            userStore.clear();
+            StorageUtil.clearSession();
+            StorageUtil.clearLocal();
+            router.navigateByUrl('/login');
+            return throwError(() => refreshErr);
+          })
+        );
+      } else if (err.status === 403 && !isAuthEndpoint) {
         router.navigateByUrl('/forbidden');
       } else if (err.status === 404) {
         console.info('ℹ️ Recurso no encontrado (404):', req.url);

@@ -21,14 +21,34 @@ Notas de seguridad:
 
 from rest_framework import serializers
 from django.contrib.auth.models import User, Group
+from django.contrib.auth.password_validation import validate_password as django_validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
+    email = serializers.EmailField(required=True, allow_blank=False)
 
     class Meta:
         model = User
         fields = ["username", "password", "email"]
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("Ya existe una cuenta registrada con este correo.")
+        return normalized
+
+    def validate_password(self, value):
+        temp_user = User(
+            username=self.initial_data.get("username", ""),
+            email=self.initial_data.get("email", ""),
+        )
+        try:
+            django_validate_password(value, user=temp_user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
 
     def create(self, validated_data):
         """

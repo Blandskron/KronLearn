@@ -1,6 +1,7 @@
 """Orquestador Multi-Agente (Agente 1 <-> Agente 2 <-> Agente 3) con trazabilidad."""
 
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 from uuid import uuid4
@@ -69,7 +70,7 @@ class AgentOrchestrator:
     """Coordina el flujo cerrado Agente 1 -> Agente 2 -> Agente 3 -> Retroalimentación."""
 
     adapters: AgentAdapters
-    traces: list[AITraceEntry] = field(default_factory=list)
+    traces: deque[AITraceEntry] = field(default_factory=lambda: deque(maxlen=1000))
 
     async def _run_traced(self, trace_id: str, agent_name: str, user_ref: str, coro):
         t0 = time.perf_counter()
@@ -127,10 +128,16 @@ class AgentOrchestrator:
         blueprint: CourseBlueprint,
         submission_text: str,
         level_index: int = 0,
+        module_index: int = 0,
     ) -> OrchestratedJourneyResult:
         """Flujo 3.2 y 3.3: Agente 2 -> Agente 3 -> Retroalimentación hacia Agentes 1 y 2."""
         trace_id = profile.trace_id or blueprint.trace_id or str(uuid4())
-        target_level = blueprint.modules[0].levels[level_index]
+        if module_index < 0 or module_index >= len(blueprint.modules):
+            raise IndexError(f"module_index fuera de rango: {module_index}")
+        mod = blueprint.modules[module_index]
+        if level_index < 0 or level_index >= len(mod.levels):
+            raise IndexError(f"level_index fuera de rango: {level_index}")
+        target_level = mod.levels[level_index]
 
         signal = await self._run_traced(
             trace_id,
@@ -157,10 +164,14 @@ class AgentOrchestrator:
                 self.adapters.recalibrate_course(adapted_profile, signal, trace_id),
             )
             if self.adapters.notify_user:
+                adapt_reason = next(
+                    (a.reason for a in signal.adaptations if a.action != "none"),
+                    signal.adaptations[0].reason if signal.adaptations else "",
+                )
                 await self.adapters.notify_user(
                     profile.user_ref,
                     "route_adapted",
-                    {"course_id": recalibrated_course.course_id, "reason": signal.adaptations[0].reason},
+                    {"course_id": recalibrated_course.course_id, "reason": adapt_reason},
                     trace_id,
                 )
 

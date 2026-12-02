@@ -406,7 +406,7 @@ class UserLevelProgressRecord(UnifiedBase):
     """Progreso por nivel en kronlearn-learning-paths-service."""
 
     __tablename__ = "user_level_progress"
-    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_level_progress"),)
+    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_lvl_progress"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)

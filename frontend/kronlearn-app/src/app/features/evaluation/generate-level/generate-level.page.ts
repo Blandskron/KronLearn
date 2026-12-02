@@ -52,10 +52,12 @@ export class GenerateLevelPage {
     this.api.generateLevel(dto).subscribe({
       next: (res) => {
         this.result.set(res);
+        this.loading.set(false);
         const levelId = res?.level_id;
 
         if (!levelId) {
-          throw new Error('EVALUATION no devolvió level_id');
+          this.toast.success('Preguntas generadas correctamente');
+          return;
         }
 
         // ✅ Enviar notificación
@@ -78,7 +80,7 @@ export class GenerateLevelPage {
           .add(userId, 100, 'ai_module_generated', levelId)
           .subscribe({
             next: () => {
-              this.toast.success('🎯 Módulo IA completado +100 puntos 🏆');
+              this.toast.success('🎯 Módulo completado +100 puntos 🏆');
             },
             error: (err) => {
               console.error('Error al asignar puntos:', err);
@@ -87,11 +89,11 @@ export class GenerateLevelPage {
           });
       },
       error: (err) => {
-        console.error('Error generando nivel con IA', err);
+        console.error('Error generando nivel', err);
+        this.loading.set(false);
         this.result.set({ error: 'Error al generar nivel' });
-        this.toast.error('❌ Error generando nivel con IA');
+        this.toast.error('❌ Error generando nivel');
       },
-      complete: () => this.loading.set(false),
     });
   }
 }

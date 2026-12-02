@@ -3,19 +3,19 @@
   <div class="ai-panel">
     <div class="ai-header">
       <h1 class="ai-title">KRONLEARN</h1>
-      <h2 class="ai-subtitle">Tres mentes artificiales</h2>
+      <h2 class="ai-subtitle">Aprendizaje adaptativo con IA</h2>
       <p class="ai-description">
-        Un solo objetivo: desbloquear tu máximo potencial de liderazgo.
+        Un solo objetivo: desbloquear tu máximo potencial en cualquier disciplina.
       </p>
     </div>
 
-    <h3 class="ai-section-title">Tu equipo de élite</h3>
+    <h3 class="ai-section-title">Tu experiencia personalizada</h3>
 
     <div class="ai-team">
       <div class="ai-card coaching">
         <div class="ai-icon">💫</div>
-        <div class="ai-name">COACHING</div>
-        <div class="ai-role">Mentora Empática</div>
+        <div class="ai-name">Acompañamiento</div>
+        <div class="ai-role">Guía Empática</div>
         <div class="ai-desc">
           Impulsa tu motivación y mantiene tu foco emocional.
         </div>
@@ -23,19 +23,19 @@
 
       <div class="ai-card evaluation">
         <div class="ai-icon">📊</div>
-        <div class="ai-name">EVALUATION</div>
-        <div class="ai-role">Evaluador Constructivo</div>
+        <div class="ai-name">Evaluación</div>
+        <div class="ai-role">Retroalimentación Formativa</div>
         <div class="ai-desc">
-          Analiza tu progreso con precisión quirúrgica.
+          Analiza tu progreso con precisión para reforzar tus brechas.
         </div>
       </div>
 
       <div class="ai-card curriculum">
         <div class="ai-icon">🧠</div>
-        <div class="ai-name">CURRICULUM</div>
-        <div class="ai-role">Curador Estratégico</div>
+        <div class="ai-name">Currículo</div>
+        <div class="ai-role">Rutas Dinámicas</div>
         <div class="ai-desc">
-          Diseña tu evolución hacia el liderazgo.
+          Diseña tu evolución paso a paso según tu ritmo y metas.
         </div>
       </div>
     </div>
@@ -61,12 +61,13 @@
     >
       <!-- Usuario -->
       <div class="input-wrapper">
-        <span class="input-icon">👤</span>
+        <span class="input-icon" aria-hidden="true">👤</span>
         <input
           type="text"
           id="username"
           formControlName="username"
           placeholder="Nombre de usuario"
+          aria-label="Nombre de usuario"
           autocomplete="off"
         />
       </div>
@@ -80,19 +81,23 @@
 
       <!-- Contraseña -->
       <div class="input-wrapper">
-        <span
+        <button
+          type="button"
           class="input-icon password-icon"
           (click)="togglePassword()"
           [attr.title]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+          [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+          style="background: none; border: none; cursor: pointer;"
         >
           {{ showPassword ? '🔓' : '🔒' }}
-        </span>
+        </button>
 
         <input
           [type]="showPassword ? 'text' : 'password'"
           id="password"
           formControlName="password"
           placeholder="Contraseña"
+          aria-label="Contraseña"
           autocomplete="off"
         />
       </div>

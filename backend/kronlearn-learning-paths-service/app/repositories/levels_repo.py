@@ -80,7 +80,7 @@ class LevelsRepository:
         )
         status_val = "completed" if passed else "in_progress"
         if existing:
-            existing.score = score
+            existing.score = max(existing.score, score) if existing.passed else score
             existing.passed = existing.passed or passed
             existing.status = "completed" if existing.passed else status_val
             existing.feedback = feedback

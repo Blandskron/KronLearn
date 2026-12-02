@@ -23,13 +23,13 @@ coaching_router = APIRouter(prefix="/coaching", tags=["coaching-acompanamiento"]
 
 
 @chat_router.post("/init", response_model=ChatResponse)
-async def chat_init(
+def chat_init(
     payload: ChatInitRequest,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
     default_name = user.username or user.email or "Estudiante"
-    return await CoachingService.init_chat(db, user.user_ref, default_name, payload)
+    return CoachingService.init_chat(db, user.user_ref, default_name, payload)
 
 
 @chat_router.post("/continue", response_model=ChatResponse)

@@ -131,4 +131,13 @@ def test_curriculum_course_design_review_and_training(tmp_path, monkeypatch):
         )
         assert r_qt.status_code == 201
         assert len(client.get("/api/v1/training/?topic=UX", headers=headers).json()) == 1
-        assert client.get("/api/v1/training/random?topic=UX", headers=headers).json()["correct_option"] == "B"
+        random_qt = client.get("/api/v1/training/random?topic=UX", headers=headers).json()
+        assert "correct_option" not in random_qt
+        r_ans = client.post(
+            f"/api/v1/training/{random_qt['id']}/answer",
+            headers=headers,
+            json={"selected_option": "B"},
+        )
+        assert r_ans.status_code == 200
+        assert r_ans.json()["correct"] is True
+        assert r_ans.json()["correct_option"] == "B"

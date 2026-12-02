@@ -552,3 +552,28 @@
     max-height: calc(75vh - 100px);
   }
 }
+
+
+.kl-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kl-nav-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.kl-notif-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.stat.streak {
+  border: none;
+  font: inherit;
+}

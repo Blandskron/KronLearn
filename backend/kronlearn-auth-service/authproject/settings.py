@@ -28,11 +28,18 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Cargar variables de entorno desde .env
 load_dotenv(BASE_DIR / ".env")
 
-# Clave secreta desde .env
-SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-fallback-key-for-development-only")
-
 # Modo debug configurable por .env
 DEBUG = os.getenv("DEBUG", "false").lower() == "true"
+
+# Clave secreta desde .env (fail-fast en producción)
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG or os.getenv("USE_SQLITE") == "1":
+        import secrets
+
+        SECRET_KEY = secrets.token_urlsafe(48)
+    else:
+        raise RuntimeError("SECRET_KEY debe configurarse cuando DEBUG=false")
 
 # Hosts permitidos
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
@@ -170,12 +177,15 @@ if os.getenv("USE_SQLITE") == "1":
         }
     }
 else:
+    _pg_pass = os.getenv("POSTGRES_PASSWORD", "")
+    if not _pg_pass and not DEBUG:
+        raise RuntimeError("POSTGRES_PASSWORD debe configurarse cuando DEBUG=false")
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": os.getenv("POSTGRES_DB", "user_kronlearn_db"),
             "USER": os.getenv("POSTGRES_USER", "postgres"),
-            "PASSWORD": os.getenv("POSTGRES_PASSWORD", "changeme"),
+            "PASSWORD": _pg_pass or "changeme",
             "HOST": os.getenv("POSTGRES_HOST", "localhost"),
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
         }

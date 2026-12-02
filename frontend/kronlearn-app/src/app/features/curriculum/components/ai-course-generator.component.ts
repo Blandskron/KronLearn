@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ENV_SERVICES } from '../../../core/config/environment.token';
 import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent } from '../../../design-system';
+import { ToastService } from '../../../shared/services/toast.service';
 
 @Component({
   selector: 'kl-ai-course-generator',
@@ -35,7 +39,9 @@ import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent } from '
           <option value="intensive">Ritmo intensivo</option>
         </select>
 
-        <button type="submit" class="btn btn-primary">Diseñar ruta adaptativa</button>
+        <button type="submit" class="btn btn-primary" [disabled]="generating()">
+          {{ generating() ? 'Diseñando curso...' : 'Diseñar ruta adaptativa' }}
+        </button>
       </form>
 
       <div class="kl-topic-chips" aria-label="Temáticas sugeridas">
@@ -88,7 +94,11 @@ import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent } from '
 })
 export class AiCourseGeneratorComponent {
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
+  private readonly endpoints = inject(ENV_SERVICES);
+  private readonly toast = inject(ToastService);
 
+  readonly generating = signal(false);
   topic = '';
   pace: 'relaxed' | 'moderate' | 'intensive' = 'moderate';
   readonly presets = [
@@ -103,11 +113,28 @@ export class AiCourseGeneratorComponent {
     this.topic = value;
   }
 
-  launchCourse(): void {
+  async launchCourse(): Promise<void> {
     const clean = this.topic.trim();
-    if (!clean) return;
-    void this.router.navigate(['/profile/init'], {
-      queryParams: { topic: clean, pace: this.pace },
-    });
+    if (!clean || this.generating()) return;
+    this.generating.set(true);
+    try {
+      const blueprint = await firstValueFrom(
+        this.http.post(`${this.endpoints.curriculum}/api/v1/curriculum/routes/generate`, {
+          topic: clean,
+          learning_goals: [`Dominar ${clean}`],
+          prior_knowledge_level: 'beginner',
+          pace: this.pace,
+        })
+      );
+      await firstValueFrom(
+        this.http.post(`${this.endpoints.levels}/api/v1/levels/courses/materialize`, blueprint)
+      );
+      this.toast.success(`Curso "${clean}" creado y listo para comenzar`);
+      void this.router.navigate(['/cursos/list']);
+    } catch {
+      this.toast.error('No se pudo generar el curso en este momento. Intenta nuevamente.');
+    } finally {
+      this.generating.set(false);
+    }
   }
 }

@@ -14,8 +14,8 @@
         📊
       </div>
       <div class="header-info">
-        <h1>EVALUATION - Evaluación</h1>
-        <p>Análisis constructivo • 94% precisión</p>
+        <h1>Evaluación Formativa</h1>
+        <p>Retroalimentación estructurada por rúbrica</p>
       </div>
       <div *ngIf="evaluationResult()" class="confidence-score">
         <span class="confidence-label">Nivel de Confianza</span>
@@ -31,6 +31,9 @@
     </section>
 
     <ng-template #form>
+      <div *ngIf="errorMsg()" class="error-message" role="alert" style="margin-bottom: 1rem; color: #f87171;">
+        {{ errorMsg() }}
+      </div>
       <div class="evaluation-form">
         <label class="form-label">Tu respuesta</label>
         <textarea

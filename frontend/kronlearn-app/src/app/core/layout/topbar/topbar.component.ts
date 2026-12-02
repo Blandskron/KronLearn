@@ -1,12 +1,30 @@
-import { Component, OnInit, inject, signal, OnDestroy, HostListener } from '@angular/core';
+import { Component, computed, OnInit, inject, signal, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
+import {
+  Bell,
+  BookOpen,
+  BrainCircuit,
+  CheckCheck,
+  Gem,
+  Home,
+  LogOut,
+  LucideAngularModule,
+  Menu,
+  MessageSquare,
+  Settings,
+  Shield,
+  SunMoon,
+  User,
+  X,
+} from 'lucide-angular';
 
 import { NotificationsApi } from '../../../features/notifications/notifications.api';
 import { Notification } from '../../../features/notifications/models';
 import { GamificationApi, MyPoints } from '../../../features/gamification/gamification.api';
 import { UserStore } from '../../../core/state/user.store';
+import { AuthService } from '../../auth/auth.service';
 import { tokenStore } from '../../auth/token.store';
 import { AppEventsService } from '../../state/app-events.service';
 import { ThemeService } from '../../../design-system';
@@ -14,25 +32,49 @@ import { ThemeService } from '../../../design-system';
 @Component({
   selector: 'app-topbar',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, LucideAngularModule],
   templateUrl: './topbar.component.html',
   styleUrls: ['./topbar.component.css'],
   providers: [NotificationsApi, GamificationApi],
 })
 export class TopbarComponent implements OnInit, OnDestroy {
+  readonly icons = {
+    Home,
+    BookOpen,
+    BrainCircuit,
+    MessageSquare,
+    Settings,
+    Shield,
+    SunMoon,
+    Bell,
+    Gem,
+    LogOut,
+    Menu,
+    X,
+    User,
+    CheckCheck,
+  };
   private notifsApi = inject(NotificationsApi);
   private gamificationApi = inject(GamificationApi);
   private events = inject(AppEventsService);
   private router = inject(Router);
+  private authService = inject(AuthService);
   userStore = inject(UserStore);
   readonly theme = inject(ThemeService);
 
   notifs = signal<Notification[]>([]);
+  unreadCount = computed(() => this.notifs().filter((n) => !n.is_read).length);
   points = signal<MyPoints | null>(null);
   showModal = signal(false);
   showBurgerMenu = signal(false);
 
   private subs: Subscription[] = [];
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey() {
+    this.showModal.set(false);
+    this.showBurgerMenu.set(false);
+  }
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent) {
@@ -111,7 +153,6 @@ export class TopbarComponent implements OnInit, OnDestroy {
   }
 
   logout() {
-    this.userStore.clear();
-    this.router.navigate(['/login']);
+    this.authService.logout().subscribe();
   }
 }

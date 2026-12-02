@@ -42,7 +42,11 @@ export class ActividadPlayPage implements OnInit {
     try {
       const data = await this.api.getAll();
       this.activities.set(data);
-      this.resetForCurrent();
+      if (data.length > 0) {
+        this.resetForCurrent();
+      } else {
+        this.feedback.set('No hay actividades disponibles en este momento.');
+      }
     } catch (err) {
       console.error('❌ Error al cargar preguntas', err);
     } finally {
@@ -90,22 +94,33 @@ export class ActividadPlayPage implements OnInit {
     if (event.container.id === 'answerList') {
       const picked = this.answer[0];
       if (!picked) return;
+      this.evaluatePicked(picked);
+    }
+  }
 
-      const isCorrect =
-        picked.key.toUpperCase() === this.current.correct_option.toUpperCase();
+  /** Selección accesible por clic o teclado */
+  selectOption(option: Option) {
+    if (!this.current) return;
+    this.answer = [option];
+    this.options = this.options.filter((o) => o.key !== option.key);
+    this.evaluatePicked(option);
+  }
 
-      if (isCorrect) {
-        this.feedback.set('🎉 ¡Excelente! Respuesta correcta.');
-        // avanzar tras una breve pausa
-        setTimeout(() => this.next(), 900);
-      } else {
-        this.feedback.set('❌ Inténtalo otra vez.');
-        // devolver a opciones
-        setTimeout(() => {
+  private evaluatePicked(picked: Option) {
+    const isCorrect =
+      picked.key.toUpperCase() === this.current.correct_option.toUpperCase();
+
+    if (isCorrect) {
+      this.feedback.set('🎉 ¡Excelente! Respuesta correcta.');
+      setTimeout(() => this.next(), 900);
+    } else {
+      this.feedback.set('❌ Inténtalo otra vez.');
+      setTimeout(() => {
+        if (this.answer.length > 0) {
           transferArrayItem(this.answer, this.options, 0, this.options.length);
-          this.feedback.set('');
-        }, 800);
-      }
+        }
+        this.feedback.set('');
+      }, 800);
     }
   }
 

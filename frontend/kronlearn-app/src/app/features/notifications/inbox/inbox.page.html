@@ -3,9 +3,12 @@
 </section>
 
 <div class="actions">
-  <button class="btn" (click)="refresh()">🔄 Refrescar</button>
-  <button class="btn secondary" (click)="markAll()">✅ Marcar todo leído</button>
+  <button type="button" class="btn" (click)="refresh()" [disabled]="loading()">Refrescar</button>
+  <button type="button" class="btn secondary" (click)="markAll()" [disabled]="loading()">Marcar todo leído</button>
 </div>
+
+<p *ngIf="loading()" role="status">Cargando notificaciones...</p>
+<p *ngIf="errorMsg()" role="alert" style="color: #f87171;">{{ errorMsg() }}</p>
 
 <ul class="notifications">
   <li *ngFor="let n of data()" [class.read]="n.is_read">

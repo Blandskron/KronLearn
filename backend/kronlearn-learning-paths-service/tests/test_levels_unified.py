@@ -165,3 +165,75 @@ def test_levels_per_course_unlocking_server_eval_and_cert(tmp_path, monkeypatch)
             ).status_code
             == 202
         )
+
+
+def test_levels_security_locked_and_duplicate_answers(tmp_path, monkeypatch):
+    import importlib
+    import app.core.security as sec_mod
+    import app.api.v1.levels as levels_mod
+    import app.main as main_mod
+
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    importlib.reload(sec_mod)
+    importlib.reload(levels_mod)
+    importlib.reload(main_mod)
+    app = main_mod.app
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with TestClient(app) as client:
+        course = client.post(
+            "/api/v1/levels/courses",
+            headers=headers,
+            json={
+                "topic": "Seguridad",
+                "title": "AppSec 101",
+                "levels": [
+                    {
+                        "order_index": 1,
+                        "title": "Nivel 1",
+                        "passing_threshold": 50.0,
+                        "questions": [
+                            {"prompt": "Q1", "options": {"A": "1", "B": "2"}, "correct_option": "A"},
+                            {"prompt": "Q2", "options": {"A": "1", "B": "2"}, "correct_option": "B"},
+                        ],
+                    },
+                    {
+                        "order_index": 2,
+                        "title": "Nivel 2",
+                        "passing_threshold": 50.0,
+                        "questions": [
+                            {"prompt": "Q3", "options": {"A": "1", "B": "2"}, "correct_option": "A"},
+                        ],
+                    },
+                ],
+            },
+        ).json()
+
+        lvl1_id = course["levels"][0]["id"]
+        lvl2_id = course["levels"][1]["id"]
+
+        # Nivel 2 bloqueado no permite leer preguntas ni evaluar
+        assert client.get(f"/api/v1/levels/{lvl2_id}/questions", headers=headers).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/levels/evaluate",
+                headers=headers,
+                json={"level_id": lvl2_id, "answers": [{"question_id": "q-fake", "selected_option": "A"}]},
+            ).status_code
+            == 403
+        )
+
+        # Respuestas duplicadas para la misma pregunta son rechazadas (400)
+        qs1 = client.get(f"/api/v1/levels/{lvl1_id}/questions", headers=headers).json()
+        dup_resp = client.post(
+            "/api/v1/levels/evaluate",
+            headers=headers,
+            json={
+                "level_id": lvl1_id,
+                "answers": [
+                    {"question_id": qs1[0]["id"], "selected_option": "A"},
+                    {"question_id": qs1[0]["id"], "selected_option": "A"},
+                ],
+            },
+        )
+        assert dup_resp.status_code == 400

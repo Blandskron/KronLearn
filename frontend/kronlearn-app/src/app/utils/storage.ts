@@ -36,6 +36,11 @@ export class StorageUtil {
   }
 
   static clearLocal(): void {
-    if (this.isBrowser()) localStorage.clear();
+    if (!this.isBrowser()) return;
+    const savedTheme = localStorage.getItem('kronlearn.theme');
+    localStorage.clear();
+    if (savedTheme !== null) {
+      localStorage.setItem('kronlearn.theme', savedTheme);
+    }
   }
 }

@@ -113,7 +113,10 @@ def test_evaluation_rubric_eval_generation_and_forum_flow(tmp_path, monkeypatch)
         data = r_eval.json()
         assert data["trace_id"] == "trace-evaluation-1"
         assert data["objective_met"] is True
-        assert data["rubric_id"] == rubric.rubric_id
+        # El servidor ignora la rúbrica enviada por el cliente y no expone target_agent
+        assert data["rubric_id"] != rubric.rubric_id
+        for adaptation in data.get("adaptations", []):
+            assert "target_agent" not in adaptation
 
         # 2. Historial persistido
         r_hist = client.get("/api/v1/evaluation/evaluations/me", headers=headers)
@@ -161,3 +164,22 @@ def test_evaluation_rubric_eval_generation_and_forum_flow(tmp_path, monkeypatch)
         )
         assert r_appeal.status_code == 202
         assert r_appeal.json()["status"] == "queued_for_human_review"
+
+        # 5. Analítica de competencias y peer review
+        r_analytics = client.get("/api/v1/evaluation/analytics/competencies", headers=headers)
+        assert r_analytics.status_code == 200
+        assert r_analytics.json()["evaluations_count"] == 1
+        assert len(r_analytics.json()["competencies"]) >= 1
+
+        r_peer = client.post(
+            "/api/v1/evaluation/peer-review",
+            headers=headers,
+            json={
+                "evaluation_id": "eval-1",
+                "clarity_score": 88.0,
+                "depth_score": 82.0,
+                "feedback": "Argumentación clara y bien estructurada.",
+            },
+        )
+        assert r_peer.status_code == 201
+        assert r_peer.json()["overall_score"] == 85.0

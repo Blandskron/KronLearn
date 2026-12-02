@@ -8,20 +8,18 @@ Lee los orígenes desde settings.CORS_ALLOW_ORIGINS (CSV).
 En entornos no productivos, permite '*' como fallback.
 """
 
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from kronlearn_shared.cors import build_cors_config
 from app.core.config import settings
 
 
 def configure_cors(app: FastAPI) -> None:
-    cors_origins = settings.cors_origins or (
-        ["*"] if settings.APP_ENV.lower() != "prod" else []
-    )
-
+    cfg = build_cors_config(settings.cors_origins, allow_credentials=True)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=cfg.allow_origins,
+        allow_credentials=cfg.allow_credentials,
+        allow_methods=cfg.allow_methods,
+        allow_headers=cfg.allow_headers,
     )

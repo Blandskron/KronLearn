@@ -1,4 +1,4 @@
-<div *ngIf="!loading(); else loadingTpl" class="page-wrapper">
+<div *ngIf="!loading() && current; else emptyOrLoadingTpl" class="page-wrapper">
   <h1>{{ current.title }}</h1>
   <p class="question">{{ current.question }}</p>
 
@@ -12,7 +12,7 @@
     (cdkDropListDropped)="drop($event)"
   >
     <div *ngIf="answer.length === 0" class="placeholder">
-      Suelta tu respuesta aquí 👇
+      Suelta o selecciona tu respuesta 👇
     </div>
 
     <div
@@ -25,7 +25,7 @@
     </div>
   </div>
 
-  <!-- Opciones arrastrables -->
+  <!-- Opciones arrastrables y seleccionables por clic/teclado -->
   <div
     cdkDropList
     id="optionsList"
@@ -34,22 +34,30 @@
     [cdkDropListConnectedTo]="['answerList']"
     (cdkDropListDropped)="drop($event)"
   >
-    <div class="option-card" *ngFor="let option of options" cdkDrag>
+    <button
+      type="button"
+      class="option-card"
+      *ngFor="let option of options"
+      cdkDrag
+      (click)="selectOption(option)"
+    >
       {{ option.text }}
-    </div>
+    </button>
   </div>
 
   <p
     class="feedback"
     [class.correct]="feedback().includes('🎉')"
     [class.wrong]="feedback().includes('❌')"
+    role="status"
   >
     {{ feedback() }}
   </p>
 </div>
 
-<ng-template #loadingTpl>
+<ng-template #emptyOrLoadingTpl>
   <div class="page-wrapper">
-    <p>Cargando preguntas...</p>
+    <p *ngIf="loading()">Cargando preguntas...</p>
+    <p *ngIf="!loading()">{{ feedback() || 'No hay actividades disponibles.' }}</p>
   </div>
 </ng-template>

@@ -63,7 +63,12 @@ class ActivityService:
             ServiceClients.get_points(token),
             ServiceClients.get_levels(token),
         )
-        completed = sum(1 for lvl in levels if lvl.get("status") == "completed")
+        completed = 0
+        for item in levels:
+            if isinstance(item, dict) and isinstance(item.get("levels"), list):
+                completed += sum(1 for lvl in item["levels"] if lvl.get("status") == "completed")
+            elif isinstance(item, dict) and item.get("status") == "completed":
+                completed += 1
         _, tier_name = cls._tier_for_points(points)
         return ProgressSummaryOut(
             user_ref=user.user_ref,
@@ -106,9 +111,10 @@ class ActivityService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nivel de logro inválido")
 
         token = user.raw_token or ""
-        profile, points = await asyncio.gather(
+        profile, points, certs = await asyncio.gather(
             ServiceClients.get_profile(token),
             ServiceClients.get_points(token),
+            ServiceClients.get_user_certificates(token),
         )
         required = level * settings.POINTS_PER_TIER
         if points < required:
@@ -118,12 +124,24 @@ class ActivityService:
             )
 
         tier_name = MASTERY_TIERS[level - 1]
+        course_label = f"Nivel {level} - {tier_name}"
+        existing_code = next(
+            (c.get("certificate_code") for c in certs if c.get("course_name") == course_label and c.get("certificate_code")),
+            None,
+        )
+        if existing_code:
+            return CertificateIssueOut(
+                success=True,
+                message="Certificado ya emitido anteriormente.",
+                certificate_code=existing_code,
+            )
+
         student_name = profile.get("full_name") or user.username or user.email or user.user_ref
         issued = await ServiceClients.issue_certificate(
             token,
             {
                 "student_name": student_name,
-                "course_name": f"Nivel {level} - {tier_name}",
+                "course_name": course_label,
                 "topic": profile.get("target_topic") or "Aprendizaje Adaptativo",
             },
         )

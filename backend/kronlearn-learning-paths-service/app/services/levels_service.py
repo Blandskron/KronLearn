@@ -19,6 +19,7 @@ from app.schemas.level import (
     EvaluateLevelOut,
     LevelNodeOut,
     LevelSeedIn,
+    QuestionSeedIn,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,17 @@ class LevelsService:
         order = 1
         for mod in sorted(blueprint.modules, key=lambda m: m.order):
             for lvl in sorted(mod.levels, key=lambda item: item.order):
+                obj = lvl.learning_objectives[0] if lvl.learning_objectives else lvl.title
+                starter_q = QuestionSeedIn(
+                    prompt=f"¿Cuál es el enfoque principal del nivel '{lvl.title}'?",
+                    options={
+                        "A": obj,
+                        "B": "Memorización sin práctica",
+                        "C": "Omitir la retroalimentación formativa",
+                    },
+                    correct_option="A",
+                    explanation=f"El objetivo central de este nivel es: {obj}.",
+                )
                 levels_in.append(
                     LevelSeedIn(
                         order_index=order,
@@ -50,9 +62,15 @@ class LevelsService:
                         learning_objectives=lvl.learning_objectives,
                         passing_threshold=lvl.rubric.passing_threshold,
                         rubric_id=lvl.rubric.rubric_id,
+                        questions=[starter_q],
                     )
                 )
                 order += 1
+        if not levels_in:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="El blueprint no contiene niveles para materializar",
+            )
         return LevelsRepository.create_course(
             db,
             user_ref,
@@ -136,7 +154,7 @@ class LevelsService:
                         "course_name": course.title,
                         "topic": course.topic,
                     },
-                    headers=cls._headers(token=user.raw_token),
+                    headers=cls._headers(token=user.raw_token, api_key=settings.IA_LEVELS_TOKEN),
                 )
                 if r.status_code in (200, 201):
                     return r.json().get("certificate_code")
@@ -145,24 +163,49 @@ class LevelsService:
         return None
 
     @classmethod
+    def ensure_level_accessible(cls, db: Session, user_ref: str, level: CourseLevel) -> dict:
+        """Verifica propiedad del curso y desbloqueo secuencial de niveles previos."""
+        if level.course.user_ref != user_ref:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a este nivel")
+        progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
+        for prior in level.course.levels:
+            if prior.order_index < level.order_index:
+                prior_prog = progress_map.get(prior.id)
+                if not (prior_prog and prior_prog.passed):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Nivel bloqueado: completa los niveles anteriores primero",
+                    )
+        return progress_map
+
+    @classmethod
     async def evaluate_level(cls, db: Session, user: AuthUser, payload: EvaluateLevelIn) -> EvaluateLevelOut:
         """Evalúa respuestas contra la clave real almacenada en BD (nunca del cliente)."""
         settings = get_settings()
         level: CourseLevel | None = LevelsRepository.get_level_with_questions(db, payload.level_id)
         if not level:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nivel no encontrado")
+        prior_progress_map = cls.ensure_level_accessible(db, user.user_ref, level)
         if not level.questions:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El nivel no tiene preguntas")
 
         key_by_qid = {q.id: q.correct_option.strip().upper() for q in level.questions}
-        correct_count = 0
+        submitted_by_qid: dict[str, str] = {}
         for ans in payload.answers:
-            expected = key_by_qid.get(ans.question_id)
-            if expected and ans.selected_option.strip().upper() == expected:
-                correct_count += 1
+            if ans.question_id in submitted_by_qid:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="No se permiten respuestas duplicadas para la misma pregunta",
+                )
+            submitted_by_qid[ans.question_id] = ans.selected_option.strip().upper()
+
+        correct_count = sum(
+            1 for qid, expected in key_by_qid.items() if submitted_by_qid.get(qid) == expected
+        )
 
         score = round((correct_count / len(level.questions)) * 100.0, 2)
         passed = score >= level.passing_threshold
+        was_already_passed = bool(prior_progress_map.get(level.id) and prior_progress_map[level.id].passed)
         feedback = (
             f"¡Nivel '{level.title}' superado con {score:.1f}%!"
             if passed
@@ -179,7 +222,7 @@ class LevelsService:
             feedback=feedback,
         )
 
-        if passed:
+        if passed and not was_already_passed:
             await cls._award_points(user.user_ref, settings.POINTS_PER_LEVEL, f"Nivel completado: {level.title}")
 
         progress_map = LevelsRepository.get_user_progress_map(db, user.user_ref)

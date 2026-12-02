@@ -103,4 +103,21 @@ class ChallengeService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reto no encontrado")
         if user.user_ref not in (row.challenger_ref, row.challenged_ref):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para modificar este reto")
+
+        allowed_transitions = {
+            "sent": {"accepted", "rejected"},
+            "accepted": {"completed"},
+            "rejected": set(),
+            "completed": set(),
+        }
+        if new_status not in allowed_transitions.get(row.status, set()):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Transición de estado inválida: {row.status} -> {new_status}",
+            )
+        if row.status == "sent" and new_status in ("accepted", "rejected") and user.user_ref != row.challenged_ref:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo el usuario retado puede aceptar o rechazar el reto",
+            )
         return ChallengeRepository.update_status(db, row, new_status)

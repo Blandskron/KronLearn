@@ -21,7 +21,7 @@ export class FinalizePage {
       this.feedback.set(JSON.parse(feedbackData));
     }
 
-    const profileData = localStorage.getItem('perfil');
+    const profileData = localStorage.getItem('profile');
     if (profileData) {
       this.profile.set(JSON.parse(profileData));
     }

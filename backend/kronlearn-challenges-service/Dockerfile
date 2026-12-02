@@ -29,11 +29,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install Python dependencies
-COPY requirements.txt .
+COPY kronlearn-shared /kronlearn-shared
+RUN pip install --no-cache-dir /kronlearn-shared
+COPY kronlearn-challenges-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (includes app/keys/jwt_public.pem)
-COPY app ./app
+COPY kronlearn-challenges-service/app ./app
 
 # Create non-root user for security
 RUN useradd -m -u 1000 kronlearn && chown -R kronlearn:kronlearn /app

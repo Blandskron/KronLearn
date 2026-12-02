@@ -25,6 +25,10 @@ export class DetectPage {
   ngOnInit() {
     const profile = JSON.parse(localStorage.getItem('profile') || '{}');
     const scenarios = JSON.parse(localStorage.getItem('scenarios') || '[]');
+    if (!Array.isArray(scenarios) || scenarios.length === 0) {
+      void this.router.navigateByUrl('/profile/init');
+      return;
+    }
     this.profileId.set(profile.id);
     this.scenarios.set(scenarios);
   }
@@ -53,18 +57,15 @@ export class DetectPage {
       answers: this.answers() as AnswerItem[],
     };
 
-    // Simulación de procesamiento visual antes de navegar
-    setTimeout(() => {
-      this.api.submitAnswers(payload).subscribe({
-        next: (res) => {
-          localStorage.setItem('feedback', JSON.stringify(res.feedback));
-          this.router.navigateByUrl('/profile/finalize');
-        },
-        error: (err) => {
-          console.error(err);
-          this.isProcessing.set(false);
-        },
-      });
-    }, 1800); // delay visual
+    this.api.submitAnswers(payload).subscribe({
+      next: (res) => {
+        localStorage.setItem('feedback', JSON.stringify(res.feedback));
+        this.router.navigateByUrl('/profile/finalize');
+      },
+      error: (err) => {
+        console.error(err);
+        this.isProcessing.set(false);
+      },
+    });
   }
 }

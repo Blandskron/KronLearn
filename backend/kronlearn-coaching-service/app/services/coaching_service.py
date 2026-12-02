@@ -60,12 +60,12 @@ class CoachingService:
         return emotion, list(dict.fromkeys(key_points))[:3]
 
     @classmethod
-    async def init_chat(cls, db: Session, user_ref: str, default_name: str, req: ChatInitRequest) -> ChatResponse:
+    def init_chat(cls, db: Session, user_ref: str, default_name: str, req: ChatInitRequest) -> ChatResponse:
         name = req.name or default_name
         ctx, is_new = CoachingRepository.get_or_create_context(db, user_ref, display_name=name, topic=req.topic)
         if is_new:
             reply = (
-                f"¡Hola {ctx.display_name}! Soy COACHING, tu acompañante de aprendizaje. "
+                f"¡Hola {ctx.display_name}! Soy tu acompañante de aprendizaje. "
                 f"¿Cómo te sientes hoy para avanzar en {ctx.current_topic}?"
             )
         else:
@@ -119,7 +119,7 @@ class CoachingService:
             capability="coaching_chat",
             user_ref=user_ref,
         )
-        reply = llm_resp.content.strip() or _fallback_reply()
+        reply = (llm_resp.content or "").strip() or _fallback_reply()
 
         clean_reply, _ = apply_bias_guard(reply)
         CoachingRepository.append_turn_and_update_context(

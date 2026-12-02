@@ -89,6 +89,7 @@ export class DashboardPage implements OnInit {
           this.router.navigateByUrl('/profile/init');
         } else {
           console.error('❌ Error al verificar perfil:', err);
+          this.loading.set(false);
           this.toast.error('Error al consultar tu perfil.');
         }
       },

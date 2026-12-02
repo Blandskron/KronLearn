@@ -115,12 +115,38 @@ class ProfileAIService:
         )
         return [s.model_dump() for s in envelope.scenarios[:5]]
 
+    @staticmethod
+    def _verify_parental_consent_token(user_ref: str, token: str | None) -> bool:
+        """Verifica criptográficamente un token HMAC `<user_ref>:<exp_ts>:<hex_sig>`."""
+        if not token or ":" not in token:
+            return False
+        parts = token.strip().split(":")
+        if len(parts) != 3:
+            return False
+        tok_user, exp_str, sig = parts
+        if tok_user != user_ref:
+            return False
+        try:
+            exp_ts = int(exp_str)
+        except ValueError:
+            return False
+        import hashlib
+        import hmac
+        import os
+        import time
+
+        if exp_ts < int(time.time()):
+            return False
+        secret = (os.getenv("PARENTAL_CONSENT_SECRET") or os.getenv("PII_PSEUDONYM_SALT") or "kronlearn-parental-dev").encode("utf-8")
+        expected = hmac.new(secret, f"{tok_user}:{exp_ts}".encode("utf-8"), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig, expected)
+
     @classmethod
     async def init_profile(cls, db: Session, user_ref: str, req: ProfileInitRequest) -> ProfileInitResponse:
-        if req.age is not None and req.age < 14 and not (req.parental_consent_token and req.parental_consent_token.strip()):
+        if req.age is not None and req.age < 14 and not cls._verify_parental_consent_token(user_ref, req.parental_consent_token):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Autorización parental requerida para menores de edad (GDPR Art. 8 / Ley 21.719)",
+                detail="Autorización parental válida requerida para menores de edad (GDPR Art. 8 / Ley 21.719)",
             )
         trace_id = get_trace_id()
         band = age_to_band(req.age)
@@ -142,11 +168,17 @@ class ProfileAIService:
             language=req.language,
         )
 
+        from kronlearn_shared.security import FieldEncryptor
+
+        enc = FieldEncryptor()
+        enc_name = enc.encrypt_text(req.full_name) if req.full_name else None
+        enc_country = enc.encrypt_text(req.country) if req.country else None
+
         record = ProfileRepository.upsert_profile_with_scenarios(
             db=db,
             user_ref=user_ref,
-            full_name=req.full_name,
-            country=req.country,
+            full_name=enc_name,
+            country=enc_country,
             age=req.age,
             age_band=band,
             target_topic=req.target_topic,

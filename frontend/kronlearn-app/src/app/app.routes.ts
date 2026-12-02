@@ -9,10 +9,11 @@ import { LoginPage } from './features/auth/login/login.page';
 import { RegisterPage } from './features/auth/register/register.page';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'login', pathMatch: 'full' },
+  { path: '', loadComponent: () => import('./features/landing/landing.page').then(m => m.LandingPage), pathMatch: 'full' },
   { path: 'login', component: LoginPage },
   { path: 'register', component: RegisterPage },
   { path: 'verify', loadComponent: () => import('./features/public-verify/public-verify.page').then(m => m.PublicVerifyPage) },
+  { path: 'u/:handle', loadComponent: () => import('./features/portfolio/public-portfolio.page').then(m => m.PublicPortfolioPage) },
   ...AUTH_ROUTES,
 
   // Autenticado
@@ -26,7 +27,9 @@ export const routes: Routes = [
       { path: 'profile', loadChildren: () => import('./features/profile/routes').then(m => m.PROFILE_ROUTES) },
       { path: 'coaching', loadChildren: () => import('./features/coaching/routes').then(m => m.COACHING_ROUTES) },
       { path: 'cursos', loadChildren: () => import('./features/cursos/routes').then(m => m.CURSOS_ROUTES) },
+      { path: 'courses', redirectTo: 'cursos/list', pathMatch: 'full' },
       { path: 'entrenamiento', loadChildren: () => import('./features/entrenamiento/routes').then(m => m.ENTRENAMIENTO_ROUTES) },
+      { path: 'practice', redirectTo: 'entrenamiento/list', pathMatch: 'full' },
       { path: 'discusion', loadChildren: () => import('./features/discusion/routes').then(m => m.DISCUSION_ROUTES),},
       { path: 'evaluation', loadChildren: () => import('./features/evaluation/routes').then(m => m.EVALUATION_ROUTES) },
       { path: 'curriculum', canActivate: [AdminGuard], loadChildren: () => import('./features/curriculum/routes').then(m => m.CURRICULUM_ROUTES) },
@@ -37,6 +40,7 @@ export const routes: Routes = [
       { path: 'notifications', loadChildren: () => import('./features/notifications/routes').then(m => m.NOTIFICATIONS_ROUTES) },
       { path: 'certificates', loadChildren: () => import('./features/certificates/routes').then(m => m.CERTIFICATES_ROUTES) },
       { path: 'settings/privacy', loadComponent: () => import('./features/settings/privacy-settings.page').then(m => m.SettingsPrivacyPage) },
+      { path: 'settings', redirectTo: 'settings/privacy', pathMatch: 'full' },
     ]
   },
 

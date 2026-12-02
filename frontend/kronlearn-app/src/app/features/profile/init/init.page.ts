@@ -45,17 +45,13 @@ export class InitPage {
     this.verifyProfile();
   }
 
-  /** 🌎 Detecta el país automáticamente mediante ipapi.co (sin restringir a LATAM) */
+  /** 🌎 Inicializa el país sin exponer IP a servicios externos */
   private detectCountry() {
-    fetch('https://ipapi.co/json/')
-      .then((res) => res.json())
-      .then((data) => {
-        const name = (data?.country_name as string) || 'Global';
-        this.detectedCountryName.set(name);
-        this.form.patchValue({ country: name });
-      })
-      .catch(() => this.form.patchValue({ country: 'Global' }))
-      .finally(() => this.detectingCountry.set(false));
+    const region = typeof navigator !== 'undefined' ? navigator.language?.split('-')[1] : '';
+    const fallback = region ? region.toUpperCase() : 'Global';
+    this.detectedCountryName.set(fallback);
+    this.form.patchValue({ country: fallback });
+    this.detectingCountry.set(false);
   }
 
   /** 🔍 Verifica si el usuario ya tiene un perfil creado */
@@ -102,7 +98,7 @@ export class InitPage {
           this.checkingProfile.set(false);
         } else {
           console.error('❌ Error al verificar perfil:', err);
-          alert('Error al verificar tu perfil. Inicia sesión nuevamente.');
+          this.checkingProfile.set(false);
           this.router.navigateByUrl('/login');
         }
       },
@@ -118,33 +114,28 @@ export class InitPage {
     const user_ref = this.getUserIdFromToken(token || '');
     const { target_topic, prior_knowledge_level, pace, age, country } = this.form.value;
 
-    // Pequeño delay visual
-    setTimeout(() => {
-      this.api.init(
-        user_ref,
-        age!,
-        country!,
-        target_topic!,
-        prior_knowledge_level || 'beginner',
-        pace || 'moderate'
-      ).subscribe({
-        next: (res: any) => {
-          console.log('🆕 Perfil universal creado correctamente.');
-          const profileObj = res.learner_profile ?? res.profile;
-          localStorage.setItem('profile', JSON.stringify(profileObj));
-          if (profileObj?.segment) {
-            localStorage.setItem('perfil_segmento', profileObj.segment);
-          }
-          localStorage.setItem('scenarios', JSON.stringify(res.scenarios));
-          this.router.navigateByUrl('/profile/detect');
-        },
-        error: (err: any) => {
-          console.error('❌ Error al crear perfil:', err);
-          alert('Hubo un problema al crear tu perfil. Inténtalo nuevamente.');
-          this.loading.set(false);
-        },
-      });
-    }, 1000);
+    this.api.init(
+      user_ref,
+      age!,
+      country!,
+      target_topic!,
+      prior_knowledge_level || 'beginner',
+      pace || 'moderate'
+    ).subscribe({
+      next: (res: any) => {
+        const profileObj = res.learner_profile ?? res.profile;
+        localStorage.setItem('profile', JSON.stringify(profileObj));
+        if (profileObj?.segment) {
+          localStorage.setItem('perfil_segmento', profileObj.segment);
+        }
+        localStorage.setItem('scenarios', JSON.stringify(res.scenarios));
+        this.router.navigateByUrl('/profile/detect');
+      },
+      error: (err: any) => {
+        console.error('❌ Error al crear perfil:', err);
+        this.loading.set(false);
+      },
+    });
   }
 
   /** 🔐 Extrae el user_ref (ID) desde el JWT */

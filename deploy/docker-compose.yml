@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
       POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -36,15 +36,35 @@ services:
   auth:
     build: ../backend/kronlearn-auth-service
     ports: ["8000:8000"]
+    volumes:
+      - jwt_keys:/app/keys
+    environment:
+      DEBUG: ${DEBUG:-true}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-False}
+      SECRET_KEY: ${SECRET_KEY:-}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      KRONLEARN_ADMIN_USER: ${KRONLEARN_ADMIN_USER:-admin_kron}
+      KRONLEARN_ADMIN_EMAIL: ${KRONLEARN_ADMIN_EMAIL:-admin@kronlearn.local}
+      KRONLEARN_ADMIN_PASSWORD: ${KRONLEARN_ADMIN_PASSWORD:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
 
   profile:
-    build: ../backend/kronlearn-learner-profile-service
+    build:
+      context: ../backend
+      dockerfile: kronlearn-learner-profile-service/Dockerfile
     ports: ["8001:8001"]
+    volumes:
+      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
       LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
@@ -58,51 +78,85 @@ services:
       db-migrate: { condition: service_completed_successfully }
 
   gamification:
-    build: ../backend/kronlearn-gamification-service
+    build:
+      context: ../backend
+      dockerfile: kronlearn-gamification-service/Dockerfile
     ports: ["8002:8002"]
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
-      POSTGRES_HOST: postgres
-      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
-    depends_on:
-      postgres: { condition: service_healthy }
-
-  levels:
-    build: ../backend/kronlearn-learning-paths-service
-    ports: ["8003:8003"]
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
-      IA_LEVELS_TOKEN: ${IA_LEVELS_TOKEN:-}
-    depends_on:
-      postgres: { condition: service_healthy }
-
-  activities:
-    build: ../backend/kronlearn-activities-service
-    ports: ["8004:8004"]
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-    depends_on:
-      postgres: { condition: service_healthy }
-
-  notifications:
-    build: ../backend/kronlearn-notifications-service
-    ports: ["8005:8005"]
+    volumes:
+      - jwt_keys:/keys:ro
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
       POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
       POSTGRES_HOST: postgres
-      JWT_PUBLIC_KEY_PATH: ./keys/jwt_public.pem
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
-  evaluation:
-    build: ../backend/kronlearn-evaluation-service
-    ports: ["8006:8006"]
+  levels:
+    build:
+      context: ../backend
+      dockerfile: kronlearn-learning-paths-service/Dockerfile
+    ports: ["8003:8003"]
+    volumes:
+      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      IA_LEVELS_TOKEN: ${IA_LEVELS_TOKEN:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
+
+  activities:
+    build:
+      context: ../backend
+      dockerfile: kronlearn-activities-service/Dockerfile
+    ports: ["8004:8004"]
+    volumes:
+      - jwt_keys:/keys:ro
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
+    depends_on:
+      postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
+
+  notifications:
+    build:
+      context: ../backend
+      dockerfile: kronlearn-notifications-service/Dockerfile
+    ports: ["8005:8005"]
+    volumes:
+      - jwt_keys:/keys:ro
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
+      POSTGRES_HOST: postgres
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
+    depends_on:
+      postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
+
+  evaluation:
+    build:
+      context: ../backend
+      dockerfile: kronlearn-evaluation-service/Dockerfile
+    ports: ["8006:8006"]
+    volumes:
+      - jwt_keys:/keys:ro
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
       LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
@@ -115,10 +169,16 @@ services:
       db-migrate: { condition: service_completed_successfully }
 
   curriculum:
-    build: ../backend/kronlearn-curriculum-service
+    build:
+      context: ../backend
+      dockerfile: kronlearn-curriculum-service/Dockerfile
     ports: ["8007:8007"]
+    volumes:
+      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
       LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
@@ -132,17 +192,34 @@ services:
       db-migrate: { condition: service_completed_successfully }
 
   certificates:
-    build: ../backend/kronlearn-certificates-service
+    build:
+      context: ../backend
+      dockerfile: kronlearn-certificates-service/Dockerfile
     ports: ["8008:8008"]
+    volumes:
+      - jwt_keys:/keys:ro
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
+      POSTGRES_HOST: postgres
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
 
   coaching:
-    build: ../backend/kronlearn-coaching-service
+    build:
+      context: ../backend
+      dockerfile: kronlearn-coaching-service/Dockerfile
     ports: ["8020:8020"]
+    volumes:
+      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
       LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
@@ -155,13 +232,20 @@ services:
       db-migrate: { condition: service_completed_successfully }
 
   challenges:
-    build: ../backend/kronlearn-challenges-service
+    build:
+      context: ../backend
+      dockerfile: kronlearn-challenges-service/Dockerfile
     ports: ["8030:8030"]
+    volumes:
+      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      CORS_ALLOW_ORIGINS: http://localhost:4200
       IA_CHALLENGES_TOKEN: ${IA_CHALLENGES_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   frontend:
     build: ../frontend/kronlearn-app
@@ -178,3 +262,4 @@ services:
 volumes:
   pgdata:
   ollama_data:
+  jwt_keys:

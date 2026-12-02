@@ -1,10 +1,13 @@
 """Router estándar /health y /ready para microservicios FastAPI."""
 
+import logging
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException, status
 
 from kronlearn_shared.contracts.base import HealthResponse, ReadyResponse
+
+logger = logging.getLogger(__name__)
 
 
 def create_health_router(
@@ -26,9 +29,10 @@ def create_health_router(
         try:
             ok = db_check_fn()
         except Exception as exc:
+            logger.warning("Readiness check failed for %s: %s", service_name, exc)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail={"status": "not_ready", "service": service_name, "error": str(exc)},
+                detail={"status": "not_ready", "service": service_name, "checks": {"database": "unavailable"}},
             ) from exc
         if not ok:
             raise HTTPException(

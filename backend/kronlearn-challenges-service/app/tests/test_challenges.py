@@ -96,3 +96,24 @@ def test_challenges_auth_send_and_status_lifecycle(tmp_path, monkeypatch):
 
         # Listar /me
         assert len(client.get("/api/v1/challenges/me", headers={"Authorization": f"Bearer {t2}"}).json()) == 1
+
+        # Duelo 1v1 verificado y liga semanal anonimizada
+        s1 = client.post(
+            f"/api/v1/challenges/{ch_id}/submit-score",
+            headers={"Authorization": f"Bearer {t1}"},
+            json={"correct_answers": 4, "total_questions": 5},
+        )
+        assert s1.status_code == 200
+        s2 = client.post(
+            f"/api/v1/challenges/{ch_id}/submit-score",
+            headers={"Authorization": f"Bearer {t2}"},
+            json={"correct_answers": 5, "total_questions": 5},
+        )
+        assert s2.status_code == 200
+        assert s2.json()["status"] == "completed"
+        assert s2.json()["winner_handle"].startswith("anon:")
+
+        league = client.get("/api/v1/challenges/leagues/weekly", headers={"Authorization": f"Bearer {t1}"})
+        assert league.status_code == 200
+        assert len(league.json()) == 2
+        assert league.json()[0]["handle"].startswith("anon:")

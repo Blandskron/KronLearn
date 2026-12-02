@@ -35,12 +35,13 @@ class Settings:
     )
 
     JWT_ALG: str = os.getenv("JWT_ALG", "RS256")
+    INTERNAL_API_KEYS: str = os.getenv("INTERNAL_API_KEYS", "")
 
     @property
     def DATABASE_URL(self) -> str:
         if self.POSTGRES_USER and self.POSTGRES_PASSWORD and self.POSTGRES_DB and self.POSTGRES_HOST:
             return (
-                f"postgresql+psycopg2://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+                f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
                 f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
             )
         if self._explicit_db_url:

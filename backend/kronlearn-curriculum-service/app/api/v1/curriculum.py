@@ -1,6 +1,6 @@
 """Rutas REST v1 para Motor Curricular (Diseño de Cursos, Rutas y Revisión Pedagógica)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from kronlearn_shared.contracts import CourseBlueprint, LearnerProfile
 from kronlearn_shared.orchestration import RecalibrationRequest
 from sqlalchemy.orm import Session
@@ -51,8 +51,13 @@ async def generate_route(
 
 
 @router.get("/courses/me")
-def list_my_courses(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)):
-    rows = CurriculumRepository.list_user_blueprints(db, user.user_ref)
+def list_my_courses(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+):
+    rows = CurriculumRepository.list_user_blueprints(db, user.user_ref, limit=limit, offset=offset)
     return [r.blueprint_payload for r in rows]
 
 
@@ -61,6 +66,11 @@ async def approve_level(
     level_id: str,
     payload: ApproveLevelRequest,
     db: Session = Depends(get_db),
-    _user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
 ):
+    if payload.user_ref != user.user_ref and not (set(user.scopes) & {"admin", "reviewer"}):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No autorizado para aprobar niveles de otro usuario",
+        )
     return await CurriculumAIService.review_level(db, level_id, payload)

@@ -2,7 +2,12 @@
 
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.evaluation import DebateAnswerRecord, DebatePromptRecord, EvaluationRecord
+from app.models.evaluation import (
+    DebateAnswerRecord,
+    DebatePromptRecord,
+    EvaluationAppealRecord,
+    EvaluationRecord,
+)
 
 
 class EvaluationRepository:
@@ -73,3 +78,20 @@ class EvaluationRepository:
         db.commit()
         db.refresh(ans)
         return ans
+
+    @staticmethod
+    def get_evaluation_by_id(db: Session, evaluation_id: str) -> EvaluationRecord | None:
+        return db.query(EvaluationRecord).filter(EvaluationRecord.id == evaluation_id).first()
+
+    @staticmethod
+    def save_appeal(db: Session, user_ref: str, evaluation_id: str, reason: str) -> EvaluationAppealRecord:
+        appeal = EvaluationAppealRecord(
+            user_ref=user_ref,
+            evaluation_id=evaluation_id,
+            reason=reason,
+            status="queued_for_human_review",
+        )
+        db.add(appeal)
+        db.commit()
+        db.refresh(appeal)
+        return appeal

@@ -41,74 +41,70 @@ export class EvaluatePage {
   private api = inject(EvaluationApi);
 
   loading = signal(false);
+  errorMsg = signal('');
   evaluationResult = signal<EvaluationResult | null>(null);
   userResponse = '';
 
   go() {
-    const dto: EvaluationEvaluationDto = {
-      user_ref: 'me',
-      module_id: 'demo-module',
-      user_response: this.userResponse
-    };
-
+    if (!this.userResponse.trim() || this.loading()) return;
     this.loading.set(true);
-    this.api.evaluate(dto).subscribe({
-      next: (res) => {
-        // TODO: Parse real API response when backend is updated
-        // For now, using mock data based on mockup
-        this.evaluationResult.set(this.getMockEvaluationResult());
-      },
-      error: () => {
-        // Show mock data even on error for demo purposes
-        this.evaluationResult.set(this.getMockEvaluationResult());
-      },
-      complete: () => this.loading.set(false)
-    });
+    this.errorMsg.set('');
+
+    this.api
+      .evaluateRubric({
+        course_id: 'general',
+        module_id: 'general-module',
+        level_id: 'general-level',
+        topic: 'Aprendizaje General',
+        submission_text: this.userResponse.trim(),
+      })
+      .subscribe({
+        next: (res) => {
+          const score = Math.round(Number(res?.overall_score ?? 0));
+          const criteria = Array.isArray(res?.criterion_scores) ? res.criterion_scores : [];
+          const strengths: Competency[] = criteria
+            .filter((c: any) => Number(c?.score ?? 0) >= 70)
+            .map((c: any) => ({ name: c?.criterion_name || 'Criterio', score: Math.round(Number(c?.score ?? 0)) }));
+          const growthAreas: Competency[] = criteria
+            .filter((c: any) => Number(c?.score ?? 0) < 70)
+            .map((c: any) => ({ name: c?.criterion_name || 'Criterio', score: Math.round(Number(c?.score ?? 0)) }));
+
+          const feedbackItems: FeedbackItem[] = [
+            ...(Array.isArray(res?.strengths) ? res.strengths : []).map((t: string) => ({
+              type: 'FORTALEZA' as const,
+              text: t,
+            })),
+            ...(Array.isArray(res?.knowledge_gaps) ? res.knowledge_gaps : []).map((t: string) => ({
+              type: 'OPORTUNIDAD' as const,
+              text: t,
+            })),
+          ];
+
+          this.evaluationResult.set({
+            overallScore: score,
+            confidenceScore: res?.objective_met ? 95 : 80,
+            biasLevel: 'Verificado',
+            delta: {
+              icon: res?.objective_met ? '↑' : '→',
+              value: `${score}%`,
+              message: res?.personalized_feedback || 'Evaluación completada.',
+            },
+            strengths,
+            growthAreas,
+            feedbackItems,
+          });
+          this.loading.set(false);
+        },
+        error: () => {
+          this.errorMsg.set('No se pudo completar la evaluación. Intenta nuevamente.');
+          this.loading.set(false);
+        },
+      });
   }
 
   getProgressOffset(score: number): number {
     // Circle circumference = 2 * π * r = 2 * π * 70 = ~440
     const circumference = 440;
     return circumference - (score / 100) * circumference;
-  }
-
-  private getMockEvaluationResult(): EvaluationResult {
-    return {
-      overallScore: 75,
-      confidenceScore: 92,
-      biasLevel: '0.18',
-      delta: {
-        icon: '↑',
-        value: '+12',
-        message: 'Excelente progreso. Has mejorado un 19% en Comunicación y un 15% en Pensamiento Crítico. Tu capacidad para estructurar argumentos ha aumentado significativamente.'
-      },
-      strengths: [
-        { name: 'Comunicación', score: 88 },
-        { name: 'Pensamiento Crítico', score: 82 },
-        { name: 'Creatividad', score: 79 }
-      ],
-      growthAreas: [
-        { name: 'Resolución de Problemas', score: 65 },
-        { name: 'Análisis de Datos', score: 58 }
-      ],
-      feedbackItems: [
-        {
-          type: 'FORTALEZA',
-          text: 'Tu respuesta demuestra una comprensión profunda del tema. La estructura lógica y la claridad en la presentación son excelentes.'
-        },
-        {
-          type: 'FORTALEZA',
-          text: 'Has incorporado ejemplos concretos que refuerzan tus argumentos. Esto muestra una aplicación práctica del conocimiento.'
-        },
-        {
-          type: 'OPORTUNIDAD',
-          text: 'Considera explorar perspectivas alternativas en tu análisis. Incluir diferentes puntos de vista enriquecerá tu respuesta.'
-        },
-        {
-          type: 'OPORTUNIDAD',
-          text: 'Podrías profundizar más en las implicaciones a largo plazo. Añadir este nivel de análisis fortalecería tu argumento.'
-        }
-      ]
-    };
   }
 }
