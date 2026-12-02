@@ -2,7 +2,7 @@
   <div class="inner">
 
     <!-- 🍔 Burger Menu Button (Mobile Only) -->
-    <button class="burger-btn" (click)="toggleBurgerMenu()" title="Menú">
+    <button class="burger-btn" (click)="toggleBurgerMenu()" title="Menú" aria-label="Abrir menú de navegación">
       <span class="burger-icon">
         <span></span>
         <span></span>
@@ -13,32 +13,39 @@
     <div class="right">
 
       <!-- 🏠 Dashboard -->
-      <button class="home-btn" [routerLink]="['/dashboard']" title="Volver al Dashboard">
+      <button class="home-btn" [routerLink]="['/dashboard']" title="Volver al Dashboard" aria-label="Ir al Dashboard">
         🏠
       </button>
 
       <!-- 📘 Cursos / Niveles / Actividades -->
-      <button class="home-btn" [routerLink]="['/cursos/list']" title="Ir a Cursos">
+      <button class="home-btn" [routerLink]="['/cursos/list']" title="Ir a Cursos" aria-label="Ir a Cursos">
         📘
       </button>
 
       <!-- 🧩 Entrenamiento -->
-      <button class="home-btn" (click)="goToEntrenamiento()" title="Ir a Entrenamiento">
+      <button class="home-btn" (click)="goToEntrenamiento()" title="Ir a Entrenamiento" aria-label="Ir a Entrenamiento">
         🧩
       </button>
 
       <!-- 💬 Discusión -->
-      <button class="home-btn" (click)="goToDiscusion()" title="Ir a Discusión">
+      <button class="home-btn" (click)="goToDiscusion()" title="Ir a Discusión" aria-label="Ir a Discusión">
         💬
       </button>
 
+      <!-- ⚙️ Consola de Administración (solo Admin) -->
+      @if (userStore.groups().includes('admin') || userStore.groups().includes('curriculum:admin')) {
+        <button class="home-btn" [routerLink]="['/admin']" title="Consola de Administración" aria-label="Consola de Administración">
+          ⚙️
+        </button>
+      }
+
       <!-- 🛡️ Privacidad y Preferencias -->
-      <button class="home-btn" [routerLink]="['/settings/privacy']" title="Privacidad y Preferencias">
+      <button class="home-btn" [routerLink]="['/settings/privacy']" title="Privacidad y Preferencias" aria-label="Privacidad y Preferencias">
         🛡️
       </button>
 
       <!-- 🌓 Tema Dark/Light/System -->
-      <button class="home-btn" type="button" (click)="theme.cycleMode()" [title]="'Tema actual: ' + theme.mode()">
+      <button class="home-btn" type="button" (click)="theme.cycleMode()" [title]="'Tema actual: ' + theme.mode()" [aria-label]="'Cambiar tema, actual: ' + theme.mode()">
         🌓
       </button>
       

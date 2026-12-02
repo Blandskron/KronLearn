@@ -30,6 +30,7 @@ export const routes: Routes = [
       { path: 'discusion', loadChildren: () => import('./features/discusion/routes').then(m => m.DISCUSION_ROUTES),},
       { path: 'evaluation', loadChildren: () => import('./features/evaluation/routes').then(m => m.EVALUATION_ROUTES) },
       { path: 'curriculum', canActivate: [AdminGuard], loadChildren: () => import('./features/curriculum/routes').then(m => m.CURRICULUM_ROUTES) },
+      { path: 'admin', canActivate: [AdminGuard], loadComponent: () => import('./features/admin/admin-console.page').then(m => m.AdminConsolePage) },
       { path: 'actividad', loadChildren: () => import('./features/actividad/routes').then(m => m.ACTIVIDAD_ROUTES) },
       { path: 'gamification', loadChildren: () => import('./features/gamification/routes').then(m => m.GAMIFICATION_ROUTES) },
       { path: 'challenges', loadChildren: () => import('./features/challenges/routes').then(m => m.CHALLENGES_ROUTES) },

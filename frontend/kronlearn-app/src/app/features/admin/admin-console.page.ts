@@ -1,0 +1,351 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { LucideAngularModule, ShieldAlert, Activity, Award, GitBranch, CheckCircle2 } from 'lucide-angular';
+import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent, StateViewComponent } from '../../design-system';
+import { ENV_SERVICES } from '../../core/config/environment.token';
+import { CurriculumApi } from '../curriculum/curriculum.api';
+import { EvaluationApi } from '../evaluation/evaluation.api';
+import { ToastService } from '../../shared/services/toast.service';
+
+interface AiTransparencyInfo {
+  ai_generated: boolean;
+  disclosure: string;
+  human_review_available: boolean;
+}
+
+interface ServiceHealthStatus {
+  name: string;
+  url: string;
+  status: 'unknown' | 'online' | 'offline';
+}
+
+@Component({
+  selector: 'app-admin-console-page',
+  standalone: true,
+  imports: [
+    FormsModule,
+    RouterLink,
+    LucideAngularModule,
+    AiDisclosureBadgeComponent,
+    BadgeComponent,
+    BentoCardComponent,
+    StateViewComponent,
+  ],
+  providers: [CurriculumApi],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <main class="kl-admin-wrap" aria-labelledby="admin-title">
+      <header class="kl-admin-header">
+        <div>
+          <h1 id="admin-title">Consola de Administración</h1>
+          <p class="kl-admin-sub">
+            Gobernanza curricular, supervisión de transparencia IA (EU AI Act) y salud de microservicios.
+          </p>
+        </div>
+        <kl-ai-badge />
+      </header>
+
+      <div class="kl-admin-grid">
+        <!-- Gobernanza Curricular -->
+        <kl-bento-card
+          title="Gobernanza Curricular"
+          subtitle="Aprobación de niveles y generación de rutas"
+          [glass]="true"
+        >
+          <div class="kl-admin-links">
+            <a routerLink="/curriculum/generate-route" class="kl-btn kl-btn--ghost">
+              <lucide-icon [img]="GitBranchIcon" [size]="16" />
+              <span>Generar Ruta</span>
+            </a>
+            <a routerLink="/curriculum/approve-level" class="kl-btn kl-btn--ghost">
+              <lucide-icon [img]="CheckCircle2Icon" [size]="16" />
+              <span>Flujo de Aprobación</span>
+            </a>
+            <a routerLink="/certificates/issue" class="kl-btn kl-btn--ghost">
+              <lucide-icon [img]="AwardIcon" [size]="16" />
+              <span>Emitir Certificado</span>
+            </a>
+          </div>
+
+          <form class="kl-admin-form" (ngSubmit)="submitLevelDecision()">
+            <label for="level-id">ID del nivel a dictaminar</label>
+            <input
+              id="level-id"
+              name="levelId"
+              [(ngModel)]="levelId"
+              placeholder="Ej: 42 o UUID de nivel"
+              required
+            />
+            <label for="level-decision">Decisión</label>
+            <select id="level-decision" name="decision" [(ngModel)]="decision">
+              <option value="approved">Aprobar nivel</option>
+              <option value="changes_requested">Solicitar cambios</option>
+              <option value="rejected">Rechazar nivel</option>
+            </select>
+            <button type="submit" class="kl-btn kl-btn--primary" [disabled]="submittingDecision() || !levelId.trim()">
+              @if (submittingDecision()) {
+                <span>Aplicando…</span>
+              } @else {
+                <span>Registrar dictamen</span>
+              }
+            </button>
+          </form>
+        </kl-bento-card>
+
+        <!-- Supervisión de IA -->
+        <kl-bento-card
+          title="Supervisión y Transparencia IA"
+          subtitle="Contrato real de cumplimiento EU AI Act Art. 50 / GDPR Art. 22"
+          [glass]="true"
+        >
+          <div class="kl-admin-actions">
+            <button type="button" class="kl-btn kl-btn--primary" (click)="loadAiTransparency()" [disabled]="loadingAi()">
+              <lucide-icon [img]="ShieldAlertIcon" [size]="16" />
+              <span>Consultar política IA</span>
+            </button>
+          </div>
+
+          @if (loadingAi()) {
+            <kl-state-view state="loading" />
+          } @else if (aiError()) {
+            <kl-state-view state="error" [message]="aiError()!" (retry)="loadAiTransparency()" />
+          } @else if (aiInfo(); as info) {
+            <dl class="kl-admin-dl">
+              <div>
+                <dt>Divulgación</dt>
+                <dd>{{ info.disclosure }}</dd>
+              </div>
+              <div>
+                <dt>Estado IA</dt>
+                <dd><kl-badge tone="indigo">{{ info.ai_generated ? 'Evaluación asistida por IA' : 'Estándar' }}</kl-badge></dd>
+              </div>
+              <div>
+                <dt>Revisión humana</dt>
+                <dd>{{ info.human_review_available ? 'Habilitada (GDPR Art. 22)' : 'No disponible' }}</dd>
+              </div>
+            </dl>
+          } @else {
+            <kl-state-view
+              state="empty"
+              message="Presiona 'Consultar política IA' para verificar el estado real desde evaluation-service."
+            />
+          }
+        </kl-bento-card>
+
+        <!-- Salud Real de Microservicios -->
+        <kl-bento-card
+          title="Estado de Microservicios"
+          subtitle="Verificación en vivo contra /health de los servicios configurados"
+          [glass]="true"
+        >
+          <div class="kl-admin-actions">
+            <button type="button" class="kl-btn kl-btn--primary" (click)="checkServicesHealth()" [disabled]="checkingHealth()">
+              <lucide-icon [img]="ActivityIcon" [size]="16" />
+              <span>Verificar servicios</span>
+            </button>
+          </div>
+
+          <ul class="kl-health-list">
+            @for (svc of servicesHealth(); track svc.name) {
+              <li class="kl-health-item">
+                <div>
+                  <strong>{{ svc.name }}</strong>
+                  <div class="kl-health-url"><code>{{ svc.url }}</code></div>
+                </div>
+                @if (svc.status === 'online') {
+                  <kl-badge tone="emerald">Online</kl-badge>
+                } @else if (svc.status === 'offline') {
+                  <kl-badge tone="gold">Sin respuesta</kl-badge>
+                } @else {
+                  <kl-badge tone="neutral">Sin verificar</kl-badge>
+                }
+              </li>
+            }
+          </ul>
+        </kl-bento-card>
+      </div>
+    </main>
+  `,
+  styles: [`
+    .kl-admin-wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: var(--space-6, 24px);
+      display: grid;
+      gap: var(--space-6, 24px);
+    }
+    .kl-admin-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-4, 16px);
+    }
+    .kl-admin-sub {
+      margin: 0;
+      color: var(--text-secondary);
+    }
+    .kl-admin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: var(--space-6, 24px);
+    }
+    .kl-admin-links,
+    .kl-admin-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2, 8px);
+      margin-bottom: var(--space-4, 16px);
+    }
+    .kl-admin-form {
+      display: grid;
+      gap: var(--space-2, 8px);
+    }
+    .kl-admin-form label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .kl-admin-form input,
+    .kl-admin-form select {
+      padding: var(--space-3, 12px);
+      border-radius: var(--radius-md, 12px);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+    }
+    .kl-admin-dl {
+      display: grid;
+      gap: var(--space-3, 12px);
+      margin: 0;
+    }
+    .kl-admin-dl dt {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .kl-admin-dl dd {
+      margin: 0.2rem 0 0;
+      color: var(--text-primary);
+    }
+    .kl-health-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: var(--space-2, 8px);
+    }
+    .kl-health-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-3, 12px);
+      padding: var(--space-3, 12px);
+      border-radius: var(--radius-md, 12px);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-elevated);
+    }
+    .kl-health-url {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .kl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 0.9rem;
+      border-radius: var(--radius-md, 12px);
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .kl-btn--primary {
+      background: var(--kron-indigo);
+      color: #ffffff;
+    }
+    .kl-btn--ghost {
+      background: transparent;
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+  `],
+})
+export class AdminConsolePage {
+  readonly ShieldAlertIcon = ShieldAlert;
+  readonly ActivityIcon = Activity;
+  readonly AwardIcon = Award;
+  readonly GitBranchIcon = GitBranch;
+  readonly CheckCircle2Icon = CheckCircle2;
+
+  private readonly http = inject(HttpClient);
+  private readonly services = inject(ENV_SERVICES);
+  private readonly curriculumApi = inject(CurriculumApi);
+  private readonly evaluationApi = inject(EvaluationApi);
+  private readonly toast = inject(ToastService);
+
+  levelId = '';
+  decision: 'approved' | 'rejected' | 'changes_requested' = 'approved';
+  submittingDecision = signal(false);
+
+  loadingAi = signal(false);
+  aiError = signal<string | null>(null);
+  aiInfo = signal<AiTransparencyInfo | null>(null);
+
+  checkingHealth = signal(false);
+  servicesHealth = signal<ServiceHealthStatus[]>([
+    { name: 'Auth Service', url: this.services.auth, status: 'unknown' },
+    { name: 'Curriculum Service', url: this.services.curriculum, status: 'unknown' },
+    { name: 'Evaluation Service', url: this.services.evaluation, status: 'unknown' },
+    { name: 'Certificates Service', url: this.services.certificates, status: 'unknown' },
+  ]);
+
+  async submitLevelDecision(): Promise<void> {
+    const id = this.levelId.trim();
+    if (!id) return;
+    this.submittingDecision.set(true);
+    try {
+      await firstValueFrom(this.curriculumApi.approveLevel(id, this.decision));
+      this.toast.success(`Dictamen "${this.decision}" registrado para el nivel ${id}.`);
+      this.levelId = '';
+    } catch {
+      this.toast.error('No se pudo registrar el dictamen curricular.');
+    } finally {
+      this.submittingDecision.set(false);
+    }
+  }
+
+  async loadAiTransparency(): Promise<void> {
+    this.loadingAi.set(true);
+    this.aiError.set(null);
+    try {
+      const res = await firstValueFrom(this.evaluationApi.getAiTransparency());
+      this.aiInfo.set(res);
+    } catch {
+      this.aiError.set('No se pudo consultar la política de transparencia IA en este momento.');
+    } finally {
+      this.loadingAi.set(false);
+    }
+  }
+
+  async checkServicesHealth(): Promise<void> {
+    this.checkingHealth.set(true);
+    const current = this.servicesHealth();
+    const updated = await Promise.all(
+      current.map(async (svc): Promise<ServiceHealthStatus> => {
+        try {
+          await firstValueFrom(this.http.get(`${svc.url}/health`));
+          return { ...svc, status: 'online' };
+        } catch {
+          return { ...svc, status: 'offline' };
+        }
+      })
+    );
+    this.servicesHealth.set(updated);
+    this.checkingHealth.set(false);
+  }
+}

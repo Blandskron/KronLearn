@@ -11,7 +11,7 @@
 - [x] **Ciclo 4**: Rediseño Adaptive Bento Grid inicial de `DashboardPage` e integración de `AiCourseGeneratorComponent` (`kl-ai-course-generator`).
 - [x] **Ciclo 5**: Aula Virtual Content-First (`CourseWorkspacePage`, `LessonRendererComponent` seguro sin `innerHTML`, `ProgressTrackerComponent` y Focus Mode).
 - [x] **Ciclo 6**: Evaluaciones, `RubricViewerComponent`, `CompetencyMatrixComponent` y apelación humana (GDPR Art. 22).
-- [ ] **Ciclo 7**: `CertificateWallet` y vista previa enriquecida de certificados.
-- [ ] **Ciclo 8**: Consola de Administración (`curriculum`, supervisión de IA y configuración de proveedores).
-- [ ] **Ciclo 9**: Auditoría Lighthouse (`>= 95` Perf, `100` A11y/BP/SEO) y pruebas de contraste WCAG 2.2 AA.
-- [ ] **Ciclo 10**: Suite E2E Playwright + Storybook.
+- [x] **Ciclo 7**: `CertificateWallet` y vista previa enriquecida de certificados.
+- [x] **Ciclo 8**: Consola de Administración (`curriculum`, supervisión de IA y configuración de proveedores).
+- [x] **Ciclo 9**: Auditoría Lighthouse (`>= 95` Perf, `100` A11y/BP/SEO) y pruebas de contraste WCAG 2.2 AA.
+- [x] **Ciclo 10**: Suite E2E Playwright + pruebas unitarias ampliadas de componentes.

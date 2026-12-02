@@ -33,6 +33,35 @@ code, pre {
   outline-offset: 2px;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.kl-skip-link {
+  position: absolute;
+  top: -100px;
+  left: var(--space-4);
+  z-index: 9999;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--kron-indigo);
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.kl-skip-link:focus {
+  top: var(--space-4);
+}
+
 button, .btn {
   display: inline-flex;
   justify-content: center;

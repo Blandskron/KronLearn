@@ -1,18 +1,51 @@
 <section class="wrap" aria-labelledby="title">
-  <h1 id="title">Certificado (HTML)</h1>
+  <kl-bento-card
+    title="Vista Digital del Certificado"
+    subtitle="Consulta segura sin renderizado HTML arbitrario"
+    [glass]="true"
+  >
+    <h1 id="title" class="sr-only">Certificado Digital</h1>
 
-  <form (ngSubmit)="onSubmit(f)" #f="ngForm" class="form">
-    <label for="code" class="label">Código</label>
-    <input id="code" name="code" [(ngModel)]="code" required
-           class="input" placeholder="Ej: KRONLEARN-ABC123" aria-required="true"/>
+    <form (ngSubmit)="onSubmit(f)" #f="ngForm" class="form">
+      <label for="code" class="label">Código</label>
+      <input
+        id="code"
+        name="code"
+        [(ngModel)]="code"
+        required
+        class="input"
+        placeholder="Ej: KRONLEARN-ABC123"
+        aria-required="true"
+      />
 
-    <button class="btn" [disabled]="f.invalid || loading()">
-      <span *ngIf="!loading()">Mostrar HTML</span>
-      <span *ngIf="loading()">Cargando…</span>
-    </button>
-  </form>
+      <button class="btn" [disabled]="f.invalid || loading()">
+        @if (!loading()) {
+          <span>Consultar Certificado</span>
+        } @else {
+          <span>Cargando…</span>
+        }
+      </button>
+    </form>
 
-  <p class="error" role="alert" *ngIf="error()">{{ error() }}</p>
-
-  <div class="preview" *ngIf="safeHtml" [innerHTML]="safeHtml"></div>
+    @if (loading()) {
+      <kl-state-view state="loading" />
+    } @else if (error()) {
+      <kl-state-view state="error" [message]="error()!" />
+    } @else if (certificate(); as cert) {
+      <article class="preview" style="margin-top: 1rem; display: grid; gap: 0.75rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <kl-badge tone="emerald">Certificado Válido</kl-badge>
+          <code>{{ cert.certificate_code }}</code>
+        </div>
+        <h2 style="margin: 0;">{{ cert.course_name }}</h2>
+        <p style="margin: 0;">Otorgado a <strong>{{ cert.student_name }}</strong></p>
+        <p style="margin: 0; font-size: 0.875rem; opacity: 0.85;">
+          Fecha de emisión: {{ cert.issued_at | date: 'longDate' }}
+        </p>
+        <div>
+          <button type="button" class="btn" (click)="downloadPdf()">Descargar PDF oficial</button>
+        </div>
+      </article>
+    }
+  </kl-bento-card>
 </section>

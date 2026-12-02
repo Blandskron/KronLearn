@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { BadgeComponent, BentoCardComponent, StateViewComponent } from '../../design-system';
@@ -93,11 +94,20 @@ interface VerifyResult {
     }
   `],
 })
-export class PublicVerifyPage {
+export class PublicVerifyPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
   private readonly services = inject(ENV_SERVICES, { optional: true }) ?? environment.services;
 
   code = '';
+
+  ngOnInit(): void {
+    const queryCode = this.route.snapshot.queryParamMap.get('code')?.trim();
+    if (queryCode) {
+      this.code = queryCode;
+      void this.verify();
+    }
+  }
   readonly loading = signal(false);
   readonly errorMsg = signal('');
   readonly result = signal<VerifyResult | null>(null);

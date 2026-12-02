@@ -28,7 +28,7 @@
   --border-strong: rgba(99, 102, 241, 0.42);
   --text-primary: var(--learning-white);
   --text-secondary: #a5b4cf;
-  --text-muted: #7b8ba8;
+  --text-muted: #94a3b8;
 
   /* Tipografía */
   --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
@@ -73,7 +73,7 @@
   --border-strong: rgba(99, 102, 241, 0.45);
   --text-primary: #0f172a;
   --text-secondary: #334155;
-  --text-muted: #64748b;
+  --text-muted: #475569;
   --shadow-soft: 0 8px 28px rgba(15, 23, 42, 0.08);
   --mesh-gradient:
     radial-gradient(at 15% 10%, rgba(99, 102, 241, 0.08) 0px, transparent 45%),

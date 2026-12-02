@@ -14,3 +14,5 @@
 | `kl-competency-matrix` (`CompetencyMatrixComponent`) | `src/app/features/evaluation/components/competency-matrix.component.ts` | Matriz de competencias y nivel de dominio. |
 | `SettingsPrivacyPage` | `src/app/features/settings/privacy-settings.page.ts` | Centro de preferencias visuales (`dark`/`light`/`system`) y derechos ARCO/ARCOP. |
 | `PublicVerifyPage` | `src/app/features/public-verify/public-verify.page.ts` | Portal público de verificación de certificados sin requerir sesión. |
+| `kl-certificate-wallet` (`CertificateWalletComponent`) | `src/app/features/certificates/components/certificate-wallet.component.ts` | Billetera de certificados emitidos con vista previa, descarga PDF y verificación pública. |
+| `AdminConsolePage` | `src/app/features/admin/admin-console.page.ts` | Consola de administración con gobernanza curricular, transparencia IA y verificación de salud de microservicios. |

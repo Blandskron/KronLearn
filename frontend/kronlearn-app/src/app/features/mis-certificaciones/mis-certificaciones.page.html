@@ -54,6 +54,16 @@
         </div>
       </div>
 
+      <!-- Billetera de Certificados Emitidos -->
+      <section style="margin-bottom: 1.5rem;">
+        <kl-certificate-wallet
+          [certificates]="issuedCertificates()"
+          [loading]="loading()"
+          (preview)="previewCertificate($event)"
+          (download)="downloadCertificate($event)"
+        />
+      </section>
+
       <!-- Lista de Certificaciones -->
       <div class="certificaciones-list">
         <div *ngFor="let cert of certificaciones(); let i = index"
