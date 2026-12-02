@@ -57,7 +57,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid token: {e}",
-        )
+        ) from e
 
     # --- Normalizar el identificador del usuario ---
     user_ref = claims.get("sub") or claims.get("user_id")

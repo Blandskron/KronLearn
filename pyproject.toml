@@ -1,0 +1,28 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["backend", "db"]
+exclude = [
+    ".git",
+    "__pycache__",
+    "node_modules",
+    "dist",
+    "frontend",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "S"]
+ignore = [
+    "B008", # FastAPI Depends(...) in function defaults
+    "S104", # Binding 0.0.0.0 in container configs if any
+    "E501", # Handled by formatter / long Spanish docstrings & Alembic lines
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S108"]
+"**/accounts/tests.py" = ["S101", "S105", "S106"]
+"**/alembic/**" = ["E402"]
+
+[tool.bandit]
+exclude_dirs = ["tests", "frontend", "node_modules"]
+skips = ["B101", "B104"]

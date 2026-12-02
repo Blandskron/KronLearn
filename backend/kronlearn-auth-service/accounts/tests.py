@@ -1,6 +1,5 @@
 """Tests de seguridad, healthcheck y flujo auth para KRONLEARN-AUTH-SERVICE."""
 
-import os
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization

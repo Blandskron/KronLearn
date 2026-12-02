@@ -33,19 +33,8 @@ def get_db() -> Session:
 
 
 def init_db() -> None:
-    """Initialize database tables"""
-    # Import all models so they are registered with Base.metadata
-    from app.models.base import Base
-    from app.models import (
-        challenge,
-        profile,
-        certificate,
-        user_module_progress,
-        animal_archetype,
-        module,
-        user_points,
-    )
-    Base.metadata.create_all(bind=engine)
+    """No-op: la creación y migración de tablas está centralizada en db/."""
+    return None
 
 
 # =============================================================

@@ -12,6 +12,7 @@ export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
   { path: 'login', component: LoginPage },
   { path: 'register', component: RegisterPage },
+  { path: 'verify', loadComponent: () => import('./features/public-verify/public-verify.page').then(m => m.PublicVerifyPage) },
   ...AUTH_ROUTES,
 
   // Autenticado
@@ -34,6 +35,7 @@ export const routes: Routes = [
       { path: 'challenges', loadChildren: () => import('./features/challenges/routes').then(m => m.CHALLENGES_ROUTES) },
       { path: 'notifications', loadChildren: () => import('./features/notifications/routes').then(m => m.NOTIFICATIONS_ROUTES) },
       { path: 'certificates', loadChildren: () => import('./features/certificates/routes').then(m => m.CERTIFICATES_ROUTES) },
+      { path: 'settings/privacy', loadComponent: () => import('./features/settings/privacy-settings.page').then(m => m.SettingsPrivacyPage) },
     ]
   },
 

@@ -1,5 +1,5 @@
 import os
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.core.config import get_settings
 from app.models.certificate import Certificate
 
@@ -10,7 +10,10 @@ TEMPLATES_DIR = os.path.join(
 )
 
 # Reusar entorno Jinja para performance
-_env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
+_env = Environment(
+    loader=FileSystemLoader(TEMPLATES_DIR),
+    autoescape=select_autoescape(["html", "xml"]),
+)
 _template = _env.get_template("certificate_template.html")
 
 

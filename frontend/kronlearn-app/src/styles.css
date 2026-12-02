@@ -1,208 +1,71 @@
-/* === COLOR SYSTEM - AI IDENTITIES === */
-:root {
-  /* COACHING - Orange */
-  --coaching-primary: #fb923c;
-  --coaching-secondary: #f97316;
-  --coaching-gradient: linear-gradient(135deg, #fb923c, #f97316);
-  --coaching-bg-overlay: rgba(251, 146, 60, 0.15);
-  --coaching-border: rgba(251, 146, 60, 0.3);
-  --coaching-glow: rgba(251, 146, 60, 0.4);
+@import './app/design-system/tokens.css';
 
-  /* EVALUATION - Emerald Green */
-  --evaluation-primary: #10b981;
-  --evaluation-secondary: #059669;
-  --evaluation-gradient: linear-gradient(135deg, #10b981, #059669);
-  --evaluation-bg-overlay: rgba(16, 185, 129, 0.15);
-  --evaluation-border: rgba(16, 185, 129, 0.3);
-  --evaluation-glow: rgba(16, 185, 129, 0.4);
-
-  /* CURRICULUM - Purple */
-  --curriculum-primary: #8b5cf6;
-  --curriculum-secondary: #7c3aed;
-  --curriculum-gradient: linear-gradient(135deg, #8b5cf6, #7c3aed);
-  --curriculum-bg-overlay: rgba(139, 92, 246, 0.15);
-  --curriculum-border: rgba(139, 92, 246, 0.3);
-  --curriculum-glow: rgba(139, 92, 246, 0.4);
-
-  /* Platform Brand - Purple Gradient */
-  --brand-primary: #667eea;
-  --brand-secondary: #764ba2;
-  --brand-gradient: linear-gradient(135deg, #667eea, #764ba2);
-  --brand-bg-overlay: rgba(102, 126, 234, 0.15);
-  --brand-border: rgba(102, 126, 234, 0.3);
-  --brand-glow: rgba(102, 126, 234, 0.4);
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-/* 🎨 Tipografía global */
 body {
-  font-family: 'Nunito', 'Inter', sans-serif;
-  background: #f9fafb;
-  color: #1e293b;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  background-image: var(--mesh-gradient);
+  background-attachment: fixed;
+  color: var(--text-primary);
   margin: 0;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color var(--transition-normal), color var(--transition-normal);
 }
 
-/* 🟢 Botones estilo Duolingo */
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  margin-top: 0;
+}
+
+code, pre {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--knowledge-cyan);
+  outline-offset: 2px;
+}
+
 button, .btn {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  font-weight: 700;
-  padding: 0.75rem 1.5rem;
-  border-radius: 12px;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  border: none;
-  transition: all 0.2s ease;
+  border: 1px solid transparent;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
 }
 
-.btn-primary { background: var(--brand-gradient); color: white; }
-.btn-primary:hover {
-  background: linear-gradient(135deg, #5a6fd8, #6542a0);
-  box-shadow: 0 0 20px var(--brand-glow);
+.btn-primary {
+  background: var(--brand-gradient);
+  color: #ffffff;
 }
 
-.btn-secondary { background: #3b82f6; color: white; }
-.btn-secondary:hover { background: #2563eb; }
-
-.btn-disabled {
-  background: #e5e7eb;
-  color: #9ca3af;
-  cursor: not-allowed;
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-glow);
 }
 
-/* Cards estilo Duolingo */
-.card {
-  background: white;
-  border-radius: 20px;
-  padding: 1.5rem;
-  border: 3px solid #e5e7eb;
-  transition: all 0.3s ease;
-}
-.card:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
-}
-.card.success { border-color: var(--evaluation-primary); color: #15803d; }
-.card.info { border-color: #3b82f6; color: #1d4ed8; }
-.card.disabled { border-color: #d1d5db; color: #9ca3af; background: #f3f4f6; }
-
-/* 🟢 Login */
-.login-container {
-  max-width: 400px;
-  margin: 5rem auto;
-  padding: 2rem;
-  background: white;
-  border-radius: 16px;
-  border: 3px solid #e5e7eb;
-}
-.login-container h1 {
-  text-align: center;
-  margin-bottom: 1.5rem;
-  font-weight: 900;
-  color: var(--brand-primary);
-}
-.login-container input {
-  width: 100%;
-  padding: 0.75rem;
-  border-radius: 12px;
-  border: 2px solid #e5e7eb;
-  margin-bottom: 1rem;
-}
-.login-container input:focus {
-  border-color: var(--brand-primary);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--brand-bg-overlay);
-}
-.login-container button {
-  width: 100%;
-  margin-top: 1rem;
+.btn-secondary {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
 }
 
-/* === GLOBAL SCROLLBAR STYLING (Windows / Webkit / Firefox) === */
-
-/* Scrollbar general (Chrome, Edge, Safari) */
-::-webkit-scrollbar {
-  width: 8px; /* puedes poner 0px para ocultarlo completamente */
-  background-color: #0f172a; /* color igual al fondo del layout */
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: #1e293b; /* color del thumb */
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background-color: #334155; /* tono más claro al pasar el mouse */
-}
-
-/* Firefox */
-* {
-  scrollbar-width: thin; /* o "none" si prefieres ocultarlo */
-  scrollbar-color: #1e293b #0f172a; /* thumb | track */
-}
-
-/* Previene saltos de contenido y mantiene el fondo uniforme */
-body, html {
-  overflow-y: overlay;
-  background-color: #0f172a;
-}
-
-/* === AI-SPECIFIC UTILITY CLASSES === */
-
-/* COACHING - Orange Theme */
-.ai-theme-coaching {
-  border-color: var(--coaching-border) !important;
-  background: var(--coaching-bg-overlay);
-}
-.ai-theme-coaching:hover {
-  box-shadow: 0 0 25px var(--coaching-glow);
-}
-.ai-gradient-coaching {
-  background: var(--coaching-gradient);
-}
-.ai-text-coaching {
-  color: var(--coaching-primary);
-}
-
-/* EVALUATION - Emerald Green Theme */
-.ai-theme-evaluation {
-  border-color: var(--evaluation-border) !important;
-  background: var(--evaluation-bg-overlay);
-}
-.ai-theme-evaluation:hover {
-  box-shadow: 0 0 25px var(--evaluation-glow);
-}
-.ai-gradient-evaluation {
-  background: var(--evaluation-gradient);
-}
-.ai-text-evaluation {
-  color: var(--evaluation-primary);
-}
-
-/* CURRICULUM - Purple Theme */
-.ai-theme-curriculum {
-  border-color: var(--curriculum-border) !important;
-  background: var(--curriculum-bg-overlay);
-}
-.ai-theme-curriculum:hover {
-  box-shadow: 0 0 25px var(--curriculum-glow);
-}
-.ai-gradient-curriculum {
-  background: var(--curriculum-gradient);
-}
-.ai-text-curriculum {
-  color: var(--curriculum-primary);
-}
-
-/* Backdrop Filter with Firefox Fallback */
-@supports (backdrop-filter: blur(10px)) {
-  .glass-effect {
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-  }
-}
-
-@supports not (backdrop-filter: blur(10px)) {
-  .glass-effect {
-    background: rgba(30, 41, 59, 0.85);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -11,7 +11,5 @@ engine = create_engine(settings.DATABASE_URL, echo=False, future=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 def init_db():
-    """Initialize database tables"""
-    # Import models here so they are registered with Base.metadata
-    from app.models import notification
-    Base.metadata.create_all(bind=engine)
+    """No-op: la creación de tablas está centralizada en db/."""
+    return None

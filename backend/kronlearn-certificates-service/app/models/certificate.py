@@ -1,15 +1,22 @@
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime
+from datetime import datetime, timezone
+
+from sqlalchemy import DateTime, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.core.database import Base
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class Certificate(Base):
     __tablename__ = "certificates"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_ref = Column(String, nullable=False, index=True)
-    student_name = Column(String(255), nullable=False, index=True)
-    course_name = Column(String(255), nullable=False, index=True)
-    certificate_code = Column(String(64), unique=True, nullable=False, index=True)
-    issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    pdf_url = Column(String(512), nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    student_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    course_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    certificate_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    pdf_url: Mapped[str | None] = mapped_column(String(512), nullable=True)

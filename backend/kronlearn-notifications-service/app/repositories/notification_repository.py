@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update, delete
 from typing import Sequence, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.models.notification import Notification
 from app.models.animal import AnimalArchetype, UserAnimalHistory
@@ -91,7 +91,7 @@ class NotificationRepository:
     # Eliminar notificaciones leídas antiguas
     # -----------------------------------------------------
     def delete_old_read(self, user_ref: str, days: int = 30) -> int:
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         stmt = (
             delete(Notification)
             .where(

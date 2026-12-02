@@ -34,7 +34,7 @@ def generate_certificate_pdf(cert: Certificate) -> StreamingResponse:
             )
         except Exception as e:
             logging.exception("Error generando PDF")
-            raise HTTPException(status_code=500, detail=f"Error generando PDF: {e}")
+            raise HTTPException(status_code=500, detail=f"Error generando PDF: {e}") from e
 
         if not os.path.exists(pdf_file):
             raise HTTPException(status_code=500, detail="PDF no se generó correctamente")

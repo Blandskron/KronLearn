@@ -38,7 +38,10 @@ def _build_test_app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
     monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("INTERNAL_API_KEYS", "ia-agent-secret")
-    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv("LLM_PROVIDER", "deterministic")
+    monkeypatch.setenv("LLM_FALLBACK_CHAIN", "deterministic")
+    monkeypatch.setenv("LLM_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
 
     from app.core.config import get_settings

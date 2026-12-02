@@ -3,12 +3,12 @@ from sqlalchemy.exc import IntegrityError
 from app.models.certificate import Certificate
 from app.schemas.certificate import CertificateCreate
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 def _gen_code(prefix: str = "CERT") -> str:
     """Genera un código único seguro."""
-    year = datetime.utcnow().year
+    year = datetime.now(timezone.utc).year
     suffix = uuid.uuid4().hex[:10].upper()
     return f"{prefix}-{year}-{suffix}"
 

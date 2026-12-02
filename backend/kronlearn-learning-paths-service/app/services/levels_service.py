@@ -42,7 +42,7 @@ class LevelsService:
         levels_in: list[LevelSeedIn] = []
         order = 1
         for mod in sorted(blueprint.modules, key=lambda m: m.order):
-            for lvl in sorted(mod.levels, key=lambda l: l.order):
+            for lvl in sorted(mod.levels, key=lambda item: item.order):
                 levels_in.append(
                     LevelSeedIn(
                         order_index=order,
@@ -72,7 +72,7 @@ class LevelsService:
 
         trees: list[CourseTreeOut] = []
         for course in courses:
-            sorted_levels = sorted(course.levels, key=lambda l: l.order_index)
+            sorted_levels = sorted(course.levels, key=lambda item: item.order_index)
             previous_passed = True  # El nivel 1 de CADA curso siempre inicia desbloqueado
             nodes: list[LevelNodeOut] = []
             all_passed = bool(sorted_levels)
@@ -184,7 +184,7 @@ class LevelsService:
 
         progress_map = LevelsRepository.get_user_progress_map(db, user.user_ref)
         course_completed = all(
-            bool(progress_map.get(l.id) and progress_map[l.id].passed) for l in level.course.levels
+            bool(progress_map.get(lvl.id) and progress_map[lvl.id].passed) for lvl in level.course.levels
         )
 
         certificate_code: str | None = None

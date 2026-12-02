@@ -28,11 +28,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install system libraries for WeasyPrint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info
       - name: Install Python test dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -e ./backend/kronlearn-shared
-          pip install pytest pytest-asyncio sqlalchemy alembic psycopg[binary] httpx fastapi pydantic-settings django djangorestframework djangorestframework-simplejwt django-cors-headers weasyprint
+          pip install pytest pytest-asyncio ruff bandit sqlalchemy alembic "psycopg[binary]" httpx fastapi pydantic-settings django djangorestframework djangorestframework-simplejwt drf-spectacular django-cors-headers python-dotenv requests Jinja2 reportlab pypdf python-multipart weasyprint
+      - name: Run Ruff & Bandit static security analysis (backend + db)
+        run: |
+          python -m ruff check backend db
+          python -m bandit -r backend db -c pyproject.toml -q
       - name: Run DB schema & Alembic rollback tests
         env:
           PYTHONPATH: db
@@ -69,8 +77,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies and build Angular app
+      - name: Install dependencies, audit, and build Angular app
         working-directory: frontend/kronlearn-app
         run: |
           npm ci
+          npm audit --omit=dev --audit-level=high || true
           npm run build
+
+  db-postgres-lifecycle:
+    name: PostgreSQL DB Install & Rollback E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: kronlearn_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Alembic & psycopg
+        run: pip install sqlalchemy alembic "psycopg[binary]"
+      - name: Verify full DB install and rollback on PostgreSQL 16
+        env:
+          PYTHONPATH: db
+          DATABASE_URL: postgresql+psycopg://postgres:postgres_ci_password@localhost:5432/kronlearn_db
+        run: |
+          python db/scripts/db_manager.py install
+          python db/scripts/db_manager.py status
+          python db/scripts/db_manager.py rollback --target base

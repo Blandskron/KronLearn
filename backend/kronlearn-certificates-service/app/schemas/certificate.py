@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 class CertificateBase(BaseModel):
     student_name: str = Field(..., min_length=2, max_length=255)
@@ -14,5 +14,4 @@ class CertificatePublic(CertificateBase):
     issued_at: datetime
     pdf_url: str | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

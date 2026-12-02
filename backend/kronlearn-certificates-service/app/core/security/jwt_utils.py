@@ -17,15 +17,15 @@ def verify_jwt_and_get_payload(token: str) -> dict[str, Any]:
             options={"verify_aud": False},
         )
         return payload
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado"
-        )
-    except jwt.InvalidSignatureError:
+        ) from exc
+    except jwt.InvalidSignatureError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Firma inválida"
-        )
-    except jwt.InvalidTokenError:
+        ) from exc
+    except jwt.InvalidTokenError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido"
-        )
+        ) from exc

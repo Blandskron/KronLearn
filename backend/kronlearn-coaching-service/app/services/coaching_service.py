@@ -86,7 +86,6 @@ class CoachingService:
 
     @classmethod
     async def continue_chat(cls, db: Session, user_ref: str, req: ChatContinueRequest) -> ChatResponse:
-        settings = get_settings()
         ctx, _ = CoachingRepository.get_or_create_context(db, user_ref, topic=req.topic)
         emotion, key_points = cls._detect_emotion_and_keypoints(req.message, ctx.current_topic)
 

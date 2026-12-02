@@ -3,7 +3,6 @@
 from datetime import datetime, timedelta, timezone
 
 import jwt
-import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, FastAPI
