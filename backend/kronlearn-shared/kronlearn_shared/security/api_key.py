@@ -1,9 +1,12 @@
 """Validación estricta de API Keys inter-servicio en tiempo constante."""
 
 import hmac
-from typing import Iterable
+from collections.abc import Callable, Iterable
 
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
+
+from kronlearn_shared.security.jwt import AuthUser, _bearer_scheme, decode_rs256_token, load_public_key_cached
 
 
 class APIKeyValidator:
@@ -40,3 +43,50 @@ class APIKeyValidator:
             return self.verify(x_api_key)
 
         return _dep
+
+
+def create_internal_or_admin_dependency(
+    *,
+    public_key_path_provider: Callable[[], str | None],
+    valid_keys_provider: Callable[[], Iterable[str | None]],
+    allowed_roles: tuple[str, ...] = ("admin", "instructor", "issuer"),
+) -> Callable:
+    """Permite acceso a llamadas internas con X-API-KEY válida o JWT RS256 con rol privilegiado."""
+
+    def _dep(
+        credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+        x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    ) -> AuthUser:
+        valid_keys = [k.strip() for k in valid_keys_provider() if isinstance(k, str) and k.strip()]
+        is_internal = bool(
+            x_api_key and valid_keys and any(hmac.compare_digest(x_api_key.strip(), k) for k in valid_keys)
+        )
+
+        if credentials and credentials.credentials:
+            pk_path = public_key_path_provider()
+            if not pk_path:
+                raise RuntimeError("Debe configurar JWT_PUBLIC_KEY_PATH")
+            user = decode_rs256_token(credentials.credentials, load_public_key_cached(pk_path))
+            if is_internal or user.has_any_role(allowed_roles):
+                return user
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Se requieren privilegios de administrador o servicio interno",
+            )
+
+        if is_internal:
+            return AuthUser(user_ref="internal-service", scopes=["internal"])
+
+        if x_api_key:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="X-API-KEY inválida",
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credenciales Bearer o X-API-KEY requeridas",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return _dep

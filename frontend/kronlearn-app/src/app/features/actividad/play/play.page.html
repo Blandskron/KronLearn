@@ -1,63 +1,92 @@
-<div *ngIf="!loading() && current; else emptyOrLoadingTpl" class="page-wrapper">
-  <h1>{{ current.title }}</h1>
-  <p class="question">{{ current.question }}</p>
+<main class="page-wrapper">
+  <header class="kl-play-topbar">
+    <a routerLink="/actividad/list" class="btn btn-secondary">Volver a actividades</a>
+    @if (current(); as curr) {
+      <div class="kl-play-badges">
+        @if (curr.topic) {
+          <kl-badge tone="indigo">{{ curr.topic }}</kl-badge>
+        }
+        <kl-badge tone="cyan">
+          Reto {{ currentIndex() + 1 }} / {{ activities().length }}
+        </kl-badge>
+      </div>
+    }
+  </header>
 
-  <!-- Zona de respuesta -->
-  <div
-    cdkDropList
-    id="answerList"
-    class="drop-zone"
-    [cdkDropListData]="answer"
-    [cdkDropListConnectedTo]="['optionsList']"
-    (cdkDropListDropped)="drop($event)"
-  >
-    <div *ngIf="answer.length === 0" class="placeholder">
-      Suelta o selecciona tu respuesta 👇
-    </div>
+  @if (loading()) {
+    <kl-state-view state="loading" />
+  } @else if (errorMsg()) {
+    <kl-state-view state="error" [message]="errorMsg()" (retry)="loadActivities()" />
+  } @else if (!current()) {
+    <kl-state-view
+      state="empty"
+      title="Sin actividades disponibles"
+      [message]="feedback() || 'No hay actividades disponibles en este momento.'"
+    />
+  } @else {
+    @if (current(); as curr) {
+      <kl-bento-card [title]="curr.title" [subtitle]="curr.topic || 'Práctica interactiva'">
+        <kl-progress-tracker [completed]="currentIndex() + 1" [total]="activities().length" />
 
-    <div
-      *ngFor="let opt of answer"
-      class="answer-card"
-      cdkDrag
-      [cdkDragDisabled]="true"
-    >
-      {{ opt.text }}
-    </div>
-  </div>
+        <p class="question">{{ curr.question }}</p>
 
-  <!-- Opciones arrastrables y seleccionables por clic/teclado -->
-  <div
-    cdkDropList
-    id="optionsList"
-    class="options-grid"
-    [cdkDropListData]="options"
-    [cdkDropListConnectedTo]="['answerList']"
-    (cdkDropListDropped)="drop($event)"
-  >
-    <button
-      type="button"
-      class="option-card"
-      *ngFor="let option of options"
-      cdkDrag
-      (click)="selectOption(option)"
-    >
-      {{ option.text }}
-    </button>
-  </div>
+        <!-- Zona de respuesta -->
+        <div
+          cdkDropList
+          id="answerList"
+          class="drop-zone"
+          aria-label="Zona de respuesta seleccionada"
+          [cdkDropListData]="answer"
+          [cdkDropListConnectedTo]="['optionsList']"
+          (cdkDropListDropped)="drop($event)"
+        >
+          @if (answer.length === 0) {
+            <div class="placeholder">
+              Arrastra una opción aquí o haz clic / presiona Enter sobre tu respuesta
+            </div>
+          }
 
-  <p
-    class="feedback"
-    [class.correct]="feedback().includes('🎉')"
-    [class.wrong]="feedback().includes('❌')"
-    role="status"
-  >
-    {{ feedback() }}
-  </p>
-</div>
+          @for (opt of answer; track opt.key) {
+            <div class="answer-card" cdkDrag [cdkDragDisabled]="true">
+              {{ opt.key }}. {{ opt.text }}
+            </div>
+          }
+        </div>
 
-<ng-template #emptyOrLoadingTpl>
-  <div class="page-wrapper">
-    <p *ngIf="loading()">Cargando preguntas...</p>
-    <p *ngIf="!loading()">{{ feedback() || 'No hay actividades disponibles.' }}</p>
-  </div>
-</ng-template>
+        <!-- Opciones arrastrables y seleccionables por clic/teclado -->
+        <div
+          cdkDropList
+          id="optionsList"
+          class="options-grid"
+          role="group"
+          aria-label="Opciones de respuesta"
+          [cdkDropListData]="options"
+          [cdkDropListConnectedTo]="['answerList']"
+          (cdkDropListDropped)="drop($event)"
+        >
+          @for (option of options; track option.key) {
+            <button
+              type="button"
+              class="option-card"
+              cdkDrag
+              [disabled]="checking()"
+              (click)="selectOption(option)"
+            >
+              <strong>{{ option.key }}.</strong> {{ option.text }}
+            </button>
+          }
+        </div>
+
+        <p
+          class="feedback"
+          [class.correct]="feedbackTone() === 'correct'"
+          [class.wrong]="feedbackTone() === 'wrong'"
+          role="status"
+          aria-live="polite"
+        >
+          {{ feedback() }}
+        </p>
+      </kl-bento-card>
+    }
+  }
+</main>

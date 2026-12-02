@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     CERTIFICATES_URL: str = "http://certificates:8008"
     NOTIFICATIONS_URL: str = "http://notifications:8005"
     EVALUATION_URL: str = "http://evaluation:8006"
+    ACTIVITIES_URL: str = "http://activities:8004"
     IA_LEVELS_TOKEN: str = ""
 
     POINTS_PER_LEVEL: int = 50

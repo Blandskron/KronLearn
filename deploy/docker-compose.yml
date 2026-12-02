@@ -110,6 +110,7 @@ services:
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
       IA_LEVELS_TOKEN: ${IA_LEVELS_TOKEN:-}
       EVALUATION_URL: http://evaluation:8006
+      ACTIVITIES_URL: http://activities:8004
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
@@ -125,6 +126,8 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      IA_ACTIVITIES_TOKEN: ${IA_ACTIVITIES_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }

@@ -1,5 +1,14 @@
 """Contratos públicos exportados."""
 
+from kronlearn_shared.contracts.activities import (
+    MIN_LESSONS_FOR_CERTIFICATE,
+    MIN_QUESTIONS_PER_LEVEL,
+    ActivityBatchSyncIn,
+    ActivityKind,
+    ActivitySyncItem,
+    GlossaryBatchSyncIn,
+    GlossarySyncItem,
+)
 from kronlearn_shared.contracts.agents import (
     ActivitySpec,
     CognitiveProfile,
@@ -18,13 +27,20 @@ from kronlearn_shared.contracts.agents import (
 from kronlearn_shared.contracts.base import ErrorResponse, HealthResponse, KronLearnBaseModel, ReadyResponse
 
 __all__ = [
+    "MIN_LESSONS_FOR_CERTIFICATE",
+    "MIN_QUESTIONS_PER_LEVEL",
+    "ActivityBatchSyncIn",
+    "ActivityKind",
     "ActivitySpec",
+    "ActivitySyncItem",
     "CognitiveProfile",
     "CourseBlueprint",
     "CriterionScore",
     "EmotionalBaseline",
     "ErrorResponse",
     "EvaluationAndAdaptationSignal",
+    "GlossaryBatchSyncIn",
+    "GlossarySyncItem",
     "HealthResponse",
     "KronLearnBaseModel",
     "LearnerProfile",

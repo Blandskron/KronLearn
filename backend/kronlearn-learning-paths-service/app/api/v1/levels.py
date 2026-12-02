@@ -31,12 +31,13 @@ def create_course(
 
 
 @router.post("/levels/courses/materialize", response_model=CourseTreeOut, status_code=status.HTTP_201_CREATED)
-def materialize_course_blueprint(
+async def materialize_course_blueprint(
     blueprint: CourseBlueprint,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
     course = LevelsService.materialize_blueprint(db, user.user_ref, blueprint)
+    await LevelsService.sync_course_artifacts_to_activities(course, blueprint)
     trees = LevelsService.list_user_courses_tree(db, user.user_ref)
     return next(t for t in trees if t.course_id == course.id)
 

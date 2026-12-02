@@ -1,39 +1,62 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
-import { EntrenamientoApi, Competencia } from '../entremaniento.api';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { BadgeComponent, StateViewComponent } from '../../../design-system';
+import { Competencia, EntrenamientoApi } from '../entrenamiento.api';
 
 @Component({
   standalone: true,
   selector: 'entrenamiento-list-page',
   templateUrl: './list.page.html',
   styleUrls: ['./list.page.css'],
-  imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, RouterLink, BadgeComponent, StateViewComponent],
 })
 export class ListPage implements OnInit {
-  private api = inject(EntrenamientoApi);
-  private router = inject(Router);
+  private readonly api = inject(EntrenamientoApi);
+  private readonly router = inject(Router);
 
-  competencias = signal<Competencia[]>([]);
-  cargando = signal<boolean>(true);
+  readonly competencias = signal<Competencia[]>([]);
+  readonly cargando = signal(true);
+  readonly errorMsg = signal('');
+  readonly searchQuery = signal('');
 
-  async ngOnInit() {
-    console.log('🔄 Iniciando carga de competencias...');
+  readonly filteredCompetencias = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    if (!q) return this.competencias();
+    return this.competencias().filter(
+      (c) =>
+        c.competencia.toLowerCase().includes(q) ||
+        c.palabras.some(
+          (p) =>
+            p.palabra.toLowerCase().includes(q) ||
+            p.significado.toLowerCase().includes(q)
+        )
+    );
+  });
+
+  readonly totalTerms = computed(() =>
+    this.competencias().reduce((sum, c) => sum + c.palabras.length, 0)
+  );
+
+  ngOnInit(): void {
+    void this.loadCompetencias();
+  }
+
+  async loadCompetencias(): Promise<void> {
+    this.cargando.set(true);
+    this.errorMsg.set('');
     try {
       const data = await this.api.getCompetencias();
-      console.log('✅ Competencias recibidas:', data);
-      console.log('📊 Total de competencias:', data.length);
       this.competencias.set(data);
-    } catch (err) {
-      console.error('❌ Error al cargar competencias', err);
-      console.error('❌ Detalles del error:', JSON.stringify(err, null, 2));
+    } catch {
+      this.errorMsg.set('No pudimos cargar el glosario de competencias.');
     } finally {
       this.cargando.set(false);
-      console.log('🏁 Carga finalizada. Competencias en estado:', this.competencias().length);
     }
   }
 
-  openCompetencia(competencia: string) {
-    this.router.navigate(['/entrenamiento', competencia]);
+  openCompetencia(competencia: string): void {
+    void this.router.navigate(['/entrenamiento', competencia]);
   }
 }

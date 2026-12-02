@@ -10,7 +10,8 @@ import { GamificationApi } from '../features/gamification/gamification.api';
 import { UserStore } from '../core/state/user.store';
 import { ProfileApi } from '../features/profile/profile.api';
 import { CursosApi, Curso, Nivel } from '../features/cursos/cursos.api';
-import { EntrenamientoApi, Competencia } from '../features/entrenamiento/entremaniento.api';
+import { ActivitiesApi, ProgressSummary } from '../features/cursos/activities.api';
+import { EntrenamientoApi, Competencia } from '../features/entrenamiento/entrenamiento.api';
 import { AiCourseGeneratorComponent } from '../features/curriculum/components/ai-course-generator.component';
 import { AiDisclosureBadgeComponent } from '../design-system';
 
@@ -33,11 +34,13 @@ export class DashboardPage implements OnInit {
   private router = inject(Router);
   private userStore = inject(UserStore);
   private cursosApi = inject(CursosApi);
+  private activitiesApi = inject(ActivitiesApi);
   private entrenamientoApi = inject(EntrenamientoApi);
   private destroyRef = inject(DestroyRef);
 
   loading = signal(true);
   aiLoading = signal(false);
+  activitySummary = signal<ProgressSummary | null>(null);
 
   // === EVALUATION ===
   showEvaluationModal = signal(false);
@@ -67,7 +70,19 @@ export class DashboardPage implements OnInit {
   ngOnInit() {
     this.checkProfileStatus();
     // Dar tiempo para que el DOM se renderice antes de animar
-    setTimeout(() => this.loadCursosProgreso(), 100);
+    setTimeout(() => {
+      void this.loadCursosProgreso();
+      void this.loadActivitySummary();
+    }, 100);
+  }
+
+  private async loadActivitySummary() {
+    try {
+      const summary = await this.activitiesApi.getProgressSummary();
+      this.activitySummary.set(summary);
+    } catch {
+      this.activitySummary.set(null);
+    }
   }
 
   /** 🔍 Verifica si el usuario tiene un perfil cognitivo */
@@ -120,11 +135,9 @@ export class DashboardPage implements OnInit {
         localStorage.getItem('perfil_segmento')?.toLowerCase() || 'alfa';
       const data = await this.cursosApi.getCursos(segmento);
 
-      const cursosProcesados = data.map((c, i, arr) => {
-        const superado = c.niveles.every((n) => n.superado);
-        const bloqueado =
-          i === 0 ? false : !arr[i - 1].niveles.every((n) => n.superado);
-        return { ...c, superado, bloqueado };
+      const cursosProcesados = data.map((c) => {
+        const superado = c.niveles.length >= 10 && c.niveles.every((n) => n.superado);
+        return { ...c, superado, bloqueado: false };
       });
 
       this.cursos.set(cursosProcesados);

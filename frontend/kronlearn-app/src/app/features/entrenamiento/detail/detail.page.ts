@@ -1,59 +1,77 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
-import { EntrenamientoApi, Palabra, Competencia } from '../entremaniento.api';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  BadgeComponent,
+  BentoCardComponent,
+  ProgressTrackerComponent,
+  StateViewComponent,
+} from '../../../design-system';
+import { Competencia, EntrenamientoApi, Palabra } from '../entrenamiento.api';
 
 @Component({
   standalone: true,
   selector: 'entrenamiento-detail-page',
   templateUrl: './detail.page.html',
   styleUrls: ['./detail.page.css'],
-  imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, BentoCardComponent, BadgeComponent, ProgressTrackerComponent, StateViewComponent],
 })
 export class DetailPage implements OnInit {
-  private api = inject(EntrenamientoApi);
-  private route = inject(ActivatedRoute);
-  private router = inject(Router);
+  private readonly api = inject(EntrenamientoApi);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
-  competencia = signal<string>('');
-  palabras = signal<Palabra[]>([]);
-  indice = signal<number>(0);
-  mostrandoSignificado = signal<boolean>(false);
-  cargando = signal<boolean>(true);
+  readonly competencia = signal('');
+  readonly palabras = signal<Palabra[]>([]);
+  readonly indice = signal(0);
+  readonly mostrandoSignificado = signal(false);
+  readonly cargando = signal(true);
+  readonly errorMsg = signal('');
 
-  async ngOnInit() {
-    const competencia = this.route.snapshot.paramMap.get('competencia');
-    if (!competencia) {
-      this.router.navigate(['/entrenamiento/list']);
+  readonly actual = computed<Palabra | null>(() => this.palabras()[this.indice()] ?? null);
+
+  ngOnInit(): void {
+    const comp = this.route.snapshot.paramMap.get('competencia');
+    if (!comp) {
+      void this.router.navigate(['/entrenamiento/list']);
       return;
     }
-
-    this.competencia.set(competencia);
-    await this.cargarPalabras(competencia);
+    this.competencia.set(comp);
+    void this.cargarPalabras(comp);
   }
 
-  private async cargarPalabras(competencia: string) {
+  async cargarPalabras(competencia: string): Promise<void> {
+    this.cargando.set(true);
+    this.errorMsg.set('');
     try {
-      this.cargando.set(true);
       const data: Competencia = await this.api.getPalabrasPorCompetencia(competencia);
-      this.palabras.set(data.palabras);
-    } catch (err) {
-      console.error('❌ Error al cargar palabras:', err);
+      this.palabras.set(data.palabras ?? []);
+      this.indice.set(0);
+      this.mostrandoSignificado.set(false);
+    } catch {
+      this.errorMsg.set('No pudimos cargar los términos de esta competencia.');
     } finally {
       this.cargando.set(false);
     }
   }
 
-  toggleTarjeta() {
+  toggleTarjeta(): void {
     this.mostrandoSignificado.update((v) => !v);
   }
 
-  siguiente() {
+  anterior(): void {
+    if (this.indice() > 0) {
+      this.indice.update((i) => i - 1);
+      this.mostrandoSignificado.set(false);
+    }
+  }
+
+  siguiente(): void {
     if (this.indice() < this.palabras().length - 1) {
       this.indice.update((i) => i + 1);
       this.mostrandoSignificado.set(false);
     } else {
-      this.router.navigate(['/entrenamiento/list']);
+      void this.router.navigate(['/entrenamiento/list']);
     }
   }
 }

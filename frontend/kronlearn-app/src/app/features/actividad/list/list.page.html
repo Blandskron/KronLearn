@@ -1,5 +1,44 @@
-<section class="cta-section" *ngIf="!loading()">
-  <h2>Entrenamiento de liderazgo</h2>
-  <p>Completa las actividades una a una para avanzar.</p>
-  <button class="start-btn" (click)="start()">Comenzar primera sesión</button>
-</section>
+<main class="kl-act-list">
+  <header class="kl-act-header">
+    <div>
+      <h1>Entrenamiento Rápido Interactivo</h1>
+      <p class="kl-act-sub">
+        Practica conceptos clave de múltiples disciplinas con ejercicios breves validados en servidor.
+      </p>
+    </div>
+    <a routerLink="/dashboard" class="btn btn-secondary">Volver al panel</a>
+  </header>
+
+  @if (loading()) {
+    <kl-state-view state="loading" />
+  } @else if (errorMsg()) {
+    <kl-state-view state="error" [message]="errorMsg()" (retry)="loadTrainings()" />
+  } @else if (trainings().length === 0) {
+    <kl-state-view
+      state="empty"
+      title="Sin actividades disponibles"
+      message="Vuelve más tarde o crea un curso personalizado para desbloquear nuevos retos."
+    />
+  } @else {
+    <kl-bento-card
+      title="Sesión de práctica disponible"
+      [subtitle]="trainings().length + ' ejercicios interactivos listos para jugar'"
+    >
+      <div class="kl-act-topics" aria-label="Temas incluidos">
+        @for (topic of topics(); track topic) {
+          <kl-badge tone="indigo">{{ topic }}</kl-badge>
+        }
+      </div>
+
+      <p class="kl-act-desc">
+        Arrastra o selecciona con clic/teclado la opción correcta en cada reto para avanzar.
+      </p>
+
+      <div class="kl-act-cta">
+        <button type="button" class="btn btn-primary" (click)="start()">
+          Comenzar sesión ({{ trainings().length }} retos)
+        </button>
+      </div>
+    </kl-bento-card>
+  }
+</main>

@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BadgeComponent, BentoCardComponent, StateViewComponent } from '../../../design-system';
-import { EntrenamientoApi, Palabra } from '../entremaniento.api';
+import { SafeStorageService } from '../../../core/platform/safe-storage.service';
+import { EntrenamientoApi, Palabra } from '../entrenamiento.api';
 
 interface FlashcardState extends Palabra {
   id: string;
+  termId?: string;
   repetitions: number;
   intervalDays: number;
   easeFactor: number;
@@ -39,7 +41,7 @@ export function applySm2(card: FlashcardState, quality: 1 | 3 | 5): FlashcardSta
       <header class="kl-fc-header">
         <div>
           <h1>Repaso Espaciado (SM-2)</h1>
-          <p class="kl-fc-sub">Refuerza conceptos clave justo antes de olvidarlos.</p>
+          <p class="kl-fc-sub">Refuerza conceptos clave justo antes de olvidarlos. Tu progreso se sincroniza en la nube.</p>
         </div>
         <a routerLink="/entrenamiento/list" class="btn btn-secondary">Volver al glosario</a>
       </header>
@@ -48,6 +50,12 @@ export function applySm2(card: FlashcardState, quality: 1 | 3 | 5): FlashcardSta
         <kl-state-view state="loading" />
       } @else if (errorMsg()) {
         <kl-state-view state="error" [message]="errorMsg()" (retry)="loadCards()" />
+      } @else if (cards().length === 0) {
+        <kl-state-view
+          state="empty"
+          title="Sin tarjetas disponibles"
+          message="Crea un curso personalizado o agrega términos al glosario para iniciar tu repaso espaciado."
+        />
       } @else if (!currentCard()) {
         <kl-bento-card title="¡Sesión completada!" subtitle="No tienes tarjetas pendientes por ahora.">
           <p>Todas tus tarjetas están programadas para su próximo intervalo óptimo.</p>
@@ -64,11 +72,11 @@ export function applySm2(card: FlashcardState, quality: 1 | 3 | 5): FlashcardSta
               <p class="kl-fc-prompt">Intenta recordar la definición antes de revelar la respuesta.</p>
               <button type="button" class="btn btn-primary" (click)="revealed.set(true)">Mostrar respuesta</button>
             } @else {
-              <p class="kl-fc-answer">{{ card.significado }}</p>
+              <p class="kl-fc-answer" aria-live="polite">{{ card.significado }}</p>
               <div class="kl-fc-ratings" role="group" aria-label="Califica tu recuerdo">
-                <button type="button" class="btn btn-secondary" (click)="rate(1)">Difícil (1d)</button>
-                <button type="button" class="btn btn-primary" (click)="rate(3)">Bien</button>
-                <button type="button" class="btn btn-primary" (click)="rate(5)">Fácil</button>
+                <button type="button" class="btn btn-secondary" [disabled]="saving()" (click)="rate(1)">Difícil (1d)</button>
+                <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="rate(3)">Bien</button>
+                <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="rate(5)">Fácil</button>
               </div>
             }
           </kl-bento-card>
@@ -86,8 +94,10 @@ export function applySm2(card: FlashcardState, quality: 1 | 3 | 5): FlashcardSta
 })
 export class FlashcardsPage implements OnInit {
   private readonly api = inject(EntrenamientoApi);
+  private readonly storage = inject(SafeStorageService);
 
   readonly loading = signal(true);
+  readonly saving = signal(false);
   readonly errorMsg = signal('');
   readonly revealed = signal(false);
   readonly cards = signal<FlashcardState[]>([]);
@@ -108,41 +118,76 @@ export class FlashcardsPage implements OnInit {
     this.loading.set(true);
     this.errorMsg.set('');
     try {
-      const tree = await this.api.getCompetencias();
-      const stored = this.loadStoredMap();
-      const merged: FlashcardState[] = [];
-      for (const comp of tree) {
-        for (const p of comp.palabras || []) {
-          const id = `${comp.competencia}::${p.palabra}`;
-          const prev = stored[id];
-          merged.push(
-            prev ?? {
-              ...p,
-              competencia: comp.competencia,
-              id,
-              repetitions: 0,
-              intervalDays: 0,
-              easeFactor: 2.5,
-              nextReviewAt: 0,
-            }
-          );
-        }
-      }
-      this.cards.set(merged);
+      const serverCards = await this.api.getFlashcards(false);
+      const mapped: FlashcardState[] = serverCards.map((sc) => ({
+        id: sc.term_id,
+        termId: sc.term_id,
+        competencia: sc.topic,
+        palabra: sc.term,
+        significado: sc.definition,
+        repetitions: sc.repetitions,
+        intervalDays: sc.interval_days,
+        easeFactor: sc.ease_factor,
+        nextReviewAt: sc.is_due ? 0 : new Date(sc.next_review_at).getTime(),
+      }));
+      this.cards.set(mapped);
+      this.persistCards();
     } catch {
-      this.errorMsg.set('No pudimos cargar las tarjetas de repaso.');
+      try {
+        const tree = await this.api.getCompetencias();
+        const stored = this.storage.getJson<Record<string, FlashcardState>>(SM2_STORAGE_KEY) ?? {};
+        const merged: FlashcardState[] = [];
+        for (const comp of tree) {
+          for (const p of comp.palabras || []) {
+            const id = p.id || `${comp.competencia}::${p.palabra}`;
+            const prev = stored[id];
+            merged.push(
+              prev ?? {
+                ...p,
+                competencia: comp.competencia,
+                id,
+                termId: p.id,
+                repetitions: 0,
+                intervalDays: 0,
+                easeFactor: 2.5,
+                nextReviewAt: 0,
+              }
+            );
+          }
+        }
+        this.cards.set(merged);
+      } catch {
+        this.errorMsg.set('No pudimos cargar las tarjetas de repaso.');
+      }
     } finally {
       this.loading.set(false);
     }
   }
 
-  rate(quality: 1 | 3 | 5): void {
+  async rate(quality: 1 | 3 | 5): Promise<void> {
     const card = this.currentCard();
     if (!card) return;
-    const updated = applySm2(card, quality);
-    this.cards.update((list) => list.map((c) => (c.id === updated.id ? updated : c)));
-    this.persistCards();
-    this.revealed.set(false);
+    this.saving.set(true);
+    let updated = applySm2(card, quality);
+    try {
+      if (card.termId) {
+        const serverUpdated = await this.api.reviewFlashcard(card.termId, quality);
+        updated = {
+          ...card,
+          repetitions: serverUpdated.repetitions,
+          intervalDays: serverUpdated.interval_days,
+          easeFactor: serverUpdated.ease_factor,
+          nextReviewAt: new Date(serverUpdated.next_review_at).getTime(),
+        };
+      }
+    } catch {
+      // Fallback local SM-2 ya calculado
+    } finally {
+      this.cards.update((list) => list.map((c) => (c.id === updated.id ? updated : c)));
+      this.persistCards();
+      this.revealed.set(false);
+      this.saving.set(false);
+    }
   }
 
   reviewAll(): void {
@@ -150,19 +195,9 @@ export class FlashcardsPage implements OnInit {
     this.revealed.set(false);
   }
 
-  private loadStoredMap(): Record<string, FlashcardState> {
-    if (typeof localStorage === 'undefined') return {};
-    try {
-      return JSON.parse(localStorage.getItem(SM2_STORAGE_KEY) || '{}') as Record<string, FlashcardState>;
-    } catch {
-      return {};
-    }
-  }
-
   private persistCards(): void {
-    if (typeof localStorage === 'undefined') return;
     const map: Record<string, FlashcardState> = {};
     for (const c of this.cards()) map[c.id] = c;
-    localStorage.setItem(SM2_STORAGE_KEY, JSON.stringify(map));
+    this.storage.setJson(SM2_STORAGE_KEY, map);
   }
 }

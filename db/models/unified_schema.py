@@ -167,6 +167,7 @@ class CourseActivityRecord(UnifiedBase):
     """Actividad de aprendizaje adaptada dentro de un nivel."""
 
     __tablename__ = "course_activities"
+    __table_args__ = (Index("ix_course_activities_course_level", "course_id", "level_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     level_id: Mapped[str] = mapped_column(
@@ -189,7 +190,10 @@ class GlossaryTermRecord(UnifiedBase):
     """Términos de glosario contextuales por tema o curso."""
 
     __tablename__ = "glossary_terms"
-    __table_args__ = (Index("idx_glossary_topic_term", "topic", "term"),)
+    __table_args__ = (
+        Index("idx_glossary_topic_term", "topic", "term"),
+        UniqueConstraint("topic", "term", name="uq_glossary_topic_term"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     course_id: Mapped[str | None] = mapped_column(
@@ -237,6 +241,29 @@ class UserActivityProgressRecord(UnifiedBase):
     progress_ratio: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     artifacts: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class UserFlashcardProgressRecord(UnifiedBase):
+    """Progreso SM-2 de repaso espaciado por usuario y término de glosario."""
+
+    __tablename__ = "user_flashcard_progress"
+    __table_args__ = (
+        UniqueConstraint("user_ref", "term_id", name="uq_user_flashcard_progress"),
+        Index("ix_user_flashcard_progress_next_review", "user_ref", "next_review_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    term_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("glossary_terms.id", ondelete="CASCADE"), nullable=False
+    )
+    repetitions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    interval_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ease_factor: Mapped[float] = mapped_column(Float, default=2.5, nullable=False)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
     )

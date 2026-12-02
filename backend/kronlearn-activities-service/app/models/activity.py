@@ -21,6 +21,7 @@ class Activity(Base):
     """Actividad de aprendizaje agnóstica a la temática."""
 
     __tablename__ = "course_activities"
+    __table_args__ = (Index("ix_course_activities_course_level", "course_id", "level_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     level_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
@@ -58,7 +59,10 @@ class GlossaryTerm(Base):
     """Término de glosario contextualizado por tema o curso."""
 
     __tablename__ = "glossary_terms"
-    __table_args__ = (Index("idx_glossary_topic_term", "topic", "term"),)
+    __table_args__ = (
+        Index("idx_glossary_topic_term", "topic", "term"),
+        UniqueConstraint("topic", "term", name="uq_glossary_topic_term"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     course_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
@@ -66,3 +70,26 @@ class GlossaryTerm(Base):
     term: Mapped[str] = mapped_column(String(255), nullable=False)
     definition: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class UserFlashcardProgress(Base):
+    """Progreso SM-2 de repaso espaciado por usuario y término de glosario."""
+
+    __tablename__ = "user_flashcard_progress"
+    __table_args__ = (
+        UniqueConstraint("user_ref", "term_id", name="uq_user_flashcard_progress"),
+        Index("ix_user_flashcard_progress_next_review", "user_ref", "next_review_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    term_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("glossary_terms.id", ondelete="CASCADE"), nullable=False
+    )
+    repetitions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.5)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )

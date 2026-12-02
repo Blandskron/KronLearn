@@ -1,13 +1,26 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
-import { ActividadApi, Training } from '../actividad.api';
 import {
-  DragDropModule,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import {
   CdkDragDrop,
-  transferArrayItem,
+  DragDropModule,
   moveItemInArray,
+  transferArrayItem,
 } from '@angular/cdk/drag-drop';
+import {
+  BadgeComponent,
+  BentoCardComponent,
+  ProgressTrackerComponent,
+  StateViewComponent,
+} from '../../../design-system';
+import { ActividadApi, Training } from '../actividad.api';
 
 interface Option {
   key: string;
@@ -19,26 +32,54 @@ interface Option {
   selector: 'actividad-play-page',
   templateUrl: './play.page.html',
   styleUrls: ['./play.page.css'],
-  imports: [CommonModule, DragDropModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    RouterLink,
+    DragDropModule,
+    BentoCardComponent,
+    BadgeComponent,
+    ProgressTrackerComponent,
+    StateViewComponent,
+  ],
 })
 export class ActividadPlayPage implements OnInit {
-  private api = inject(ActividadApi);
-  private router = inject(Router);
+  private readonly api = inject(ActividadApi);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
-  activities = signal<Training[]>([]);
-  currentIndex = signal<number>(0);
-  loading = signal<boolean>(true);
+  private activeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  feedback = signal<string>('');
-  // listas para CDK
+  readonly activities = signal<Training[]>([]);
+  readonly currentIndex = signal(0);
+  readonly loading = signal(true);
+  readonly errorMsg = signal('');
+  readonly feedback = signal('');
+  readonly feedbackTone = signal<'idle' | 'correct' | 'wrong'>('idle');
+  readonly checking = signal(false);
+
   options: Option[] = [];
-  answer: Option[] = []; // capacidad 1 (zona de respuesta)
+  answer: Option[] = [];
 
-  get current() {
-    return this.activities()[this.currentIndex()];
+  readonly current = computed<Training | null>(
+    () => this.activities()[this.currentIndex()] ?? null
+  );
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.activeTimer !== null) {
+        clearTimeout(this.activeTimer);
+        this.activeTimer = null;
+      }
+    });
   }
 
-  async ngOnInit() {
+  ngOnInit(): void {
+    void this.loadActivities();
+  }
+
+  async loadActivities(): Promise<void> {
+    this.loading.set(true);
+    this.errorMsg.set('');
     try {
       const data = await this.api.getAll();
       this.activities.set(data);
@@ -47,16 +88,16 @@ export class ActividadPlayPage implements OnInit {
       } else {
         this.feedback.set('No hay actividades disponibles en este momento.');
       }
-    } catch (err) {
-      console.error('❌ Error al cargar preguntas', err);
+    } catch {
+      this.errorMsg.set('No pudimos cargar las actividades interactivas.');
     } finally {
       this.loading.set(false);
     }
   }
 
-  // reconstruye opciones/answer al cambiar de pregunta
-  private resetForCurrent() {
-    const c = this.current;
+  private resetForCurrent(): void {
+    const c = this.current();
+    if (!c) return;
     this.options = [
       { key: 'A', text: c.option_a },
       { key: 'B', text: c.option_b },
@@ -65,22 +106,16 @@ export class ActividadPlayPage implements OnInit {
     ];
     this.answer = [];
     this.feedback.set('');
+    this.feedbackTone.set('idle');
   }
 
-  // manejo de drop entre listas CDK
-  drop(event: CdkDragDrop<Option[]>) {
-    // mismo contenedor: reordenar (no lo usamos mucho pero queda pulido)
+  drop(event: CdkDragDrop<Option[]>): void {
+    if (this.checking()) return;
     if (event.previousContainer === event.container) {
-      moveItemInArray(
-        event.container.data,
-        event.previousIndex,
-        event.currentIndex
-      );
+      moveItemInArray(event.container.data, event.previousIndex, event.currentIndex);
       return;
     }
 
-    // distinto contenedor: mover
-    // restringimos a capacidad 1 en la zona de respuesta
     if (event.container.id === 'answerList' && this.answer.length >= 1) return;
 
     transferArrayItem(
@@ -90,58 +125,78 @@ export class ActividadPlayPage implements OnInit {
       event.currentIndex
     );
 
-    // si se soltó en la respuesta, validamos
     if (event.container.id === 'answerList') {
       const picked = this.answer[0];
       if (!picked) return;
-      this.evaluatePicked(picked);
+      void this.evaluatePicked(picked);
     }
   }
 
-  /** Selección accesible por clic o teclado */
-  selectOption(option: Option) {
-    if (!this.current) return;
+  selectOption(option: Option): void {
+    if (!this.current() || this.checking()) return;
     this.answer = [option];
     this.options = this.options.filter((o) => o.key !== option.key);
-    this.evaluatePicked(option);
+    void this.evaluatePicked(option);
   }
 
-  private async evaluatePicked(picked: Option) {
+  private schedule(fn: () => void, ms: number): void {
+    if (this.activeTimer !== null) clearTimeout(this.activeTimer);
+    this.activeTimer = setTimeout(() => {
+      this.activeTimer = null;
+      fn();
+    }, ms);
+  }
+
+  private async evaluatePicked(picked: Option): Promise<void> {
+    const curr = this.current();
+    if (!curr) return;
+    this.checking.set(true);
     let isCorrect = false;
     try {
-      if (this.current.correct_option) {
-        isCorrect = picked.key.toUpperCase() === this.current.correct_option.toUpperCase();
+      if (curr.correct_option) {
+        isCorrect = picked.key.toUpperCase() === curr.correct_option.toUpperCase();
       } else {
-        const res = await this.api.checkAnswer(this.current.id, picked.key);
+        const res = await this.api.checkAnswer(curr.id, picked.key);
         isCorrect = res.correct;
       }
-    } catch (err) {
-      console.error('❌ Error al validar respuesta', err);
-      this.feedback.set('⚠️ No se pudo validar tu respuesta. Intenta nuevamente.');
+    } catch {
+      this.feedbackTone.set('wrong');
+      this.feedback.set('No se pudo validar tu respuesta. Intenta nuevamente.');
+      this.checking.set(false);
       return;
     }
 
     if (isCorrect) {
-      this.feedback.set('🎉 ¡Excelente! Respuesta correcta.');
-      setTimeout(() => this.next(), 900);
+      this.feedbackTone.set('correct');
+      this.feedback.set('¡Excelente! Respuesta correcta.');
+      this.schedule(() => {
+        this.checking.set(false);
+        this.next();
+      }, 900);
     } else {
-      this.feedback.set('❌ Inténtalo otra vez.');
-      setTimeout(() => {
+      this.feedbackTone.set('wrong');
+      this.feedback.set('Respuesta incorrecta. Inténtalo otra vez.');
+      this.schedule(() => {
         if (this.answer.length > 0) {
           transferArrayItem(this.answer, this.options, 0, this.options.length);
         }
         this.feedback.set('');
-      }, 800);
+        this.feedbackTone.set('idle');
+        this.checking.set(false);
+      }, 850);
     }
   }
 
-  next() {
+  next(): void {
     if (this.currentIndex() < this.activities().length - 1) {
       this.currentIndex.update((i) => i + 1);
       this.resetForCurrent();
     } else {
-      this.feedback.set('✅ Has completado todas las actividades.');
-      setTimeout(() => this.router.navigate(['/dashboard']), 1200);
+      this.feedbackTone.set('correct');
+      this.feedback.set('Has completado todas las actividades.');
+      this.schedule(() => {
+        void this.router.navigate(['/dashboard']);
+      }, 1200);
     }
   }
 }

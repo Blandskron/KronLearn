@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 6
-    assert revs[0].revision == "0006_privacy_audit_logs"
+    assert len(revs) == 7
+    assert revs[0].revision == "0007_activities_flashcards"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -43,6 +43,7 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "certificates" in tables_after_up
     assert "consent_records" in tables_after_up
     assert "dsar_requests" in tables_after_up
+    assert "user_flashcard_progress" in tables_after_up
     assert "privacy_audit_logs" in tables_after_up
     assert "coaching_user_context" in tables_after_up
     assert "course_blueprints" in tables_after_up
@@ -50,10 +51,10 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "notifications" in tables_after_up
     assert "user_points" in tables_after_up
 
-    # Rollback to 0005 and back to head, then full rollback to base
+    # Rollback to 0006 and back to head, then full rollback to base
     command.downgrade(cfg, "-1")
     tables_after_down1 = set(inspect(engine).get_table_names())
-    assert "privacy_audit_logs" not in tables_after_down1
+    assert "user_flashcard_progress" not in tables_after_down1
     assert "dsar_requests" in tables_after_down1
 
     command.upgrade(cfg, "head")

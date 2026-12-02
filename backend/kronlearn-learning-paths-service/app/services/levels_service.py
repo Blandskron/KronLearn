@@ -238,6 +238,103 @@ class LevelsService:
         return level.questions
 
     @classmethod
+    async def sync_course_artifacts_to_activities(
+        cls, course: Course, blueprint: CourseBlueprint | None = None
+    ) -> None:
+        """Sincroniza actividades estructuradas y glosario del curso hacia kronlearn-activities-service."""
+        settings = get_settings()
+        if not settings.ACTIVITIES_URL or not settings.IA_LEVELS_TOKEN:
+            return
+
+        bp_activities_by_idx: dict[int, list] = {}
+        if blueprint:
+            idx = 1
+            for mod in sorted(blueprint.modules, key=lambda m: m.order):
+                for lvl in sorted(mod.levels, key=lambda item: item.order):
+                    bp_activities_by_idx[idx] = list(lvl.activities or [])
+                    idx += 1
+
+        activities_payload: list[dict] = []
+        for lvl in sorted(course.levels, key=lambda item: item.order_index):
+            bp_acts = bp_activities_by_idx.get(lvl.order_index, [])
+            objectives = lvl.learning_objectives or [f"Dominar los fundamentos de {lvl.title}"]
+            objectives_md = "\n".join(f"- {obj}" for obj in objectives)
+            if bp_acts:
+                for act in bp_acts:
+                    md = act.content_markdown or (
+                        f"# {lvl.title}\n\n"
+                        f"## Instrucciones\n{act.instructions}\n\n"
+                        f"## Objetivos de aprendizaje\n{objectives_md}\n\n"
+                        f"> [!TIP]\n> Completa tus notas personales y realiza la evaluación de 10 preguntas para aprobar esta lección."
+                    )
+                    activities_payload.append(
+                        {
+                            "level_id": lvl.id,
+                            "title": act.title,
+                            "kind": act.kind,
+                            "instructions": act.instructions,
+                            "content_markdown": md,
+                            "estimated_minutes": act.estimated_minutes,
+                            "metadata": {"order_index": lvl.order_index, "rubric_id": lvl.rubric_id},
+                        }
+                    )
+            else:
+                md = (
+                    f"# {lvl.title}\n\n"
+                    f"## Objetivos de la lección\n{objectives_md}\n\n"
+                    f"## Actividad guiada\n"
+                    f"Analiza los conceptos clave de **{course.topic}**, documenta tus conclusiones en las notas "
+                    f"personales y valida tu aprendizaje en la evaluación de 10 preguntas."
+                )
+                activities_payload.append(
+                    {
+                        "level_id": lvl.id,
+                        "title": f"Lección {lvl.order_index}: {lvl.title}",
+                        "kind": "lesson" if lvl.order_index <= 5 else "practice",
+                        "instructions": f"Estudia la lección '{lvl.title}' y completa la evaluación de 10 preguntas.",
+                        "content_markdown": md,
+                        "estimated_minutes": 20,
+                        "metadata": {"order_index": lvl.order_index, "rubric_id": lvl.rubric_id},
+                    }
+                )
+
+        headers = cls._headers(api_key=settings.IA_LEVELS_TOKEN)
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                if activities_payload:
+                    r_act = await client.post(
+                        f"{settings.ACTIVITIES_URL}/api/v1/activities/batch",
+                        json={
+                            "course_id": course.id,
+                            "topic": course.topic,
+                            "activities": activities_payload,
+                        },
+                        headers=headers,
+                    )
+                    if r_act.status_code not in (200, 201):
+                        logger.warning("Sync activities/batch devolvió HTTP %s", r_act.status_code)
+
+                glossary_terms = (blueprint.glossary_terms if blueprint else None) or {}
+                if glossary_terms:
+                    r_gl = await client.post(
+                        f"{settings.ACTIVITIES_URL}/api/v1/glossary/batch",
+                        json={
+                            "course_id": course.id,
+                            "topic": course.topic,
+                            "terms": [
+                                {"term": k, "definition": v}
+                                for k, v in glossary_terms.items()
+                                if k and v
+                            ],
+                        },
+                        headers=headers,
+                    )
+                    if r_gl.status_code not in (200, 201):
+                        logger.warning("Sync glossary/batch devolvió HTTP %s", r_gl.status_code)
+        except Exception as exc:
+            logger.warning("No se pudo sincronizar actividades/glosario con activities-service: %s", exc)
+
+    @classmethod
     def materialize_blueprint(cls, db: Session, user_ref: str, blueprint: CourseBlueprint) -> Course:
         has_rubrics_table = inspect(db.get_bind()).has_table("rubrics")
         levels_in: list[LevelSeedIn] = []

@@ -1,6 +1,6 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { BadgeComponent, BentoCardComponent, StateViewComponent } from '../../../design-system';
 import { ActividadApi, Training } from '../actividad.api';
 
 @Component({
@@ -8,27 +8,43 @@ import { ActividadApi, Training } from '../actividad.api';
   selector: 'actividad-list-page',
   templateUrl: './list.page.html',
   styleUrls: ['./list.page.css'],
-  imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, BentoCardComponent, BadgeComponent, StateViewComponent],
 })
 export class ActividadListPage implements OnInit {
-  private api = inject(ActividadApi);
-  private router = inject(Router);
+  private readonly api = inject(ActividadApi);
+  private readonly router = inject(Router);
 
-  trainings = signal<Training[]>([]);
-  loading = signal<boolean>(true);
+  readonly trainings = signal<Training[]>([]);
+  readonly loading = signal(true);
+  readonly errorMsg = signal('');
 
-  async ngOnInit() {
+  readonly topics = computed(() => {
+    const set = new Set<string>();
+    for (const t of this.trainings()) {
+      if (t.topic?.trim()) set.add(t.topic.trim());
+    }
+    return Array.from(set);
+  });
+
+  ngOnInit(): void {
+    void this.loadTrainings();
+  }
+
+  async loadTrainings(): Promise<void> {
+    this.loading.set(true);
+    this.errorMsg.set('');
     try {
       const data = await this.api.getAll();
       this.trainings.set(data);
-    } catch (err) {
-      console.error('❌ Error al cargar actividades', err);
+    } catch {
+      this.errorMsg.set('No pudimos cargar las actividades de práctica rápida.');
     } finally {
       this.loading.set(false);
     }
   }
 
-  start() {
-    this.router.navigate(['/actividad/play']);
+  start(): void {
+    void this.router.navigate(['/actividad/play']);
   }
 }

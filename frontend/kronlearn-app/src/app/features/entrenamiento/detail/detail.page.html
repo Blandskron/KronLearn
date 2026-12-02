@@ -1,25 +1,67 @@
-<section class="page-wrapper">
-  <h1>{{ competencia() }}</h1>
-  <p *ngIf="cargando()">Cargando palabras...</p>
-
-  <div *ngIf="!cargando() && palabras().length > 0" class="card-container">
-    <div
-      class="flip-card"
-      [class.flipped]="mostrandoSignificado()"
-      (click)="toggleTarjeta()"
-    >
-      <div class="flip-card-inner">
-        <div class="flip-card-front">
-          <h2>{{ palabras()[indice()].palabra }}</h2>
-        </div>
-        <div class="flip-card-back">
-          <p>{{ palabras()[indice()].significado }}</p>
-        </div>
-      </div>
+<main class="kl-detail-page">
+  <header class="kl-detail-header">
+    <div>
+      <h1>{{ competencia() }}</h1>
+      <p class="kl-detail-sub">Presiona la tarjeta o usa Enter/Espacio para revelar la definición.</p>
     </div>
+    <div class="kl-detail-actions">
+      <a routerLink="/entrenamiento/flashcards" class="btn btn-primary">Practicar con SM-2</a>
+      <a routerLink="/entrenamiento/list" class="btn btn-secondary">Volver al glosario</a>
+    </div>
+  </header>
 
-    <button class="btn-next" (click)="siguiente()">
-      {{ indice() < palabras().length - 1 ? 'Siguiente' : 'Volver al inicio' }}
-    </button>
-  </div>
-</section>
+  @if (cargando()) {
+    <kl-state-view state="loading" />
+  } @else if (errorMsg()) {
+    <kl-state-view state="error" [message]="errorMsg()" (retry)="cargarPalabras(competencia())" />
+  } @else if (!actual()) {
+    <kl-state-view
+      state="empty"
+      title="Sin términos en este tema"
+      message="Aún no hay conceptos registrados para esta temática."
+    />
+  } @else {
+    @if (actual(); as word) {
+      <kl-bento-card [title]="'Término ' + (indice() + 1) + ' de ' + palabras().length" [subtitle]="competencia()">
+        <kl-progress-tracker [completed]="indice() + 1" [total]="palabras().length" />
+
+        <div class="card-container">
+          <button
+            type="button"
+            class="flip-card"
+            [class.flipped]="mostrandoSignificado()"
+            [attr.aria-pressed]="mostrandoSignificado()"
+            [attr.aria-label]="mostrandoSignificado() ? 'Ocultar definición de ' + word.palabra : 'Mostrar definición de ' + word.palabra"
+            (click)="toggleTarjeta()"
+          >
+            <div class="flip-card-inner">
+              <div class="flip-card-front">
+                <kl-badge tone="indigo">Concepto</kl-badge>
+                <h2>{{ word.palabra }}</h2>
+                <span class="flip-hint">Haz clic o presiona Enter para ver la definición</span>
+              </div>
+              <div class="flip-card-back" aria-live="polite">
+                <kl-badge tone="emerald">Definición</kl-badge>
+                <p>{{ word.significado }}</p>
+              </div>
+            </div>
+          </button>
+
+          <nav class="kl-detail-nav" aria-label="Navegación de tarjetas">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="indice() === 0"
+              (click)="anterior()"
+            >
+              Anterior
+            </button>
+            <button type="button" class="btn btn-primary" (click)="siguiente()">
+              {{ indice() < palabras().length - 1 ? 'Siguiente' : 'Finalizar y volver' }}
+            </button>
+          </nav>
+        </div>
+      </kl-bento-card>
+    }
+  }
+</main>

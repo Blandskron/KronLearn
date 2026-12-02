@@ -175,7 +175,12 @@ class CurriculumAIService:
                 ),
             ],
             glossary_terms={
-                topic: f"Área de estudio principal de esta ruta personalizada ({profile.prior_knowledge_level})."
+                f"Fundamentos de {topic}": f"Principios y conceptos estructurales que sustentan la práctica en {topic}.",
+                f"Modelo operativo en {topic}": f"Marco metodológico para descomponer y resolver problemas en {topic}.",
+                f"Caso práctico de {topic}": f"Escenario real o simulado donde se aplican criterios técnicos de {topic}.",
+                f"Diagnóstico en {topic}": f"Identificación sistemática de causas raíz y oportunidades de mejora en {topic}.",
+                f"Criterio de calidad en {topic}": f"Estándar verificable para evaluar precisión, claridad y eficacia en {topic}.",
+                f"Transferencia aplicada en {topic}": f"Capacidad de adaptar lo aprendido en {topic} a contextos nuevos e inéditos.",
             },
         )
 

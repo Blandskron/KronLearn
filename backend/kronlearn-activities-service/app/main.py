@@ -1,5 +1,7 @@
 """Punto de entrada del servicio unificado KRONLEARN-ACTIVITIES-SERVICE."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from kronlearn_shared.cors import build_cors_config
@@ -13,12 +15,19 @@ from app.api.v1.activities import router as activities_router
 from app.api.v1.glossary import router as glossary_router
 from app.core.config import get_settings
 from app.db.session import check_db_connection
+from app.services.clients import ServiceClients
 
 settings = get_settings()
 configure_json_logging(settings.PROJECT_NAME)
 
 
-app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await ServiceClients.aclose()
+
+
+app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0", lifespan=lifespan)
 
 cors_cfg = build_cors_config(settings.CORS_ALLOW_ORIGINS, allow_credentials=True)
 app.add_middleware(

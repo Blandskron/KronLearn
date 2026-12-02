@@ -21,6 +21,11 @@ class AuthUser(BaseModel):
     scopes: list[str] = Field(default_factory=list)
     raw_token: str | None = None
 
+    def has_any_role(self, allowed: set[str] | tuple[str, ...] | list[str]) -> bool:
+        normalized_allowed = {r.strip().lower() for r in allowed if r and r.strip()}
+        user_roles = {s.strip().lower() for s in self.scopes if isinstance(s, str) and s.strip()}
+        return bool(user_roles & normalized_allowed)
+
 
 @lru_cache(maxsize=8)
 def load_public_key_cached(public_key_path: str) -> str:

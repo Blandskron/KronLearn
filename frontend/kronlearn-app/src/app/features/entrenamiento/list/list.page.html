@@ -1,21 +1,71 @@
-<section class="page-wrapper">
-  <h1>Entrenamiento de Competencias</h1>
-  <p *ngIf="cargando()">Cargando competencias...</p>
-
-  <div *ngIf="!cargando()">
-    <p *ngIf="competencias().length === 0" style="color: orange;">
-      ⚠️ No hay competencias disponibles. Total: {{ competencias().length }}
-    </p>
-
-    <div class="competencias-list">
-      <div
-        class="competencia-card"
-        *ngFor="let c of competencias()"
-        (click)="openCompetencia(c.competencia)"
-      >
-        <h2>{{ c.competencia }}</h2>
-        <p>{{ c.palabras.length }} palabras clave</p>
-      </div>
+<main class="kl-glossary-page">
+  <header class="kl-glossary-header">
+    <div>
+      <h1>Glosario Universal de Competencias</h1>
+      <p class="kl-glossary-sub">
+        Explora conceptos clave de tus cursos y refuérzalos con repaso espaciado inteligente.
+      </p>
     </div>
-  </div>
-</section>
+    <div class="kl-glossary-actions">
+      <a routerLink="/entrenamiento/flashcards" class="btn btn-primary">
+        Repaso Espaciado (SM-2)
+      </a>
+      <a routerLink="/dashboard" class="btn btn-secondary">Volver al panel</a>
+    </div>
+  </header>
+
+  @if (cargando()) {
+    <kl-state-view state="loading" />
+  } @else if (errorMsg()) {
+    <kl-state-view state="error" [message]="errorMsg()" (retry)="loadCompetencias()" />
+  } @else if (competencias().length === 0) {
+    <kl-state-view
+      state="empty"
+      title="Glosario aún sin términos"
+      message="Crea un curso personalizado para generar automáticamente su glosario contextual."
+    />
+  } @else {
+    <section class="kl-glossary-toolbar" aria-label="Buscar en el glosario">
+      <label class="sr-only" for="glossary-search">Buscar tema o término</label>
+      <input
+        id="glossary-search"
+        type="search"
+        class="kl-search-input"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        placeholder="Buscar tema, término o definición..."
+      />
+      <kl-badge tone="cyan">
+        {{ filteredCompetencias().length }} temas · {{ totalTerms() }} términos
+      </kl-badge>
+    </section>
+
+    @if (filteredCompetencias().length === 0) {
+      <kl-state-view
+        state="empty"
+        title="Sin coincidencias"
+        message="Prueba con otra palabra clave para explorar los términos disponibles."
+      />
+    } @else {
+      <div class="competencias-list" role="list">
+        @for (c of filteredCompetencias(); track c.competencia) {
+          <button
+            type="button"
+            class="competencia-card"
+            role="listitem"
+            (click)="openCompetencia(c.competencia)"
+            [attr.aria-label]="'Abrir glosario de ' + c.competencia + ' con ' + c.palabras.length + ' términos'"
+          >
+            <div class="competencia-card__top">
+              <h2>{{ c.competencia }}</h2>
+              <kl-badge tone="indigo">{{ c.palabras.length }} términos</kl-badge>
+            </div>
+            <p class="competencia-card__preview">
+              {{ c.palabras[0]?.palabra || 'Conceptos clave' }}
+            </p>
+          </button>
+        }
+      </div>
+    }
+  }
+</main>

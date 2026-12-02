@@ -31,6 +31,19 @@
         <span>Motor adaptativo activo</span>
         <kl-ai-badge />
       </div>
+      <div
+        class="activation-status"
+        *ngIf="activitySummary() as summary"
+        aria-label="Resumen consolidado de avance"
+      >
+        <span>Rango: <strong>{{ summary.tier_name }}</strong></span>
+        <span>· {{ summary.points }} pts</span>
+        <span>· {{ summary.levels_completed }} lecciones aprobadas</span>
+        <span>· {{ summary.activities_completed }} actividades completadas</span>
+        <span *ngIf="summary.degraded_services.length > 0" role="status">
+          · Datos parciales ({{ summary.degraded_services.join(', ') }})
+        </span>
+      </div>
     </section>
 
     <section class="kl-bento-generator" *ngIf="!loading()">

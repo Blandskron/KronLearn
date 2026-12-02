@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./activities.db"
     JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
+    INTERNAL_API_KEYS: str = ""
+    IA_ACTIVITIES_TOKEN: str = ""
 
     PROFILE_URL: str = "http://profile:8001"
     GAMIFICATION_URL: str = "http://gamification:8002"
