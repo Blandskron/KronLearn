@@ -1,6 +1,12 @@
 # KronLearn
 
-**KronLearn** es una plataforma educativa modular, universal y adaptativa impulsada por inteligencia artificial. Analiza el perfil cognitivo y los objetivos de cada estudiante sobre cualquier temática, diseña rutas de aprendizaje con rúbricas dinámicas, evalúa competencias de forma continua, acompaña el bienestar del usuario y emite certificados digitales verificables.
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Standard: KronForge](https://img.shields.io/badge/Standard-KronForge%20v3.5-blue.svg)](https://github.com/Blandskron/KronForge)
+[![Open Source](https://img.shields.io/badge/Open%20Source-Agents--First-brightgreen.svg)](AGENTS.md)
+
+**KronLearn** es una plataforma educativa **Open Source**, modular, universal y adaptativa impulsada por inteligencia artificial. Analiza el perfil cognitivo y los objetivos de cada estudiante sobre **cualquier temática** (IA, programación, matemáticas, ciencias, idiomas, liderazgo, etc.), diseña rutas de aprendizaje con rúbricas dinámicas, evalúa competencias de forma continua, acompaña el bienestar del usuario y emite certificados digitales verificables.
+
+Autoría y mantenimiento inicial: **Bastián Landskron (`@Blandskron`)**. Licencia libre bajo [MIT License](LICENSE).
 
 ---
 
@@ -30,7 +36,8 @@ KronLearn/
 │   └── models/unified_schema.py            # Esquema unificado multi-temática
 ├── ARCHITECTURE.md
 ├── AGENTS.md
-├── ROADMAP.md
+├── DATA_SCHEMA.md
+├── RUNBOOK.md
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── PRIVACY.md
@@ -45,18 +52,29 @@ KronLearn/
 ## Inicio Rápido
 
 ```bash
-# 1. Levantar todo el ecosistema con Docker Compose
+# 1. Configurar variables de entorno locales (plantilla sin secretos)
+cp .env.example .env
+
+# 2. Provisionar o migrar la base de datos de forma independiente (33 tablas)
+PYTHONPATH=db python db/scripts/db_manager.py install
+
+# 3. Levantar todo el ecosistema con Docker Compose (opcional perfil local-ai con Ollama)
 docker compose -f deploy/docker-compose.yml up --build
 
-# 2. Instalar paquete compartido en entorno local Python
+# 4. Instalar paquete compartido en entorno local Python
 pip install -e ./backend/kronlearn-shared --no-deps
+
+# 5. Validar calidad y gobernanza KronForge
+npm run quality
 ```
 
 ## Documentación del Proyecto
 
 - [Arquitectura del Sistema](ARCHITECTURE.md)
+- [Esquema de Datos (`kronlearn_db`)](DATA_SCHEMA.md)
+- [Runbook Operativo](RUNBOOK.md)
 - [Guía para Agentes de IA](AGENTS.md)
-- [Roadmap](ROADMAP.md)
+- [Auditoría de Privacidad y Cumplimiento](docs/compliance/README.md)
 - [Guía de Contribución](CONTRIBUTING.md)
 - [Política de Seguridad](SECURITY.md)
 - [Privacidad y Protección de Datos](PRIVACY.md)

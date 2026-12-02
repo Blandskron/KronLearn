@@ -121,3 +121,55 @@ def test_profile_universal_diagnosis_outbox_and_ia_update(tmp_path, monkeypatch)
         assert r_ia.status_code == 200
         assert r_ia.json()["pace"] == "relaxed"
         assert r_ia.json()["emotional_baseline"]["state"] == "motivado"
+
+        # 5. Aviso de privacidad y ciclo de consentimiento (ISO 29184 / TS 27560)
+        notice = client.get("/api/v1/privacy/notice")
+        assert notice.status_code == 200
+        assert notice.json()["policy_version"] == "2026.12.1"
+
+        grant = client.post(
+            "/api/v1/privacy/consents",
+            headers=headers,
+            json={"purpose": "affective_coaching", "policy_version": "2026.12.1"},
+        )
+        assert grant.status_code == 201
+        assert grant.json()["status"] == "granted"
+        assert grant.json()["evidence_hash"]
+
+        listed = client.get("/api/v1/privacy/consents", headers=headers)
+        assert listed.status_code == 200
+        assert len(listed.json()) == 1
+
+        revoked = client.post(
+            "/api/v1/privacy/consents/revoke",
+            headers=headers,
+            json={"purpose": "affective_coaching"},
+        )
+        assert revoked.status_code == 200
+        assert revoked.json()["status"] == "revoked"
+        assert revoked.json()["revoked_at"] is not None
+
+        # 6. Age-gate para menores sin autorización parental (GDPR Art. 8 / Ley 21.719)
+        r_minor = client.post(
+            "/api/v1/profile/init",
+            headers=headers,
+            json={"target_topic": "Matemáticas", "age": 12},
+        )
+        assert r_minor.status_code == 403
+
+        # 7. Portabilidad y Supresión ARCO/ARCOP (DSAR)
+        r_exp = client.get("/api/v1/privacy/export", headers=headers)
+        assert r_exp.status_code == 200
+        assert r_exp.json()["user_ref"] == "user-101"
+        assert r_exp.json()["profile"] is not None
+
+        r_del = client.delete("/api/v1/privacy/me", headers=headers)
+        assert r_del.status_code == 200
+        assert r_del.json()["status"] == "erased"
+        assert r_del.json()["deleted_profile"] is True
+
+        r_dsar = client.get("/api/v1/privacy/dsar", headers=headers)
+        assert r_dsar.status_code == 200
+        assert len(r_dsar.json()) >= 2
+
+        assert client.get("/api/v1/profile/me", headers=headers).status_code == 404

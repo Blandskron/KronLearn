@@ -1,10 +1,9 @@
 KRONLEARN — NOTICE
-© 2025 Blandskron SpA. Todos los derechos reservados.
+Copyright (c) 2025-2026 Bastián Landskron (@Blandskron)
 
-Este repositorio contiene software CONFIDENCIAL y PROPIETARIO de Blandskron SpA.
-Licencia: LicenseRef-KRONLEARN-Proprietary (ver archivo LICENSE).
-Uso exclusivo por personal autorizado y/o clientes con contrato vigente.
-Cualquier uso, copia, distribución o divulgación no autorizada será perseguida
-civil y/o penalmente conforme a las leyes de la República de Chile.
+Este repositorio es software de código abierto (Open Source) distribuido bajo
+los términos de la licencia MIT (ver archivo LICENSE).
 
-Contacto legal: legal@blandskron.com | Seguridad: security@blandskron.com
+Repositorio oficial: https://github.com/Blandskron/KronLearn
+Estándar de gobernanza: https://github.com/Blandskron/KronForge
+Seguridad: security@blandskron.com

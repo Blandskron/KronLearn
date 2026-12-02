@@ -117,6 +117,11 @@ class ProfileAIService:
 
     @classmethod
     async def init_profile(cls, db: Session, user_ref: str, req: ProfileInitRequest) -> ProfileInitResponse:
+        if req.age is not None and req.age < 14 and not (req.parental_consent_token and req.parental_consent_token.strip()):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Autorización parental requerida para menores de edad (GDPR Art. 8 / Ley 21.719)",
+            )
         trace_id = get_trace_id()
         band = age_to_band(req.age)
         scenarios_data = await cls._generate_scenarios(req, band)

@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 """
 Rutas de health para KronLearn-Core-Notifications-Service.

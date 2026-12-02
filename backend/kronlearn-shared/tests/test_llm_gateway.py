@@ -73,3 +73,59 @@ async def test_gateway_uses_deterministic_fallback_when_all_providers_fail():
     assert resp.provider == "deterministic"
     assert resp.content == "respuesta-respaldo"
     assert gw.traces[-1].fallback_used is True
+
+
+@pytest.mark.asyncio
+async def test_gateway_redacts_pii_before_external_provider():
+    routing = AIRoutingConfig(
+        providers=[
+            ProviderConfig(
+                kind="groq",
+                model="openai/gpt-oss-20b",
+                base_url="https://api.groq.com/openai/v1",
+                api_key="g-key",
+            ),
+            ProviderConfig(kind="deterministic", model="deterministic-fallback"),
+        ],
+        max_retries=0,
+        retry_base_delay=0.0,
+    )
+    gw = LLMGateway(routing=routing)
+
+    r_ok = MagicMock(status_code=200)
+    r_ok.json.return_value = {
+        "choices": [{"message": {"content": "Respuesta segura"}}],
+        "usage": {"total_tokens": 12},
+    }
+
+    mock_post = AsyncMock(return_value=r_ok)
+    with patch("httpx.AsyncClient.post", new=mock_post):
+        resp = await gw.generate_text(
+            messages=[
+                {
+                    "role": "user",
+                    "content": "Soy ada@kronlearn.ai, RUT 12.345.678-9, tel +56 9 8765 4321",
+                }
+            ],
+            fallback_fn=lambda: "fallback",
+        )
+    assert resp.content == "Respuesta segura"
+    sent_payload = mock_post.call_args.kwargs["json"]
+    sent_content = sent_payload["messages"][0]["content"]
+    assert "ada@kronlearn.ai" not in sent_content
+    assert "12.345.678-9" not in sent_content
+    assert "8765 4321" not in sent_content
+    assert "[REDACTED_EMAIL]" in sent_content
+    assert "[REDACTED_ID]" in sent_content
+    assert "[REDACTED_PHONE]" in sent_content
+
+
+def test_routing_strict_local_blocks_external_providers(monkeypatch):
+    monkeypatch.setenv("LLM_PRIVACY_MODE", "strict-local")
+    monkeypatch.setenv("GROQ_API_KEY", "g-secret")
+    monkeypatch.setenv("LLM_FALLBACK_CHAIN", "groq,ollama,deterministic")
+    cfg = AIRoutingConfig.from_env(primary_provider="groq")
+    kinds = [p.kind for p in cfg.providers]
+    assert "groq" not in kinds
+    assert "ollama" in kinds
+    assert "deterministic" in kinds

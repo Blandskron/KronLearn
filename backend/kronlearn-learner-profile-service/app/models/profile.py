@@ -69,3 +69,34 @@ class OutboxEventRecord(Base):
     payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class ConsentRecord(Base):
+    """Registro de consentimiento granular (ISO/IEC TS 27560:2023)."""
+
+    __tablename__ = "consent_records"
+    __table_args__ = (Index("idx_consent_user_purpose", "user_ref", "purpose", "status"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    purpose: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    legal_basis: Mapped[str] = mapped_column(String(64), nullable=False, default="consent")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="granted")
+    evidence_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DSARRequestRecord(Base):
+    """Registro auditable de solicitudes ARCO/ARCOP."""
+
+    __tablename__ = "dsar_requests"
+    __table_args__ = (Index("idx_dsar_user_type", "user_ref", "request_type", "status"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    request_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

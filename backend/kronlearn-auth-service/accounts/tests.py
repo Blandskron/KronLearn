@@ -70,3 +70,17 @@ class AuthServiceTests(TestCase):
             r_me = self.client.get("/auth/me/")
             self.assertEqual(r_me.status_code, 200)
             self.assertEqual(r_me.json()["username"], "ada")
+
+            r_export = self.client.get("/auth/me/export/")
+            self.assertEqual(r_export.status_code, 200)
+            self.assertEqual(r_export.json()["username"], "ada")
+            self.assertEqual(r_export.json()["email"], "ada@kronlearn.ai")
+
+            r_erase = self.client.delete("/auth/me/")
+            self.assertEqual(r_erase.status_code, 200)
+            self.assertEqual(r_erase.json()["status"], "erased")
+
+            user = User.objects.get(id=r_export.json()["id"])
+            self.assertFalse(user.is_active)
+            self.assertEqual(user.email, "")
+            self.assertTrue(user.username.startswith("deleted_"))

@@ -1,0 +1,79 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { ENV_SERVICES } from '../config/environment.token';
+import { environment } from '../../../environments/environment';
+
+export interface PrivacyNotice {
+  policy_version: string;
+  controller: string;
+  purposes: Array<{
+    id: string;
+    title: string;
+    legal_basis: string;
+    required: boolean;
+  }>;
+  rights: string[];
+}
+
+export interface ConsentRecordDto {
+  id: string;
+  purpose: string;
+  policy_version: string;
+  legal_basis: string;
+  status: string;
+  evidence_hash: string | null;
+  granted_at: string;
+  revoked_at: string | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class PrivacyApiService {
+  private readonly http = inject(HttpClient);
+  private readonly services =
+    inject(ENV_SERVICES, { optional: true }) ?? environment.services;
+
+  private readonly profileBase = `${this.services.profile}/api/v1/privacy`;
+  private readonly authBase = `${this.services.auth}`;
+
+  async getNotice(): Promise<PrivacyNotice> {
+    return await firstValueFrom(this.http.get<PrivacyNotice>(`${this.profileBase}/notice`));
+  }
+
+  async grantConsent(purpose: string, policyVersion: string): Promise<ConsentRecordDto> {
+    return await firstValueFrom(
+      this.http.post<ConsentRecordDto>(
+        `${this.profileBase}/consents`,
+        { purpose, policy_version: policyVersion },
+        { withCredentials: true }
+      )
+    );
+  }
+
+  async revokeConsent(purpose: string): Promise<ConsentRecordDto> {
+    return await firstValueFrom(
+      this.http.post<ConsentRecordDto>(
+        `${this.profileBase}/consents/revoke`,
+        { purpose },
+        { withCredentials: true }
+      )
+    );
+  }
+
+  async exportProfileData(): Promise<Record<string, unknown>> {
+    return await firstValueFrom(
+      this.http.get<Record<string, unknown>>(`${this.profileBase}/export`, { withCredentials: true })
+    );
+  }
+
+  async exportAuthData(): Promise<Record<string, unknown>> {
+    return await firstValueFrom(
+      this.http.get<Record<string, unknown>>(`${this.authBase}/me/export/`, { withCredentials: true })
+    );
+  }
+
+  async eraseMyAccount(): Promise<void> {
+    await firstValueFrom(this.http.delete(`${this.profileBase}/me`, { withCredentials: true }));
+    await firstValueFrom(this.http.delete(`${this.authBase}/me/`, { withCredentials: true }));
+  }
+}

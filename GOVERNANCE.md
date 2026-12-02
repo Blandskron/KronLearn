@@ -1,7 +1,7 @@
 # Gobernanza del Proyecto (`GOVERNANCE.md`)
 
 ## Estructura de Toma de Decisiones
-**KronLearn** es mantenido por **Blandskron SpA** junto con sus mantenedores técnicos por módulo.
+**KronLearn** es un proyecto Open Source bajo licencia **MIT**, liderado por **Bastián Landskron (`@Blandskron`)** junto con sus mantenedores técnicos por módulo y colaboradores de la comunidad, siguiendo el marco **KronForge**.
 
 - **Mantenedores de Ecosistema**: Aprueban cambios transversales en `backend/kronlearn-shared`, `db/`, `ARCHITECTURE.md` y políticas de seguridad.
 - **Mantenedores de Módulo**: Responsables de la calidad, pruebas y cumplimiento de `docs/QUALITY_GATES.md` en cada microservicio o aplicación frontend.

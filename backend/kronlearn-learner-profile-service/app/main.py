@@ -9,6 +9,7 @@ from kronlearn_shared.observability import (
     create_health_router,
 )
 
+from app.api.v1.privacy import router as privacy_router
 from app.api.v1.profile import router as profile_router
 from app.core.config import get_settings
 from app.db.session import check_db_connection
@@ -31,3 +32,4 @@ app.add_middleware(CorrelationIdMiddleware)
 
 app.include_router(create_health_router(settings.PROJECT_NAME, version="2.0.0", db_check_fn=check_db_connection))
 app.include_router(profile_router, prefix=settings.API_V1_PREFIX)
+app.include_router(privacy_router, prefix=settings.API_V1_PREFIX)

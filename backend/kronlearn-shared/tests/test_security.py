@@ -77,3 +77,21 @@ def test_api_key_validator_rejects_arbitrary_keys():
     assert client.post("/internal").status_code == 401
     assert client.post("/internal", headers={"X-API-KEY": "any-random-string"}).status_code == 403
     assert client.post("/internal", headers={"X-API-KEY": "secret-internal-key"}).status_code == 200
+
+
+def test_field_encryptor_and_pseudonymize_ref(monkeypatch):
+    from kronlearn_shared.security import FieldEncryptor, pseudonymize_ref
+
+    enc = FieldEncryptor(secret="super-secret-test-key")
+    cipher = enc.encrypt_text("Me siento abrumado con el tema")
+    assert cipher.startswith("enc:v1:")
+    assert "abrumado" not in cipher
+    assert enc.decrypt_text(cipher) == "Me siento abrumado con el tema"
+
+    p1 = pseudonymize_ref("user-101", salt="salt-a")
+    p2 = pseudonymize_ref("user-101", salt="salt-a")
+    p3 = pseudonymize_ref("user-101", salt="salt-b")
+    assert p1.startswith("anon:")
+    assert p1 == p2
+    assert p1 != p3
+    assert "user-101" not in p1

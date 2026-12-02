@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 from sqlalchemy import Column, String, DateTime, Text
 from sqlalchemy.dialects.postgresql import UUID, JSONB

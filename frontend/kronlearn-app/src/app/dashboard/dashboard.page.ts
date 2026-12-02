@@ -69,27 +69,11 @@ export class DashboardPage implements OnInit {
 
   /** 🔍 Verifica si el usuario tiene un perfil cognitivo */
   private checkProfileStatus() {
-    const cached = localStorage.getItem('profile');
-    if (cached) {
-      try {
-        const profile = JSON.parse(cached);
-        // Guardar segmento si no existe
-        if (profile.segment && !localStorage.getItem('perfil_segmento')) {
-          localStorage.setItem('perfil_segmento', profile.segment);
-        }
-      } catch (e) {
-        console.warn('Error al parsear perfil en cache');
-      }
-      this.loading.set(false);
-      return;
-    }
-
+    localStorage.removeItem('profile');
     this.profileApi.getMyProfile().subscribe({
       next: (profile) => {
         if (profile && profile.id && profile.segment) {
           console.log('🟢 Perfil existente → mostrando dashboard');
-          localStorage.setItem('profile', JSON.stringify(profile));
-          localStorage.setItem('perfil_segmento', profile.segment);
           this.loading.set(false);
         } else {
           console.warn('⚠️ Perfil incompleto → redirigiendo a flujo Init');

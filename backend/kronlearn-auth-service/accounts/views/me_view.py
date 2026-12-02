@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 """
 Vista de usuario actual (`/me`).
@@ -35,3 +35,38 @@ class MeView(APIView):
             - 200: información serializada del usuario actual.
         """
         return Response(UserSerializer(request.user).data)
+
+    @extend_schema(
+        summary="Eliminar/anonimizar cuenta del usuario actual (Derecho de Supresión)",
+        description="Anonimiza y desactiva la cuenta autenticada conforme a GDPR Art. 17 y Ley 21.719.",
+    )
+    def delete(self, request):
+        user = request.user
+        user.username = f"deleted_{user.id}"
+        user.email = ""
+        user.first_name = ""
+        user.last_name = ""
+        user.is_active = False
+        user.set_unusable_password()
+        user.save()
+        return Response({"status": "erased", "user_id": user.id})
+
+
+class MeExportView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary="Exportar datos de identidad del usuario actual (Portabilidad)",
+        description="Devuelve los datos personales de identidad del usuario autenticado en formato JSON.",
+    )
+    def get(self, request):
+        user = request.user
+        return Response(
+            {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "date_joined": user.date_joined.isoformat() if user.date_joined else None,
+                "groups": list(user.groups.values_list("name", flat=True)),
+            }
+        )

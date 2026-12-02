@@ -24,18 +24,15 @@ export class ActividadApi {
   private readonly BASE = `${this.services.training}/api/v1/training`;
 
   private headers(): HttpHeaders {
-    const token = localStorage.getItem('token');
-    let headers = new HttpHeaders({
+    return new HttpHeaders({
       'Content-Type': 'application/json',
       Accept: 'application/json',
     });
-    if (token) headers = headers.set('Authorization', `Bearer ${token}`);
-    return headers;
   }
 
   async getAll(): Promise<Training[]> {
     return await firstValueFrom(
-      this.http.get<Training[]>(`${this.BASE}/`, { headers: this.headers() })
+      this.http.get<Training[]>(`${this.BASE}/`, { headers: this.headers(), withCredentials: true })
     );
   }
 }

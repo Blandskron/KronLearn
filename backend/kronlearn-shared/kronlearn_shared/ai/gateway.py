@@ -9,9 +9,11 @@ from typing import Callable, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from kronlearn_shared.ai.config import AIRoutingConfig
+from kronlearn_shared.ai.privacy import PIIRedactor
 from kronlearn_shared.ai.providers import LLMResponse, ProviderError, build_provider
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.orchestration import AITraceEntry
+from kronlearn_shared.security.encryption import pseudonymize_ref
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -32,19 +34,25 @@ class LLMGateway:
         user_ref: str = "system",
     ) -> LLMResponse:
         trace_id = get_trace_id() or "no-trace"
+        safe_user_ref = pseudonymize_ref(user_ref)
         for cfg in self.routing.providers:
             if cfg.kind == "deterministic":
                 break
             provider = build_provider(cfg)
+            outbound = (
+                PIIRedactor.redact_messages(messages)
+                if cfg.kind in ("groq", "openai_compatible", "gemini")
+                else messages
+            )
             for attempt in range(self.routing.max_retries + 1):
                 t0 = time.perf_counter()
                 try:
-                    resp = await provider.generate(messages, json_mode=False)
+                    resp = await provider.generate(outbound, json_mode=False)
                     self.traces.append(
                         AITraceEntry(
                             trace_id=trace_id,
                             agent_name=capability,
-                            user_ref=user_ref,
+                            user_ref=safe_user_ref,
                             model_name=f"{cfg.kind}:{cfg.model}",
                             latency_ms=int((time.perf_counter() - t0) * 1000),
                             schema_valid=True,
@@ -77,11 +85,17 @@ class LLMGateway:
         user_ref: str = "system",
     ) -> T:
         trace_id = get_trace_id() or "no-trace"
+        safe_user_ref = pseudonymize_ref(user_ref)
         for cfg in self.routing.providers:
             if cfg.kind == "deterministic":
                 break
             provider = build_provider(cfg)
-            current_messages = list(messages)
+            base_messages = (
+                PIIRedactor.redact_messages(messages)
+                if cfg.kind in ("groq", "openai_compatible", "gemini")
+                else list(messages)
+            )
+            current_messages = list(base_messages)
             for attempt in range(self.routing.max_retries + 1):
                 t0 = time.perf_counter()
                 try:
@@ -92,7 +106,7 @@ class LLMGateway:
                         AITraceEntry(
                             trace_id=trace_id,
                             agent_name=capability,
-                            user_ref=user_ref,
+                            user_ref=safe_user_ref,
                             model_name=f"{cfg.kind}:{cfg.model}",
                             latency_ms=int((time.perf_counter() - t0) * 1000),
                             schema_valid=True,

@@ -144,3 +144,17 @@ def test_evaluation_rubric_eval_generation_and_forum_flow(tmp_path, monkeypatch)
         r_forum = client.get("/api/v1/forum/current?topic=Astrofísica", headers=headers)
         assert r_forum.status_code == 200
         assert len(r_forum.json()["answers"]) == 1
+
+        # 4. Transparencia IA (EU AI Act Art. 50) y apelación humana (GDPR Art. 22)
+        r_ai = client.get("/api/v1/evaluation/ai-transparency")
+        assert r_ai.status_code == 200
+        assert r_ai.json()["ai_generated"] is True
+        assert r_ai.json()["human_review_available"] is True
+
+        r_appeal = client.post(
+            "/api/v1/evaluation/appeal",
+            headers=headers,
+            json={"evaluation_id": "eval-1", "reason": "Solicito revisión humana de mi rúbrica"},
+        )
+        assert r_appeal.status_code == 202
+        assert r_appeal.json()["status"] == "queued_for_human_review"

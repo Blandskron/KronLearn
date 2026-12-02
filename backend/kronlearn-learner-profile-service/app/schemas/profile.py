@@ -35,6 +35,10 @@ class ProfileInitRequest(BaseModel):
     )
     pace: Literal["relaxed", "moderate", "intensive"] = "moderate"
     language: str = "es"
+    parental_consent_token: str | None = Field(
+        default=None,
+        description="Autorización parental verificable requerida para menores de edad",
+    )
 
 
 class DiagnosticScenarioOut(BaseModel):

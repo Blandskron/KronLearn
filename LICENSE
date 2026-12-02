@@ -1,67 +1,21 @@
-LICENCIA DE USO RESTRINGIDO – KRONLEARN (PROPIETARIO)
-© 2025 Blandskron SpA. Todos los derechos reservados.
+MIT License
 
-1) PARTES
-Licenciante: Blandskron SpA (“Licenciante”).
-Licenciatario: [NOMBRE DEL CLIENTE], RUT/ID: [●] (“Licenciatario”).
+Copyright (c) 2025-2026 Bastián Landskron (@Blandskron)
 
-2) ALCANCE Y TITULARIDAD
-El Software, su código fuente, documentación, configuraciones, prompts y activos afines
-(“Software”) son obras protegidas por derecho de autor. La titularidad íntegra corresponde
-a la Licenciante. No se transfiere propiedad intelectual alguna.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-3) CONCESIÓN LIMITADA
-La Licenciante otorga al Licenciatario una licencia no exclusiva, intransferible, no
-sublicenciable y revocable para usar el Software exclusivamente para sus operaciones
-internas y dentro de su propia organización/tenant. Cualquier uso fuera de este alcance
-requiere autorización escrita de la Licenciante.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-4) RESTRICCIONES
-El Licenciatario NO podrá: (a) distribuir, divulgar, publicar, revender, ceder o poner el
-Software a disposición de terceros; (b) copiarlo salvo copias de respaldo razonables;
-(c) modificar, descompilar, realizar ingeniería inversa o intentar extraer su lógica, claves,
-modelos o prompts; (d) usarlo para entrenar modelos de IA propios o de terceros; (e)
-realizar o publicar benchmarks sin autorización; (f) eliminar avisos de copyright; (g)
-eludir medidas de seguridad o control de acceso.
-
-5) CONFIDENCIALIDAD Y SEGURIDAD
-El Software y su documentación constituyen información confidencial. El Licenciatario
-aplicará controles de acceso, autenticación multifactor, cifrado en tránsito/reposo y
-registro/auditoría de accesos. Deberá notificar a la Licenciante incidentes de seguridad
-en un plazo máximo de 72 horas desde su detección.
-
-6) CUMPLIMIENTO Y AUDITORÍA
-La Licenciante podrá requerir evidencias razonables de cumplimiento (logs, listado de
-usuarios autorizados, políticas de acceso). El Licenciatario permitirá auditorías limitadas,
-previo aviso y bajo acuerdos de confidencialidad.
-
-7) TERMINACIÓN
-La Licencia podrá terminarse por incumplimiento material no subsanado dentro de 10 días
-desde notificación. A la terminación, el Licenciatario cesará todo uso y destruirá copias,
-respaldos y credenciales asociadas. Las obligaciones de confidencialidad y no uso
-sobreviven a la terminación.
-
-8) INFRACCIÓN Y MEDIDAS
-El uso no autorizado constituye infracción a derechos de autor. La Licenciante podrá
-ejercer acciones civiles y penales, reclamar daños y perjuicios, y solicitar medidas
-cautelares (incluyendo órdenes de no innovar y retiro de contenidos).
-
-9) RESPONSABILIDAD Y GARANTÍAS
-El Software se entrega “TAL CUAL”, sin garantías de funcionamiento específico. En la
-medida permitida por la ley, la Licenciante no será responsable por daños indirectos,
-incidentales, especiales o consecuenciales. La responsabilidad total acumulada frente al
-Licenciatario estará limitada a las sumas efectivamente pagadas por éste durante los 12
-meses previos al reclamo.
-
-10) CESIÓN
-El Licenciatario no podrá ceder esta Licencia sin consentimiento escrito de la Licenciante.
-
-11) LEY APLICABLE Y JURISDICCIÓN
-Esta Licencia se rige por las leyes de la República de Chile. Las partes fijan domicilio en
-Santiago y prorrogan competencia a sus Tribunales Ordinarios de Justicia.
-
-12) ACEPTACIÓN
-El uso del Software implica la aceptación íntegra de esta Licencia.
-
-Fecha de entrada en vigor: [FECHA].
-Contacto legal Licenciante: legal@blandskron.com
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -10,19 +10,15 @@ export type TokenPayload = {
 const LS_KEY = 'kronlearn.auth';
 
 function load(): TokenPayload | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-  } catch {
-    return null;
+  // Privacy by Default: no persistir JWT en localStorage (sesión en memoria + cookies HttpOnly)
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(LS_KEY);
   }
+  return null;
 }
 
-function persist(state: TokenPayload | null) {
-  if (typeof window === 'undefined') return;
-  if (state) {
-    localStorage.setItem(LS_KEY, JSON.stringify(state));
-  } else {
+function persist(_state: TokenPayload | null) {
+  if (typeof window !== 'undefined') {
     localStorage.removeItem(LS_KEY);
   }
 }

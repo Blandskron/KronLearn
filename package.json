@@ -1,0 +1,23 @@
+{
+  "name": "kronlearn-ecosystem",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Bastián Landskron (@Blandskron)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Blandskron/KronLearn.git"
+  },
+  "description": "KronLearn — Universal, AI-driven, Agents-First Open Source learning platform standardized with KronForge.",
+  "scripts": {
+    "test:db": "cross-env PYTHONPATH=db python -m pytest db/tests -v",
+    "test:shared": "cross-env PYTHONPATH=backend/kronlearn-shared;db python -m pytest backend/kronlearn-shared/tests -v",
+    "test": "npm run test:db && npm run test:shared",
+    "build:frontend": "npm --prefix frontend/kronlearn-app run build",
+    "build": "npm run build:frontend",
+    "lint": "npx --yes kronforge validate . --json",
+    "quality": "npx --yes kronforge validate . && npx --yes kronforge score .",
+    "kronforge:validate": "npx --yes kronforge validate .",
+    "kronforge:score": "npx --yes kronforge score ."
+  }
+}

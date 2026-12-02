@@ -4,13 +4,11 @@ import { User } from '../../features/auth/models';
 const USER_STORAGE_KEY = 'kronlearn.user';
 
 function loadStoredUser(): User | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(USER_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as User) : null;
-  } catch {
-    return null;
+  // Privacy by Default: no persistir PII de usuario en localStorage
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(USER_STORAGE_KEY);
   }
+  return null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -23,16 +21,8 @@ export class UserStore {
 
   setUser(u: User | null) {
     this._user.set(u);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        if (u) {
-          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(u));
-        } else {
-          localStorage.removeItem(USER_STORAGE_KEY);
-        }
-      }
-    } catch {
-      // ignore storage quota errors
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(USER_STORAGE_KEY);
     }
   }
 

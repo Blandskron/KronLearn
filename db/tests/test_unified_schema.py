@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 2
-    assert revs[0].revision == "0002_universal_ai_config"
+    assert len(revs) == 6
+    assert revs[0].revision == "0006_privacy_audit_logs"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -40,12 +40,21 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     tables_after_up = set(inspect(engine).get_table_names())
     assert "ai_provider_configs" in tables_after_up
     assert "courses" in tables_after_up
+    assert "certificates" in tables_after_up
+    assert "consent_records" in tables_after_up
+    assert "dsar_requests" in tables_after_up
+    assert "privacy_audit_logs" in tables_after_up
+    assert "coaching_user_context" in tables_after_up
+    assert "course_blueprints" in tables_after_up
+    assert "challenges" in tables_after_up
+    assert "notifications" in tables_after_up
+    assert "user_points" in tables_after_up
 
-    # Rollback to 0001 and back to head, then full rollback to base
+    # Rollback to 0005 and back to head, then full rollback to base
     command.downgrade(cfg, "-1")
     tables_after_down1 = set(inspect(engine).get_table_names())
-    assert "ai_provider_configs" not in tables_after_down1
-    assert "courses" in tables_after_down1
+    assert "privacy_audit_logs" not in tables_after_down1
+    assert "dsar_requests" in tables_after_down1
 
     command.upgrade(cfg, "head")
     command.downgrade(cfg, "base")
@@ -73,6 +82,25 @@ def test_unified_schema_create_and_roundtrip():
         "ai_traces",
         "outbox_events",
         "ai_provider_configs",
+        "diagnostic_scenarios",
+        "course_blueprints",
+        "curriculum_reviews",
+        "quick_training",
+        "level_questions",
+        "user_level_progress",
+        "user_course_completions",
+        "debate_prompts",
+        "debate_answers",
+        "coaching_user_context",
+        "coaching_conversation_turns",
+        "coaching_interactions",
+        "challenges",
+        "user_points",
+        "notifications",
+        "certificates",
+        "consent_records",
+        "dsar_requests",
+        "privacy_audit_logs",
     }
     assert expected.issubset(tables)
 
@@ -127,3 +155,53 @@ def test_unified_schema_create_and_roundtrip():
         assert saved.topic == "Inteligencia Artificial"
         assert saved.generation_metadata["provider"] == "ollama"
         assert len(saved.modules[0].levels[0].activities) == 1
+
+
+def test_retention_manager_purges_expired_records():
+    from datetime import datetime, timedelta, timezone
+
+    from models.unified_schema import (
+        AITraceRecord,
+        CoachingConversationTurnRecord,
+        CoachingUserContextRecord,
+        OutboxEventRecord,
+    )
+    from scripts.retention_manager import purge_expired_records
+
+    engine = create_engine("sqlite:///:memory:")
+    UnifiedBase.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    old_200d = now - timedelta(days=200)
+    fresh_5d = now - timedelta(days=5)
+
+    with Session(engine) as session:
+        ctx = CoachingUserContextRecord(user_ref="u-ret-1")
+        session.add(ctx)
+        session.flush()
+        session.add_all(
+            [
+                CoachingConversationTurnRecord(context_id=ctx.id, role="user", content="Antiguo", created_at=old_200d),
+                CoachingConversationTurnRecord(context_id=ctx.id, role="user", content="Reciente", created_at=fresh_5d),
+                AITraceRecord(
+                    trace_id="t-old",
+                    agent_name="coach",
+                    user_ref="anon:123",
+                    model_name="qwen2.5:7b",
+                    prompt_version="1",
+                    created_at=old_200d,
+                ),
+                OutboxEventRecord(
+                    event_type="x",
+                    aggregate_id="1",
+                    status="processed",
+                    created_at=old_200d,
+                ),
+            ]
+        )
+        session.commit()
+
+        summary = purge_expired_records(session, coaching_days=90, traces_days=180, outbox_days=30, now=now)
+        assert summary["coaching_turns_deleted"] == 1
+        assert summary["ai_traces_deleted"] == 1
+        assert summary["outbox_events_deleted"] == 1
+        assert session.query(CoachingConversationTurnRecord).count() == 1

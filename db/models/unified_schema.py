@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -36,7 +37,9 @@ class LearnerProfileRecord(UnifiedBase):
     __tablename__ = "learner_profiles"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    user_ref: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    full_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(64), nullable=True)
     target_topic: Mapped[str] = mapped_column(String(255), nullable=False)
     age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     age_band: Mapped[str] = mapped_column(String(32), default="unspecified", nullable=False)
@@ -140,8 +143,11 @@ class CourseLevelRecord(UnifiedBase):
     __table_args__ = (Index("idx_course_levels_order", "module_id", "order_index"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    module_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("course_modules.id", ondelete="CASCADE"), nullable=False
+    module_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("course_modules.id", ondelete="CASCADE"), nullable=True
+    )
+    course_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=True, index=True
     )
     rubric_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("rubrics.id", ondelete="SET NULL"), nullable=True
@@ -149,6 +155,7 @@ class CourseLevelRecord(UnifiedBase):
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     learning_objectives: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    passing_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=70.0)
 
     module: Mapped[CourseModuleRecord] = relationship(back_populates="levels")
     activities: Mapped[list["CourseActivityRecord"]] = relationship(
@@ -165,12 +172,15 @@ class CourseActivityRecord(UnifiedBase):
     level_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    course_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    topic: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     kind: Mapped[str] = mapped_column(String(64), nullable=False)
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
     content_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
     estimated_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     extra_metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
     level: Mapped[CourseLevelRecord] = relationship(back_populates="activities")
 
@@ -195,13 +205,14 @@ class UserCourseProgressRecord(UnifiedBase):
     """Progreso agregado de un usuario en un curso/nivel."""
 
     __tablename__ = "user_course_progress"
-    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_level_progress"),)
+    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_course_progress_level"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     course_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
     )
+    module_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     level_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False
     )
@@ -241,6 +252,7 @@ class EvaluationRecord(UnifiedBase):
     course_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
     )
+    module_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     level_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False
     )
@@ -302,4 +314,304 @@ class AIProviderConfigRecord(UnifiedBase):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     priority: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     rate_limit_rpm: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+# ==============================================================================
+# Tablas Operativas de Microservicios (Perfil, Currículo, Rutas, Evaluación,
+# Coaching, Retos, Gamificación, Notificaciones y Certificados)
+# ==============================================================================
+
+
+class DiagnosticScenarioRecord(UnifiedBase):
+    """Escenarios diagnósticos generados dinámicamente por perfil."""
+
+    __tablename__ = "diagnostic_scenarios"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    profile_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("learner_profiles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    option_a: Mapped[str] = mapped_column(Text, nullable=False)
+    option_b: Mapped[str] = mapped_column(Text, nullable=False)
+    option_c: Mapped[str] = mapped_column(Text, nullable=False)
+    selected_option: Mapped[str | None] = mapped_column(String(4), nullable=True)
+
+
+class CourseBlueprintRecord(UnifiedBase):
+    """Blueprint curricular completo emitido por kronlearn-curriculum-service."""
+
+    __tablename__ = "course_blueprints"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    profile_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    blueprint_payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CurriculumReviewRecord(UnifiedBase):
+    """Revisión pedagógica de niveles y módulos."""
+
+    __tablename__ = "curriculum_reviews"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    level_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    reviewer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_feedback: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class QuickTrainingRecord(UnifiedBase):
+    """Práctica rápida de opción múltiple agnóstica a la temática."""
+
+    __tablename__ = "quick_training"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False, default="General", index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    option_a: Mapped[str] = mapped_column(String(500), nullable=False)
+    option_b: Mapped[str] = mapped_column(String(500), nullable=False)
+    option_c: Mapped[str] = mapped_column(String(500), nullable=False)
+    option_d: Mapped[str] = mapped_column(String(500), nullable=False)
+    correct_option: Mapped[str] = mapped_column(String(1), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class LevelQuestionRecord(UnifiedBase):
+    """Preguntas asociadas a un nivel en kronlearn-learning-paths-service."""
+
+    __tablename__ = "level_questions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    level_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    options: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    correct_option: Mapped[str] = mapped_column(String(4), nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class UserLevelProgressRecord(UnifiedBase):
+    """Progreso por nivel en kronlearn-learning-paths-service."""
+
+    __tablename__ = "user_level_progress"
+    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_level_progress"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
+    )
+    level_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="in_progress")
+    score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    feedback: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class UserCourseCompletionRecord(UnifiedBase):
+    """Registro de finalización de curso y código de certificado."""
+
+    __tablename__ = "user_course_completions"
+    __table_args__ = (UniqueConstraint("user_ref", "course_id", name="uq_user_course_completion"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
+    )
+    certificate_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class DebatePromptRecord(UnifiedBase):
+    """Debate comunitario agnóstico a la temática."""
+
+    __tablename__ = "debate_prompts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class DebateAnswerRecord(UnifiedBase):
+    """Respuesta de estudiante en un debate comunitario."""
+
+    __tablename__ = "debate_answers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    prompt_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("debate_prompts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    author_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CoachingUserContextRecord(UnifiedBase):
+    """Contexto conversacional y estado emocional del estudiante en coaching."""
+
+    __tablename__ = "coaching_user_context"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    display_name: Mapped[str] = mapped_column(String(128), nullable=False, default="Estudiante")
+    current_topic: Mapped[str] = mapped_column(String(255), nullable=False, default="Aprendizaje General")
+    emotional_state: Mapped[str] = mapped_column(String(32), nullable=False, default="neutral")
+    key_points: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class CoachingConversationTurnRecord(UnifiedBase):
+    """Historial de turnos de conversación de coaching."""
+
+    __tablename__ = "coaching_conversation_turns"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    context_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("coaching_user_context.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    emotion: Mapped[str] = mapped_column(String(32), nullable=False, default="neutral")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CoachingInteractionRecord(UnifiedBase):
+    """Registro de interacciones, feedback y fatiga en coaching."""
+
+    __tablename__ = "coaching_interactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    module_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    context_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class ChallengeRecord(UnifiedBase):
+    """Retos entre pares en kronlearn-challenges-service."""
+
+    __tablename__ = "challenges"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    challenger_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    challenged_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False, default="Aprendizaje General")
+    course_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    level_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="sent")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class UserPointsRecord(UnifiedBase):
+    """Puntos de gamificación por usuario."""
+
+    __tablename__ = "user_points"
+
+    user_ref: Mapped[str] = mapped_column(String(128), primary_key=True, index=True)
+    total_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_updated: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class NotificationRecord(UnifiedBase):
+    """Notificaciones de usuario en kronlearn-notifications-service."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    user_ref: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CertificateRecord(UnifiedBase):
+    """Certificados emitidos por kronlearn-certificates-service."""
+
+    __tablename__ = "certificates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    student_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    course_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    certificate_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    pdf_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+
+
+class ConsentRecord(UnifiedBase):
+    """Registro de consentimiento granular conforme a ISO/IEC TS 27560:2023."""
+
+    __tablename__ = "consent_records"
+    __table_args__ = (Index("idx_consent_user_purpose", "user_ref", "purpose", "status"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    purpose: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    legal_basis: Mapped[str] = mapped_column(String(64), nullable=False, default="consent")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="granted")
+    evidence_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DSARRequestRecord(UnifiedBase):
+    """Registro auditable de solicitudes de derechos ARCO/ARCOP (export/delete/rectify)."""
+
+    __tablename__ = "dsar_requests"
+    __table_args__ = (Index("idx_dsar_user_type", "user_ref", "request_type", "status"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    request_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PrivacyAuditLogRecord(UnifiedBase):
+    """Registro inmutable de auditoría de privacidad sin PII en claro."""
+
+    __tablename__ = "privacy_audit_logs"
+    __table_args__ = (Index("idx_privacy_audit_action", "action", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    actor_ref_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)

@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Literal
 
+from kronlearn_shared.ai.privacy import PrivacyMode
+
 ProviderKind = Literal["ollama", "groq", "openai_compatible", "gemini", "deterministic"]
 
 DEFAULT_BASE_URLS: dict[str, str] = {
@@ -41,6 +43,7 @@ class AIRoutingConfig:
     providers: list[ProviderConfig] = field(default_factory=list)
     max_retries: int = 2
     retry_base_delay: float = 0.5
+    privacy_mode: PrivacyMode = "redacted-external"
 
     @classmethod
     def from_env(
@@ -69,9 +72,14 @@ class AIRoutingConfig:
         if "deterministic" not in chain:
             chain.append("deterministic")
 
+        raw_mode = (os.getenv("LLM_PRIVACY_MODE") or "redacted-external").strip().lower()
+        privacy_mode: PrivacyMode = "strict-local" if raw_mode == "strict-local" else "redacted-external"
+
         configs: list[ProviderConfig] = []
         for idx, kind in enumerate(chain):
             if kind not in ("ollama", "groq", "openai_compatible", "gemini", "deterministic"):
+                continue
+            if privacy_mode == "strict-local" and kind in ("groq", "openai_compatible", "gemini"):
                 continue
             if idx == 0:
                 model = primary_model or os.getenv("LLM_MODEL") or DEFAULT_MODELS[kind]
@@ -99,7 +107,7 @@ class AIRoutingConfig:
 
         if not configs:
             configs.append(ProviderConfig(kind="deterministic", model="deterministic-fallback"))
-        return cls(providers=configs)
+        return cls(providers=configs, privacy_mode=privacy_mode)
 
     @staticmethod
     def _key_for_kind(kind: str) -> str:

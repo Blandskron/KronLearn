@@ -1,0 +1,50 @@
+# Esquema de Datos (`DATA_SCHEMA.md`)
+
+Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), centralizado en [db/models/unified_schema.py](db/models/unified_schema.py) y versionado mediante Alembic en [db/alembic/versions/](db/alembic/versions/).
+
+> **Principio rector:** La base de datos se crea y evoluciona únicamente desde `db/`. Los microservicios en `backend/` consumen una base de datos existente sin ejecutar DDL en tiempo de ejecución.
+
+---
+
+## Inventario de Tablas (`kronlearn_db` — 33 Tablas)
+
+### Núcleo Educativo Universal y Gobernanza IA
+| Tabla | Propósito |
+| --- | --- |
+| `learner_profiles` | Perfil cognitivo, temática objetivo, nivel previo, ritmo e idioma del estudiante. |
+| `diagnostic_scenarios` | Escenarios diagnósticos generados dinámicamente por perfil. |
+| `courses` | Cursos personalizados multi-temática con `parent_course_id` y `generation_metadata`. |
+| `course_modules` | Módulos ordenados dentro de cada curso. |
+| `rubrics` | Rúbricas dinámicas con umbral de aprobación (`passing_threshold`). |
+| `rubric_criteria` | Criterios ponderados de evaluación por rúbrica. |
+| `course_levels` | Niveles de aprendizaje asociados a curso/módulo y rúbrica. |
+| `course_activities` | Actividades adaptativas vinculadas a niveles y temáticas. |
+| `glossary_terms` | Glosario contextual por tema o curso. |
+| `ai_traces` | Trazabilidad técnica de latencia, tokens, modelo y validez de esquema. |
+| `outbox_events` | Outbox transaccional para orquestación asíncrona entre servicios. |
+| `ai_provider_configs` | Configuración dinámica de proveedores LLM (referenciando credenciales solo por nombre de variable de entorno). |
+| `consent_records` | Registro granular de consentimientos y revocaciones (ISO/IEC TS 27560:2023). |
+| `dsar_requests` | Trazabilidad de solicitudes ARCO/ARCOP (`export`, `delete`). |
+| `privacy_audit_logs` | Auditoría de privacidad sin PII en claro (`actor_ref_hash`). |
+
+### Tablas Operativas por Microservicio
+| Tabla | Servicio Consumidor |
+| --- | --- |
+| `course_blueprints`, `curriculum_reviews`, `quick_training` | `kronlearn-curriculum-service` |
+| `level_questions`, `user_level_progress`, `user_course_completions` | `kronlearn-learning-paths-service` |
+| `user_course_progress`, `user_activity_progress` | `kronlearn-activities-service` / progreso |
+| `evaluations`, `debate_prompts`, `debate_answers` | `kronlearn-evaluation-service` |
+| `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `kronlearn-coaching-service` |
+| `challenges` | `kronlearn-challenges-service` |
+| `user_points` | `kronlearn-gamification-service` |
+| `notifications` | `kronlearn-notifications-service` |
+| `certificates` | `kronlearn-certificates-service` |
+
+### Base de Identidad Separada (`user_kronlearn_db`)
+- `kronlearn-auth-service` gestiona sus tablas de autenticación, usuarios y tokens JWT mediante migraciones Django independientes.
+
+---
+
+## Artefactos SQL Generados
+- Instalación completa: [db/sql/schema_up.sql](db/sql/schema_up.sql)
+- Reversión completa: [db/sql/schema_down.sql](db/sql/schema_down.sql)
