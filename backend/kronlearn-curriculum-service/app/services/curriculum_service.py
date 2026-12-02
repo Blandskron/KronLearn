@@ -1,9 +1,9 @@
 """Motor de Motor Curricular (Diseño de Ruta Personalizada y Rúbricas Dinámicas)."""
 
-import json
 import logging
 
 import httpx
+from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
 from kronlearn_shared.contracts import (
     ActivitySpec,
     CourseBlueprint,
@@ -26,16 +26,21 @@ logger = logging.getLogger(__name__)
 
 
 class CurriculumAIService:
-    """Motor Curricular: transforma un LearnerProfile en un CourseBlueprint con rúbricas coherentes."""
+    """Diseñador Curricular Adaptativo: transforma LearnerProfile en CourseBlueprint con rúbricas."""
 
     @staticmethod
-    def _client():
+    def _gateway() -> LLMGateway:
         settings = get_settings()
-        if not settings.OPENAI_API_KEY:
-            return None
-        from openai import AsyncOpenAI
-
-        return AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        routing = AIRoutingConfig.from_env(
+            primary_provider=settings.LLM_PROVIDER or None,
+            primary_model=settings.LLM_MODEL or None,
+            primary_base_url=settings.LLM_BASE_URL or None,
+            primary_api_key=settings.LLM_API_KEY or None,
+            fallback_chain=settings.LLM_FALLBACK_CHAIN or None,
+            temperature=settings.LLM_TEMPERATURE,
+            max_tokens=settings.LLM_MAX_TOKENS,
+        )
+        return LLMGateway(routing=routing)
 
     @staticmethod
     def _deterministic_blueprint(profile: LearnerProfile, trace_id: str | None) -> CourseBlueprint:
@@ -170,40 +175,28 @@ class CurriculumAIService:
 
     @classmethod
     async def design_course(cls, db: Session, profile: LearnerProfile) -> CourseBlueprint:
-        settings = get_settings()
         trace_id = get_trace_id() or profile.trace_id
-        client = cls._client()
-        blueprint: CourseBlueprint | None = None
-
-        if client is not None:
-            try:
-                resp = await client.chat.completions.create(
-                    model=settings.OPENAI_MODEL,
-                    temperature=settings.OPENAI_TEMPERATURE,
-                    max_tokens=settings.OPENAI_MAX_TOKENS,
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "Eres CURRICULUM, diseñador instruccional experto en aprendizaje adaptativo universal. "
-                                "Dado un LearnerProfile, diseña un CourseBlueprint JSON completo y agnóstico a la temática, "
-                                "con módulos, niveles, actividades y rúbricas cuyos pesos sumen 1.0."
-                            ),
-                        },
-                        {"role": "user", "content": profile.model_dump_json()},
-                    ],
-                )
-                raw = json.loads(resp.choices[0].message.content or "{}")
-                raw["user_ref"] = profile.user_ref
-                raw["target_profile_id"] = profile.profile_id
-                raw["trace_id"] = trace_id
-                blueprint = CourseBlueprint(**raw)
-            except Exception as exc:
-                logger.warning("Fallo LLM diseñando curso, usando respaldo determinista: %s", exc)
-
-        if blueprint is None:
-            blueprint = cls._deterministic_blueprint(profile, trace_id)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Eres el diseñador instruccional de KronLearn para aprendizaje adaptativo universal. "
+                    "Dado un LearnerProfile, diseña un CourseBlueprint JSON completo y agnóstico a la temática, "
+                    "con módulos, niveles, actividades y rúbricas cuyos pesos sumen 1.0."
+                ),
+            },
+            {"role": "user", "content": profile.model_dump_json()},
+        ]
+        blueprint = await cls._gateway().generate_structured(
+            schema=CourseBlueprint,
+            messages=messages,
+            fallback_fn=lambda: cls._deterministic_blueprint(profile, trace_id),
+            capability="curriculum_design",
+            user_ref=profile.user_ref,
+        )
+        blueprint.user_ref = profile.user_ref
+        blueprint.target_profile_id = profile.profile_id
+        blueprint.trace_id = trace_id
 
         CurriculumRepository.save_blueprint(
             db=db,

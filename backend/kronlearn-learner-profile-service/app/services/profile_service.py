@@ -4,8 +4,10 @@ import json
 import logging
 
 from fastapi import HTTPException, status
+from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
 from kronlearn_shared.contracts import CognitiveProfile, EmotionalBaseline, LearnerProfile
 from kronlearn_shared.observability import get_trace_id
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -22,85 +24,96 @@ from app.schemas.profile import (
 logger = logging.getLogger(__name__)
 
 
+class _ScenarioItem(BaseModel):
+    title: str
+    description: str
+    option_a: str
+    option_b: str
+    option_c: str
+
+
+class _ScenariosEnvelope(BaseModel):
+    scenarios: list[_ScenarioItem]
+
+
 class ProfileAIService:
-    """Motor de Perfilamiento: identifica qué quiere aprender el usuario y construye su LearnerProfile."""
+    """Motor de Perfilamiento y Diagnóstico Universal."""
 
     @staticmethod
-    def _client():
+    def _gateway() -> LLMGateway:
         settings = get_settings()
-        if not settings.OPENAI_API_KEY:
-            return None
-        from openai import AsyncOpenAI
-
-        return AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        routing = AIRoutingConfig.from_env(
+            primary_provider=settings.LLM_PROVIDER or None,
+            primary_model=settings.LLM_MODEL or None,
+            primary_base_url=settings.LLM_BASE_URL or None,
+            primary_api_key=settings.LLM_API_KEY or None,
+            fallback_chain=settings.LLM_FALLBACK_CHAIN or None,
+            temperature=settings.LLM_TEMPERATURE,
+            max_tokens=settings.LLM_MAX_TOKENS,
+        )
+        return LLMGateway(routing=routing)
 
     @classmethod
     async def _generate_scenarios(cls, req: ProfileInitRequest, band: str) -> list[dict]:
-        settings = get_settings()
-        client = cls._client()
-        if client is not None:
-            try:
-                resp = await client.chat.completions.create(
-                    model=settings.OPENAI_MODEL,
-                    temperature=settings.OPENAI_TEMPERATURE,
-                    max_tokens=settings.OPENAI_MAX_TOKENS,
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "Eres el Agente de Perfilamiento y Diagnóstico de KronLearn. "
-                                "Genera 5 escenarios diagnósticos breves (sin sesgo hacia un único tema) "
-                                "para evaluar conocimientos previos, estilo cognitivo y preferencias del estudiante "
-                                "en el tema que eligió. Devuelve JSON: "
-                                '{"scenarios": [{"title": str, "description": str, "option_a": str, "option_b": str, "option_c": str}]}.'
-                            ),
-                        },
-                        {
-                            "role": "user",
-                            "content": json.dumps(
-                                {
-                                    "topic": req.target_topic,
-                                    "age_band": band,
-                                    "prior_knowledge": req.prior_knowledge_level,
-                                    "goals": req.learning_goals,
-                                },
-                                ensure_ascii=False,
-                            ),
-                        },
-                    ],
-                )
-                raw = json.loads(resp.choices[0].message.content or "{}")
-                scenarios = raw.get("scenarios", [])
-                if len(scenarios) >= 3:
-                    return scenarios[:5]
-            except Exception as exc:
-                logger.warning("Fallo LLM generando escenarios diagnósticos, usando respaldo: %s", exc)
-
         topic = req.target_topic
-        return [
+
+        def _fallback() -> _ScenariosEnvelope:
+            return _ScenariosEnvelope(
+                scenarios=[
+                    _ScenarioItem(
+                        title=f"Enfoque inicial en {topic}",
+                        description=f"Al comenzar un tema nuevo de {topic}, ¿cómo prefieres dar el primer paso?",
+                        option_a="Leer los fundamentos teóricos y definiciones clave",
+                        option_b="Probar un ejemplo práctico guiado de inmediato",
+                        option_c="Analizar un caso real y deducir las reglas",
+                    ),
+                    _ScenarioItem(
+                        title=f"Resolución de bloqueos en {topic}",
+                        description=f"Si te atascas con un concepto difícil de {topic}, ¿qué te ayuda más?",
+                        option_a="Ver un esquema visual paso a paso",
+                        option_b="Conversar o hacer preguntas hasta aclararlo",
+                        option_c="Resolver ejercicios cortos incrementales",
+                    ),
+                    _ScenarioItem(
+                        title=f"Ritmo y evaluación en {topic}",
+                        description=f"¿Cómo prefieres validar que dominas {topic}?",
+                        option_a="Cuestionarios rápidos de comprobación",
+                        option_b="Construir un mini-proyecto o solución aplicada",
+                        option_c="Explicar el concepto con mis propias palabras",
+                    ),
+                ]
+            )
+
+        messages = [
             {
-                "title": f"Enfoque inicial en {topic}",
-                "description": f"Al comenzar un tema nuevo de {topic}, ¿cómo prefieres dar el primer paso?",
-                "option_a": "Leer los fundamentos teóricos y definiciones clave",
-                "option_b": "Probar un ejemplo práctico guiado de inmediato",
-                "option_c": "Analizar un caso real y deducir las reglas",
+                "role": "system",
+                "content": (
+                    "Eres el motor de Perfilamiento y Diagnóstico de KronLearn. "
+                    "Genera 5 escenarios diagnósticos breves para evaluar conocimientos previos, estilo cognitivo y "
+                    "preferencias del estudiante en el tema elegido. Devuelve JSON: "
+                    '{"scenarios": [{"title": str, "description": str, "option_a": str, "option_b": str, "option_c": str}]}.'
+                ),
             },
             {
-                "title": f"Resolución de bloqueos en {topic}",
-                "description": f"Si te atascas con un concepto difícil de {topic}, ¿qué te ayuda más?",
-                "option_a": "Ver un esquema visual paso a paso",
-                "option_b": "Conversar o hacer preguntas hasta aclararlo",
-                "option_c": "Resolver ejercicios cortos incrementales",
-            },
-            {
-                "title": f"Ritmo y evaluación en {topic}",
-                "description": f"¿Cómo prefieres validar que dominas {topic}?",
-                "option_a": "Cuestionarios rápidos de comprobación",
-                "option_b": "Construir un mini-proyecto o solución aplicada",
-                "option_c": "Explicar el concepto con mis propias palabras",
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "topic": topic,
+                        "age_band": band,
+                        "prior_knowledge": req.prior_knowledge_level,
+                        "goals": req.learning_goals,
+                    },
+                    ensure_ascii=False,
+                ),
             },
         ]
+        envelope = await cls._gateway().generate_structured(
+            schema=_ScenariosEnvelope,
+            messages=messages,
+            fallback_fn=_fallback,
+            capability="profiling_scenarios",
+        )
+        return [s.model_dump() for s in envelope.scenarios[:5]]
 
     @classmethod
     async def init_profile(cls, db: Session, user_ref: str, req: ProfileInitRequest) -> ProfileInitResponse:

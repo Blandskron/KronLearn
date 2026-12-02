@@ -1,0 +1,125 @@
+"""Gateway de IA con reintentos, fallback multi-proveedor y validación Pydantic v2."""
+
+import asyncio
+import json
+import logging
+import time
+from typing import Callable, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from kronlearn_shared.ai.config import AIRoutingConfig
+from kronlearn_shared.ai.providers import LLMResponse, ProviderError, build_provider
+from kronlearn_shared.observability import get_trace_id
+from kronlearn_shared.orchestration import AITraceEntry
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMGateway:
+    """Orquesta llamadas a proveedores LLM locales/remotos con resiliencia y validación."""
+
+    def __init__(self, routing: AIRoutingConfig | None = None) -> None:
+        self.routing = routing or AIRoutingConfig.from_env()
+        self.traces: list[AITraceEntry] = []
+
+    async def generate_text(
+        self,
+        messages: list[dict[str, str]],
+        fallback_fn: Callable[[], str],
+        capability: str = "general",
+        user_ref: str = "system",
+    ) -> LLMResponse:
+        trace_id = get_trace_id() or "no-trace"
+        for cfg in self.routing.providers:
+            if cfg.kind == "deterministic":
+                break
+            provider = build_provider(cfg)
+            for attempt in range(self.routing.max_retries + 1):
+                t0 = time.perf_counter()
+                try:
+                    resp = await provider.generate(messages, json_mode=False)
+                    self.traces.append(
+                        AITraceEntry(
+                            trace_id=trace_id,
+                            agent_name=capability,
+                            user_ref=user_ref,
+                            model_name=f"{cfg.kind}:{cfg.model}",
+                            latency_ms=int((time.perf_counter() - t0) * 1000),
+                            schema_valid=True,
+                        )
+                    )
+                    return resp
+                except ProviderError as exc:
+                    logger.warning("Proveedor %s fallo (intento %s): %s", cfg.kind, attempt + 1, exc)
+                    if attempt < self.routing.max_retries:
+                        await asyncio.sleep(self.routing.retry_base_delay * (2**attempt))
+
+        self.traces.append(
+            AITraceEntry(
+                trace_id=trace_id,
+                agent_name=capability,
+                user_ref=user_ref,
+                model_name="deterministic-fallback",
+                fallback_used=True,
+                schema_valid=True,
+            )
+        )
+        return LLMResponse(content=fallback_fn(), provider="deterministic", model="deterministic-fallback")
+
+    async def generate_structured(
+        self,
+        schema: type[T],
+        messages: list[dict[str, str]],
+        fallback_fn: Callable[[], T],
+        capability: str = "structured",
+        user_ref: str = "system",
+    ) -> T:
+        trace_id = get_trace_id() or "no-trace"
+        for cfg in self.routing.providers:
+            if cfg.kind == "deterministic":
+                break
+            provider = build_provider(cfg)
+            current_messages = list(messages)
+            for attempt in range(self.routing.max_retries + 1):
+                t0 = time.perf_counter()
+                try:
+                    resp = await provider.generate(current_messages, json_mode=True)
+                    raw = json.loads(resp.content)
+                    parsed = schema.model_validate(raw)
+                    self.traces.append(
+                        AITraceEntry(
+                            trace_id=trace_id,
+                            agent_name=capability,
+                            user_ref=user_ref,
+                            model_name=f"{cfg.kind}:{cfg.model}",
+                            latency_ms=int((time.perf_counter() - t0) * 1000),
+                            schema_valid=True,
+                        )
+                    )
+                    return parsed
+                except (json.JSONDecodeError, ValidationError) as exc:
+                    logger.warning("JSON/Schema inválido en %s (%s): %s", cfg.kind, attempt + 1, exc)
+                    current_messages = current_messages + [
+                        {
+                            "role": "user",
+                            "content": f"El JSON anterior no cumple el esquema ({exc}). Corrige y devuelve únicamente JSON válido.",
+                        }
+                    ]
+                except ProviderError as exc:
+                    logger.warning("Error proveedor %s (intento %s): %s", cfg.kind, attempt + 1, exc)
+                    if attempt < self.routing.max_retries:
+                        await asyncio.sleep(self.routing.retry_base_delay * (2**attempt))
+
+        self.traces.append(
+            AITraceEntry(
+                trace_id=trace_id,
+                agent_name=capability,
+                user_ref=user_ref,
+                model_name="deterministic-fallback",
+                fallback_used=True,
+                schema_valid=True,
+            )
+        )
+        return fallback_fn()

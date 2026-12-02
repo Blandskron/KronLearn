@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Configuración del servicio unificado EVALUATION (Motor de Evaluación: Evaluación y Seguimiento)."""
+    """Configuración de kronlearn-evaluation-service."""
 
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=True, extra="ignore")
 
@@ -15,10 +15,13 @@ class Settings(BaseSettings):
     JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
 
-    OPENAI_API_KEY: str = ""
-    OPENAI_MODEL: str = "gpt-4o-mini"
-    OPENAI_TEMPERATURE: float = 0.4
-    OPENAI_MAX_TOKENS: int = 1200
+    LLM_PROVIDER: str = ""
+    LLM_BASE_URL: str = ""
+    LLM_MODEL: str = ""
+    LLM_API_KEY: str = ""
+    LLM_FALLBACK_CHAIN: str = "groq,ollama,deterministic"
+    LLM_TEMPERATURE: float = 0.4
+    LLM_MAX_TOKENS: int = 1200
 
     PROFILE_URL: str = "http://profile:8001"
     CURRICULUM_URL: str = "http://curriculum:8007"

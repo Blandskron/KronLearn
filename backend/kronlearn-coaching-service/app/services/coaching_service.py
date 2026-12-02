@@ -1,9 +1,9 @@
 """Lógica de negocio de COACHING: acompañamiento emocional universal, feedback y fatiga."""
 
-import json
 import logging
 
 from fastapi import HTTPException, status
+from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -26,13 +26,18 @@ logger = logging.getLogger(__name__)
 
 class CoachingService:
     @staticmethod
-    def _client():
+    def _gateway() -> LLMGateway:
         settings = get_settings()
-        if not settings.OPENAI_API_KEY:
-            return None
-        from openai import AsyncOpenAI
-
-        return AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        routing = AIRoutingConfig.from_env(
+            primary_provider=settings.LLM_PROVIDER or None,
+            primary_model=settings.LLM_MODEL or None,
+            primary_base_url=settings.LLM_BASE_URL or None,
+            primary_api_key=settings.LLM_API_KEY or None,
+            fallback_chain=settings.LLM_FALLBACK_CHAIN or None,
+            temperature=settings.LLM_TEMPERATURE,
+            max_tokens=settings.LLM_MAX_TOKENS,
+        )
+        return LLMGateway(routing=routing)
 
     @staticmethod
     def _detect_emotion_and_keypoints(text: str, topic: str) -> tuple[str, list[str]]:
@@ -90,39 +95,32 @@ class CoachingService:
         )
 
         recent = CoachingRepository.get_recent_turns(db, ctx.id, limit=6)
-        reply: str | None = None
-        client = cls._client()
+        guardrails = (
+            f"Eres el acompañante empático de aprendizaje de {ctx.display_name} en el tema '{ctx.current_topic}'. "
+            "Responde de forma breve, cercana y constructiva en español."
+        )
+        messages = [{"role": "system", "content": guardrails}] + [
+            {"role": t.role, "content": t.content} for t in recent
+        ]
 
-        if client is not None:
-            try:
-                guardrails = (
-                    f"Eres COACHING, acompañante empático de aprendizaje de {ctx.display_name} en el tema '{ctx.current_topic}'. "
-                    f"Responde de forma breve, cercana y constructiva en español."
-                )
-                messages = [{"role": "system", "content": guardrails}]
-                for t in recent:
-                    messages.append({"role": t.role, "content": t.content})
-                resp = await client.chat.completions.create(
-                    model=settings.OPENAI_MODEL,
-                    temperature=settings.OPENAI_TEMPERATURE,
-                    max_tokens=settings.OPENAI_MAX_TOKENS,
-                    messages=messages,
-                )
-                reply = (resp.choices[0].message.content or "").strip()
-            except Exception as exc:
-                logger.warning("Fallo LLM en COACHING continue_chat: %s", exc)
-
-        if not reply:
+        def _fallback_reply() -> str:
             if emotion in ("estresado", "frustrado", "ansioso"):
-                reply = (
+                return (
                     f"{ctx.display_name}, es completamente normal sentirte {emotion} al aprender {ctx.current_topic}. "
-                    f"Dividamos el siguiente paso en algo pequeño y manejable."
+                    "Dividamos el siguiente paso en algo pequeño y manejable."
                 )
-            else:
-                reply = (
-                    f"Excelente punto sobre {ctx.current_topic}, {ctx.display_name}. "
-                    f"Sigamos consolidando tu avance paso a paso."
-                )
+            return (
+                f"Excelente punto sobre {ctx.current_topic}, {ctx.display_name}. "
+                "Sigamos consolidando tu avance paso a paso."
+            )
+
+        llm_resp = await cls._gateway().generate_text(
+            messages=messages,
+            fallback_fn=_fallback_reply,
+            capability="coaching_chat",
+            user_ref=user_ref,
+        )
+        reply = llm_resp.content.strip() or _fallback_reply()
 
         clean_reply, _ = apply_bias_guard(reply)
         CoachingRepository.append_turn_and_update_context(

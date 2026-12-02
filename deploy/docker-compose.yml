@@ -16,21 +16,46 @@ services:
       timeout: 5s
       retries: 5
 
+  db-migrate:
+    build: ../db
+    container_name: kronlearn_db_migrate
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: kronlearn_ollama
+    profiles: ["local-ai"]
+    ports: ["11434:11434"]
+    volumes:
+      - ollama_data:/root/.ollama
+
   auth:
     build: ../backend/kronlearn-auth-service
     ports: ["8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   profile:
     build: ../backend/kronlearn-learner-profile-service
     ports: ["8001:8001"]
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_FALLBACK_CHAIN: ${LLM_FALLBACK_CHAIN:-groq,ollama,deterministic}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   gamification:
     build: ../backend/kronlearn-gamification-service
@@ -78,34 +103,56 @@ services:
     ports: ["8006:8006"]
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_FALLBACK_CHAIN: ${LLM_FALLBACK_CHAIN:-groq,ollama,deterministic}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   curriculum:
     build: ../backend/kronlearn-curriculum-service
     ports: ["8007:8007"]
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_FALLBACK_CHAIN: ${LLM_FALLBACK_CHAIN:-groq,ollama,deterministic}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
       IA_CURRICULUM_TOKEN: ${IA_CURRICULUM_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   certificates:
     build: ../backend/kronlearn-certificates-service
     ports: ["8008:8008"]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   coaching:
     build: ../backend/kronlearn-coaching-service
     ports: ["8020:8020"]
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-llama-3.3-70b-versatile}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_FALLBACK_CHAIN: ${LLM_FALLBACK_CHAIN:-groq,ollama,deterministic}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
 
   challenges:
     build: ../backend/kronlearn-challenges-service
@@ -130,3 +177,4 @@ services:
 
 volumes:
   pgdata:
+  ollama_data:

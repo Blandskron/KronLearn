@@ -1,4 +1,4 @@
-"""Pruebas E2E del ciclo cerrado Multi-Agente (Agente 1 <-> Agente 2 <-> Agente 3) en 4 temáticas."""
+"""Pruebas E2E del ciclo cerrado Multi-Agente (Agente 1 <-> Agente 2 <-> Agente 3) en 6 temáticas universales."""
 
 import pytest
 
@@ -24,6 +24,8 @@ GOLDEN_TOPICS = [
     ("Finanzas Personales", ["Construir presupuesto 50/30/20", "Evaluar fondos de emergencia"]),
     ("Inglés de Negocios", ["Redactar correos ejecutivos", "Negociar en reuniones"]),
     ("Liderazgo", ["Facilitar retroalimentación constructiva", "Resolver conflictos de equipo"]),
+    ("Inteligencia Artificial", ["Diseñar prompts estructurados", "Evaluar modelos open-weights"]),
+    ("Matemáticas y Ciencias", ["Resolver ecuaciones diferenciales", "Diseñar experimentos controlados"]),
 ]
 
 

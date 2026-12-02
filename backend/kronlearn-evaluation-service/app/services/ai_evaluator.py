@@ -2,8 +2,8 @@
 
 import json
 import logging
-from typing import Any
 
+from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
 from kronlearn_shared.contracts import (
     CriterionScore,
     EvaluationAndAdaptationSignal,
@@ -11,6 +11,7 @@ from kronlearn_shared.contracts import (
     RubricSpec,
 )
 from kronlearn_shared.observability import get_trace_id
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -26,17 +27,34 @@ from app.schemas.evaluation import (
 logger = logging.getLogger(__name__)
 
 
+class _LLMEvalEnvelope(BaseModel):
+    criterion_scores: list[CriterionScore]
+    strengths: list[str] = []
+    knowledge_gaps: list[str] = []
+    personalized_feedback: str = "Evaluación completada."
+    adaptations: list[RecommendedAdaptation] = []
+
+
+class _QuestionsEnvelope(BaseModel):
+    questions: list[GeneratedQuestionOut]
+
+
 class EvaluationAIService:
     """Motor de Evaluación: evalúa evidencias según rúbricas y genera señales de adaptación."""
 
     @staticmethod
-    def _client():
+    def _gateway() -> LLMGateway:
         settings = get_settings()
-        if not settings.OPENAI_API_KEY:
-            return None
-        from openai import AsyncOpenAI
-
-        return AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        routing = AIRoutingConfig.from_env(
+            primary_provider=settings.LLM_PROVIDER or None,
+            primary_model=settings.LLM_MODEL or None,
+            primary_base_url=settings.LLM_BASE_URL or None,
+            primary_api_key=settings.LLM_API_KEY or None,
+            fallback_chain=settings.LLM_FALLBACK_CHAIN or None,
+            temperature=settings.LLM_TEMPERATURE,
+            max_tokens=settings.LLM_MAX_TOKENS,
+        )
+        return LLMGateway(routing=routing)
 
     @staticmethod
     def _deterministic_eval(
@@ -109,65 +127,59 @@ class EvaluationAIService:
     async def evaluate_and_persist(
         cls, db: Session, user_ref: str, req: EvaluateRubricRequest
     ) -> EvaluationAndAdaptationSignal:
-        settings = get_settings()
         trace_id = get_trace_id()
         rubric = req.rubric or default_universal_rubric(req.topic)
-        client = cls._client()
-        signal: EvaluationAndAdaptationSignal | None = None
+        det = cls._deterministic_eval(req, rubric, user_ref, trace_id)
 
-        if client is not None:
-            try:
-                prompt = {
-                    "topic": req.topic,
-                    "rubric": rubric.model_dump(mode="json"),
-                    "submission": req.submission_text,
-                }
-                resp = await client.chat.completions.create(
-                    model=settings.OPENAI_MODEL,
-                    temperature=settings.OPENAI_TEMPERATURE,
-                    max_tokens=settings.OPENAI_MAX_TOKENS,
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "Eres EVALUATION, el agente evaluador experto de KronLearn. "
-                                "Evalúa estrictamente según los criterios y pesos de la rúbrica. "
-                                "Devuelve JSON con: criterion_scores ([{criterion_id, criterion_name, score, achieved_level, justification}]), "
-                                "strengths (list[str]), knowledge_gaps (list[str]), personalized_feedback (str), "
-                                "adaptations ([{action, reason, target_agent, suggested_focus_topics}])."
-                            ),
-                        },
-                        {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
-                    ],
-                )
-                raw: dict[str, Any] = json.loads(resp.choices[0].message.content or "{}")
-                c_scores = [CriterionScore(**c) for c in raw["criterion_scores"]]
-                weight_by_id = {c.criterion_id: c.weight for c in rubric.criteria}
-                overall = round(
-                    sum(cs.score * weight_by_id.get(cs.criterion_id, 1.0 / len(c_scores)) for cs in c_scores),
-                    2,
-                )
-                signal = EvaluationAndAdaptationSignal(
-                    trace_id=trace_id,
-                    user_ref=user_ref,
-                    course_id=req.course_id,
-                    module_id=req.module_id,
-                    level_id=req.level_id,
-                    rubric_id=rubric.rubric_id,
-                    overall_score=overall,
-                    objective_met=overall >= rubric.passing_threshold,
-                    criterion_scores=c_scores,
-                    strengths=raw.get("strengths", []),
-                    knowledge_gaps=raw.get("knowledge_gaps", []),
-                    personalized_feedback=raw.get("personalized_feedback", "Evaluación completada."),
-                    adaptations=[RecommendedAdaptation(**a) for a in raw.get("adaptations", [])],
-                )
-            except Exception as exc:
-                logger.warning("Fallo LLM en evaluación, usando respaldo determinista: %s", exc)
+        def _fallback_env() -> _LLMEvalEnvelope:
+            return _LLMEvalEnvelope(
+                criterion_scores=det.criterion_scores,
+                strengths=det.strengths,
+                knowledge_gaps=det.knowledge_gaps,
+                personalized_feedback=det.personalized_feedback,
+                adaptations=det.adaptations,
+            )
 
-        if signal is None:
-            signal = cls._deterministic_eval(req, rubric, user_ref, trace_id)
+        prompt = {"topic": req.topic, "rubric": rubric.model_dump(mode="json"), "submission": req.submission_text}
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Eres el motor evaluador de KronLearn. Evalúa estrictamente según los criterios y pesos de la rúbrica. "
+                    "Devuelve JSON con: criterion_scores ([{criterion_id, criterion_name, score, achieved_level, justification}]), "
+                    "strengths (list[str]), knowledge_gaps (list[str]), personalized_feedback (str), "
+                    "adaptations ([{action, reason, target_agent, suggested_focus_topics}])."
+                ),
+            },
+            {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
+        ]
+        env = await cls._gateway().generate_structured(
+            schema=_LLMEvalEnvelope,
+            messages=messages,
+            fallback_fn=_fallback_env,
+            capability="rubric_evaluation",
+            user_ref=user_ref,
+        )
+        weight_by_id = {c.criterion_id: c.weight for c in rubric.criteria}
+        overall = round(
+            sum(cs.score * weight_by_id.get(cs.criterion_id, 1.0 / max(1, len(env.criterion_scores))) for cs in env.criterion_scores),
+            2,
+        )
+        signal = EvaluationAndAdaptationSignal(
+            trace_id=trace_id,
+            user_ref=user_ref,
+            course_id=req.course_id,
+            module_id=req.module_id,
+            level_id=req.level_id,
+            rubric_id=rubric.rubric_id,
+            overall_score=overall,
+            objective_met=overall >= rubric.passing_threshold,
+            criterion_scores=env.criterion_scores,
+            strengths=env.strengths,
+            knowledge_gaps=env.knowledge_gaps,
+            personalized_feedback=env.personalized_feedback,
+            adaptations=env.adaptations,
+        )
 
         EvaluationRepository.save_evaluation(
             db=db,
@@ -184,51 +196,41 @@ class EvaluationAIService:
 
     @classmethod
     async def generate_questions(cls, req: GenerateLevelRequest) -> GenerateLevelResponse:
-        settings = get_settings()
-        client = cls._client()
-        if client is not None:
-            try:
-                resp = await client.chat.completions.create(
-                    model=settings.OPENAI_MODEL,
-                    temperature=0.6,
-                    max_tokens=settings.OPENAI_MAX_TOKENS,
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "Genera preguntas diagnósticas/formativas en JSON: "
-                                '{"questions": [{"question": str, "options": [str, str, str, str], "correct_index": int, "explanation": str}]}.'
-                            ),
-                        },
-                        {
-                            "role": "user",
-                            "content": json.dumps(req.model_dump(), ensure_ascii=False),
-                        },
-                    ],
-                )
-                raw = json.loads(resp.choices[0].message.content or "{}")
-                questions = [GeneratedQuestionOut(**q) for q in raw.get("questions", [])]
-                if questions:
-                    return GenerateLevelResponse(topic=req.topic, questions=questions)
-            except Exception as exc:
-                logger.warning("Fallo LLM generando preguntas, usando respaldo: %s", exc)
-
-        fallback = [
-            GeneratedQuestionOut(
-                question=f"¿Cuál es la mejor práctica para aplicar '{obj}' en {req.topic}?",
-                options=[
-                    "Aplicar el principio con validación iterativa",
-                    "Ignorar el contexto del problema",
-                    "Evitar la verificación de resultados",
-                    "Memorizar sin comprender",
-                ],
-                correct_index=0,
-                explanation=f"La práctica reflexiva consolida el objetivo: {obj}.",
+        def _fallback() -> _QuestionsEnvelope:
+            return _QuestionsEnvelope(
+                questions=[
+                    GeneratedQuestionOut(
+                        question=f"¿Cuál es la mejor práctica para aplicar '{obj}' en {req.topic}?",
+                        options=[
+                            "Aplicar el principio con validación iterativa",
+                            "Ignorar el contexto del problema",
+                            "Evitar la verificación de resultados",
+                            "Memorizar sin comprender",
+                        ],
+                        correct_index=0,
+                        explanation=f"La práctica reflexiva consolida el objetivo: {obj}.",
+                    )
+                    for obj in req.learning_objectives[: req.question_count]
+                ]
             )
-            for obj in req.learning_objectives[: req.question_count]
+
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Genera preguntas diagnósticas/formativas en JSON: "
+                    '{"questions": [{"question": str, "options": [str, str, str, str], "correct_index": int, "explanation": str}]}.'
+                ),
+            },
+            {"role": "user", "content": json.dumps(req.model_dump(), ensure_ascii=False)},
         ]
-        return GenerateLevelResponse(topic=req.topic, questions=fallback)
+        env = await cls._gateway().generate_structured(
+            schema=_QuestionsEnvelope,
+            messages=messages,
+            fallback_fn=_fallback,
+            capability="question_generation",
+        )
+        return GenerateLevelResponse(topic=req.topic, questions=env.questions)
 
     @classmethod
     async def get_or_create_debate(cls, db: Session, topic: str | None = None):

@@ -68,6 +68,10 @@ class CourseRecord(UnifiedBase):
     learning_outcomes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_catalog_seed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    parent_course_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
+    )
+    generation_metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
     profile: Mapped[LearnerProfileRecord | None] = relationship(back_populates="courses")
@@ -281,3 +285,21 @@ class OutboxEventRecord(UnifiedBase):
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AIProviderConfigRecord(UnifiedBase):
+    """Configuración dinámica de proveedores y modelos de IA (sin secretos en claro)."""
+
+    __tablename__ = "ai_provider_configs"
+    __table_args__ = (Index("idx_ai_provider_cap_prio", "capability", "is_active", "priority"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    capability: Mapped[str] = mapped_column(String(64), nullable=False)
+    provider_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    base_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    model_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    api_key_env_var: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    rate_limit_rpm: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
