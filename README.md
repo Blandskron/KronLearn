@@ -41,7 +41,6 @@ KronLearn/
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── PRIVACY.md
-├── ROADMAP.md
 ├── GOVERNANCE.md
 ├── CODE_OF_CONDUCT.md
 ├── SUPPORT.md
@@ -74,7 +73,6 @@ npm run quality
 
 ## Documentación del Proyecto
 
-- [Roadmap y Evolución del Ecosistema](ROADMAP.md)
 - [Arquitectura del Sistema](ARCHITECTURE.md)
 - [Esquema de Datos (`kronlearn_db`)](DATA_SCHEMA.md)
 - [Runbook Operativo](RUNBOOK.md)

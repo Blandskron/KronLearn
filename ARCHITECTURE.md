@@ -27,8 +27,8 @@ flowchart LR
     PROF & CURR & EVAL & CHAL["kronlearn-challenges-service (8030)"] --> NOTIF["kronlearn-notifications-service (8005)"]
 ```
 
-## 3. Diseño de Proveedores IA (Referencia de Evolución)
-Para garantizar independencia de proveedores comerciales, `ROADMAP.md` contempla un `LLMGateway` unificado en `backend/kronlearn-shared` compatible con:
+## 3. Proveedores de Inteligencia Artificial (`LLMGateway`)
+Para garantizar independencia de proveedores comerciales, `backend/kronlearn-shared` implementa un `LLMGateway` unificado compatible con:
 - **Inferencia Local (Open-Weight vía Ollama / vLLM)**: `qwen2.5:7b`, `qwen2.5-coder:7b`, `llama3.1:8b`, `gemma2:9b`, `mistral`.
 - **APIs Gratuitas**: **Groq** (`https://api.groq.com/openai/v1`), **Google AI Studio (Gemini)** y **OpenRouter**.
 - **Respaldo Determinista**: `DeterministicFallbackProvider` ante indisponibilidad de red o límites de tasa.
