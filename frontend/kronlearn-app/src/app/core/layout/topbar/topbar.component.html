@@ -31,6 +31,16 @@
       <button class="home-btn" (click)="goToDiscusion()" title="Ir a Discusión">
         💬
       </button>
+
+      <!-- 🛡️ Privacidad y Preferencias -->
+      <button class="home-btn" [routerLink]="['/settings/privacy']" title="Privacidad y Preferencias">
+        🛡️
+      </button>
+
+      <!-- 🌓 Tema Dark/Light/System -->
+      <button class="home-btn" type="button" (click)="theme.cycleMode()" [title]="'Tema actual: ' + theme.mode()">
+        🌓
+      </button>
       
       <!-- 🔔 Notificaciones -->
       <div class="stat streak" (click)="toggleModal()">

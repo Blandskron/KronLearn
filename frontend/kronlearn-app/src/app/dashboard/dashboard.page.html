@@ -21,16 +21,20 @@
 
     <!-- Bienvenida -->
     <section class="welcome-section" *ngIf="!loading()">
-      <h1 class="welcome-title">Tu equipo de élite está listo</h1>
+      <h1 class="welcome-title">Tu espacio adaptativo KronLearn</h1>
       <p class="welcome-subtitle">
-        El motor adaptativo de KronLearn ha sido calibrado
-        específicamente para tu perfil cognitivo. Trabaja de forma continua
-        para acelerar tu aprendizaje en cualquier temática que elijas.
+        Learn anything. Master everything. Tu ruta ha sido calibrada para tu perfil cognitivo
+        en cualquier temática que elijas.
       </p>
       <div class="activation-status">
         <div class="status-dot"></div>
-        Protocolo neuroadaptivo activado
+        <span>Motor adaptativo activo</span>
+        <kl-ai-badge />
       </div>
+    </section>
+
+    <section class="kl-bento-generator" *ngIf="!loading()">
+      <kl-ai-course-generator />
     </section>
 
     <!-- Grid de IAs -->

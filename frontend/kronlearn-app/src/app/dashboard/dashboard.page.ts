@@ -10,12 +10,14 @@ import { UserStore } from '../core/state/user.store';
 import { ProfileApi } from '../features/profile/profile.api';
 import { CursosApi, Curso, Nivel } from '../features/cursos/cursos.api';
 import { EntrenamientoApi, Competencia } from '../features/entrenamiento/entremaniento.api';
+import { AiCourseGeneratorComponent } from '../features/curriculum/components/ai-course-generator.component';
+import { AiDisclosureBadgeComponent } from '../design-system';
 import Chart from 'chart.js/auto';
 
 @Component({
   standalone: true,
   selector: 'app-dashboard',
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, AiCourseGeneratorComponent, AiDisclosureBadgeComponent],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.css'],
   providers: [EvaluationApi, CurriculumApi, NotificationsApi, GamificationApi, EntrenamientoApi],

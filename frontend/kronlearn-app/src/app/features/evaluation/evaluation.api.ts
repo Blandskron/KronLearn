@@ -33,4 +33,18 @@ export class EvaluationApi {
   generateLevel(dto: EvaluationGenerateLevelDto): Observable<any> {
     return this.http.post(`${this.endpoints.evaluation}/api/v1/evaluation/generate-level`, dto);
   }
+
+  getAiTransparency(): Observable<{ ai_generated: boolean; disclosure: string; human_review_available: boolean }> {
+    return this.http.get<{ ai_generated: boolean; disclosure: string; human_review_available: boolean }>(
+      `${this.endpoints.evaluation}/api/v1/evaluation/ai-transparency`
+    );
+  }
+
+  requestHumanReview(evaluationId: string, reason: string): Observable<{ status: string; evaluation_id: string }> {
+    return this.http.post<{ status: string; evaluation_id: string }>(
+      `${this.endpoints.evaluation}/api/v1/evaluation/appeal`,
+      { evaluation_id: evaluationId, reason },
+      { withCredentials: true }
+    );
+  }
 }

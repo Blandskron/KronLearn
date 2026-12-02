@@ -9,6 +9,7 @@ import { GamificationApi, MyPoints } from '../../../features/gamification/gamifi
 import { UserStore } from '../../../core/state/user.store';
 import { tokenStore } from '../../auth/token.store';
 import { AppEventsService } from '../../state/app-events.service';
+import { ThemeService } from '../../../design-system';
 
 @Component({
   selector: 'app-topbar',
@@ -24,6 +25,7 @@ export class TopbarComponent implements OnInit, OnDestroy {
   private events = inject(AppEventsService);
   private router = inject(Router);
   userStore = inject(UserStore);
+  readonly theme = inject(ThemeService);
 
   notifs = signal<Notification[]>([]);
   points = signal<MyPoints | null>(null);
