@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user
-from app.schemas.certificate import CertificateCreate, CertificatePublic
-from app.services.certificate_service import issue_certificate
+from app.schemas.certificate import CertificateCreate, CertificatePublic, CertificateRevokeRequest
+from app.services.certificate_service import issue_certificate, revoke_certificate_service
 from app.models.certificate import Certificate
 
 router = APIRouter()
@@ -25,22 +25,34 @@ def issue_certificate_route(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    """Emitir un nuevo certificado (solo guarda en BD)."""
+    """Emitir un nuevo certificado (validación determinista e idempotencia)."""
     user_ref = _extract_user_ref(user)
     return issue_certificate(db, body, user_ref=user_ref)
+
+
+@router.post("/{code}/revoke", response_model=CertificatePublic)
+def revoke_certificate_route(
+    code: str,
+    body: CertificateRevokeRequest,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Revoca un certificado emitido por su código único."""
+    actor_ref = _extract_user_ref(user)
+    return revoke_certificate_service(db, code, reason=body.reason, actor_ref=actor_ref)
 
 
 @router.get("/me")
 @router.get("/certificates/user/me", deprecated=True)
 async def get_my_certificates(user=Depends(get_current_user), db: Session = Depends(get_db)):
-    """
-    📜 Retorna todos los certificados emitidos para el usuario autenticado.
-    """
+    """Retorna todos los certificados emitidos para el usuario autenticado."""
     user_ref = _extract_user_ref(user)
 
     certs = db.query(Certificate).filter(Certificate.user_ref == user_ref).all()
     return [
         {
+            "id": c.id,
+            "student_name": c.student_name,
             "certificate_code": c.certificate_code,
             "course_name": c.course_name,
             "issued_at": c.issued_at,

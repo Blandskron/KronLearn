@@ -1,19 +1,35 @@
 @page {
-  size: A4 landscape; /* Orientación horizontal */
-  margin: 0; /* sin márgenes, el borde ya está dentro del wrapper */
+  size: A4 landscape;
+  margin: 10mm;
 }
 
-html, body {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  font-family: 'Open Sans', 'Helvetica', sans-serif;
-  color: #333;
+:root {
+  --kron-midnight: #090E1A;
+  --kron-indigo: #6366F1;
+  --deep-slate: #151D30;
+  --learning-white: #F5F7FC;
+  --achievement-gold: #F59E0B;
+  --institutional-gold: #B39453;
+  --mastery-emerald: #10B981;
+  --slate-muted: #475569;
+  --border-light: #CBD5E1;
+}
+
+* {
   box-sizing: border-box;
 }
 
-h1, h2, h3, p {
+body {
   margin: 0;
-  line-height: 1.4;
+  padding: 0;
+  font-family: 'Inter', 'DejaVu Sans', system-ui, sans-serif;
+  background: #FFFFFF;
+  color: var(--kron-midnight);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body.theme-dark {
+  background: var(--kron-midnight);
+  color: var(--learning-white);
 }

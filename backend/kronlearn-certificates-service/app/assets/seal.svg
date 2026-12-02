@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="84" height="84" aria-hidden="true">
+  <circle cx="60" cy="60" r="54" fill="none" stroke="#B39453" stroke-width="2.5"/>
+  <circle cx="60" cy="60" r="46" fill="none" stroke="#6366F1" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <polygon points="60,20 94,40 94,80 60,100 26,80 26,40" fill="none" stroke="#B39453" stroke-width="1.8"/>
+  <text x="60" y="56" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="11" font-weight="700" fill="#090E1A">KRONLEARN</text>
+  <text x="60" y="71" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.5" font-weight="600" letter-spacing="1.4" fill="#B39453">VERIFIED</text>
+</svg>

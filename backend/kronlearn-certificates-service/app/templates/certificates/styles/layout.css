@@ -1,51 +1,30 @@
-/* Contenedor Principal */
-.certificate-wrapper {
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-  height: 100%;
-  background-color: #ffffff;
-  border: 8px solid #e1c16e; /* borde elegante */
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-/* Panel Izquierdo */
-.left-panel {
-  flex: 0 0 35%;
-  background-color: #0a2d4d;
-  color: #ffffff;
-  padding: 40px 25px;
+.certificate-sheet {
+  position: relative;
+  width: 277mm;
+  min-height: 188mm;
+  margin: 0 auto;
+  padding: 12mm 14mm;
+  background: #FFFFFF;
+  border: 1.5pt solid var(--institutional-gold);
+  outline: 0.6pt solid var(--border-light);
+  outline-offset: -4mm;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  align-items: center;
-  text-align: center;
-  box-sizing: border-box;
+  overflow: hidden;
 }
 
-.logo {
-  max-width: 100px;
-  max-height: 100px;
-  margin-bottom: 40px;
+body.theme-dark .certificate-sheet {
+  background: var(--deep-slate);
+  border-color: var(--institutional-gold);
+  outline-color: rgba(179, 148, 83, 0.35);
 }
 
-.issue-date p {
-  font-size: 14px;
-  margin: 0;
-}
-
-.issue-date .date {
-  font-size: 16px;
-  font-weight: bold;
-}
-
-/* Panel Derecho */
-.right-panel {
-  flex: 1;
-  padding: 50px 40px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  box-sizing: border-box;
+.geometric-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5mm;
+  background: linear-gradient(90deg, var(--kron-indigo) 0%, var(--kron-midnight) 55%, var(--institutional-gold) 100%);
 }

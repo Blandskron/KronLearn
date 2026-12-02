@@ -1,70 +1,115 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{{ lang }}" data-theme="{{ theme }}">
 <head>
   <meta charset="UTF-8">
-  <title>Certificado - {{ app_name }}</title>
-
-  <!-- Cargar los estilos divididos -->
+  <title>{{ cert_type_title }} — {{ course_name }}</title>
   <link rel="stylesheet" href="styles/base.css">
   <link rel="stylesheet" href="styles/layout.css">
   <link rel="stylesheet" href="styles/sections.css">
 </head>
-<body>
+<body class="theme-{{ theme }}">
+  <article class="certificate-sheet" aria-label="{{ cert_type_title }}">
+    <div class="geometric-accent" aria-hidden="true"></div>
 
-  <div class="certificate-wrapper">
-    
-    <!-- Panel Izquierdo -->
-    <div class="left-panel">
-      {% if logo_svg %}
-        <div class="logo">{{ logo_svg | safe }}</div>
-      {% endif %}
-
-      <div class="issue-date">
-        <p>Emitido el:</p>
-        <p class="date">{{ issued_at.strftime('%d de %B de %Y') }}</p>
-      </div>
-
-      <div class="seal">
-        <p class="seal-text">KRONLEARN-CERTIFICATES</p>
-        <p class="seal-subtext">CERTIFIED EDUCATION</p>
-      </div>
-    </div>
-
-    <!-- Panel Derecho -->
-    <div class="right-panel">
-      <h1 class="recipient-name">{{ student_name }}</h1>
-      <p class="subtitle">ha completado satisfactoriamente los requisitos para</p>
-
-      <div class="course-details">
-        <p>CERTIFICADO DE FINALIZACIÓN</p>
-        <h2 class="course-name">{{ course_name }}</h2>
-      </div>
-
-      {% if gemini_summary %}
-      <div class="gemini-summary">
-        <h3 class="summary-title">✨ Habilidades Destacadas</h3>
-        <p class="summary-text">{{ gemini_summary }}</p>
-      </div>
-      {% endif %}
-
-      <div class="footer-signatures">
-        <div class="signature-block">
-          <div class="signature-line"></div>
-          <p class="signature-title">Instructor Principal</p>
-        </div>
-        <div class="signature-block">
-          <div class="signature-line"></div>
-          <p class="signature-title">Director de KRONLEARN certificates</p>
+    <!-- Encabezado institucional -->
+    <header class="cert-header">
+      <div class="brand-lockup">
+        {% if logo_svg %}
+          <div class="brand-logo">{{ logo_svg | safe }}</div>
+        {% endif %}
+        <div class="brand-text">
+          <span class="brand-name">{{ t.brand_issuer }}</span>
+          <span class="brand-sub">{{ t.doc_subtitle }}</span>
         </div>
       </div>
-
-      <!-- Bloque de verificación movido abajo -->
-      <div class="verification-block">
-        <p>Verifica este certificado en: <a href="{{ verify_url }}">{{ verify_url }}</a></p>
-        <p>Código de Certificado: <strong>{{ certificate_code }}</strong></p>
+      <div class="header-badge">
+        <span class="cert-type-pill">{{ cert_type_title }}</span>
+        <span class="status-pill status-{{ status }}">{{ status_label }}</span>
       </div>
-    </div>
-  </div>
+    </header>
 
+    <!-- Cuerpo central -->
+    <main class="cert-body">
+      <p class="award-statement">{{ t.award_statement }}</p>
+      <h1 class="student-name">{{ student_name }}</h1>
+      <p class="achievement-lead">{{ achievement_lead }}</p>
+      <h2 class="course-title">{{ course_name }}</h2>
+
+      <div class="academic-meta">
+        {% if discipline %}
+          <div class="meta-chip">
+            <span class="meta-label">{{ t.discipline_label }}</span>
+            <span class="meta-value">{{ discipline }}</span>
+          </div>
+        {% endif %}
+        {% if difficulty_level %}
+          <div class="meta-chip">
+            <span class="meta-label">{{ t.difficulty_label }}</span>
+            <span class="meta-value">{{ difficulty_level }}</span>
+          </div>
+        {% endif %}
+        {% if evaluation_score is not none %}
+          <div class="meta-chip">
+            <span class="meta-label">{{ t.score_label }}</span>
+            <span class="meta-value">{{ evaluation_score }}%</span>
+          </div>
+        {% endif %}
+        {% if duration_hours is not none %}
+          <div class="meta-chip">
+            <span class="meta-label">{{ t.duration_label }}</span>
+            <span class="meta-value">{{ duration_hours }} {{ t.hours_unit }}</span>
+          </div>
+        {% endif %}
+      </div>
+
+      {% if competencies %}
+        <section class="competencies-block" aria-label="{{ t.competencies_label }}">
+          <p class="competencies-title">{{ t.competencies_label }}</p>
+          <ul class="competencies-list">
+            {% for comp in competencies[:6] %}
+              <li>{{ comp }}</li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+    </main>
+
+    <!-- Pie verificable -->
+    <footer class="cert-footer">
+      <div class="footer-facts">
+        <div class="fact-item">
+          <span class="fact-label">{{ t.issued_by_label }}</span>
+          <span class="fact-value">{{ issuer_name }}</span>
+        </div>
+        <div class="fact-item">
+          <span class="fact-label">{{ t.issued_at_label }}</span>
+          <span class="fact-value">{{ formatted_date }}</span>
+        </div>
+        <div class="fact-item">
+          <span class="fact-label">{{ t.credential_id_label }}</span>
+          <span class="fact-value mono">{{ certificate_code }}</span>
+        </div>
+        {% if integrity_sha256 %}
+          <div class="fact-item">
+            <span class="fact-label">{{ t.integrity_label }}</span>
+            <span class="fact-value mono">{{ integrity_sha256[:16] }}…</span>
+          </div>
+        {% endif %}
+        <div class="fact-item fact-url">
+          <span class="fact-label">{{ t.verify_label }}</span>
+          <span class="fact-value mono">{{ verify_url }}</span>
+        </div>
+      </div>
+
+      <div class="footer-verification">
+        {% if seal_svg %}
+          <div class="institutional-seal">{{ seal_svg | safe }}</div>
+        {% endif %}
+        {% if qr_svg %}
+          <div class="qr-box">{{ qr_svg | safe }}</div>
+        {% endif %}
+      </div>
+    </footer>
+  </article>
 </body>
 </html>
