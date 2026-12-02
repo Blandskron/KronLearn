@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { environment } from '../../../environments/environment';
+import { tokenStore } from '../../core/auth/token.store';
 
 // === Tipos ===
 export interface Nivel {
@@ -80,7 +81,7 @@ export class CursosApi {
   private readonly BASE = `${this.services.levels}/api/v1`;
 
   private headers(): HttpHeaders {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const token = tokenStore().accessToken() || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
     let headers = new HttpHeaders({
       'Content-Type': 'application/json',
       Accept: 'application/json',

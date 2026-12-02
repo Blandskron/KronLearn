@@ -92,7 +92,7 @@
   </div>
 </header>
 
-<div class="burger-overlay" *ngIf="showBurgerMenu()" (click)="closeBurgerMenu()"></div>
+<div class="burger-overlay" *ngIf="showBurgerMenu()" role="presentation" (click)="closeBurgerMenu()"></div>
 <nav class="burger-menu" [class.open]="showBurgerMenu()" aria-label="Navegación móvil">
   <div class="burger-header">
     <span class="brand">KRONLEARN</span>

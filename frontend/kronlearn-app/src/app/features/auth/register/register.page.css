@@ -161,7 +161,8 @@ button[type="submit"]:disabled {
 }
 
 .form-link a:hover {
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 0.85;
 }
 
 /* === ANIMACIONES === */
