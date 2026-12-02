@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 class CurriculumAIService:
     """Diseñador Curricular Adaptativo: transforma LearnerProfile en CourseBlueprint con rúbricas."""
 
+    MIN_LESSONS_PER_COURSE = 10
+
     @staticmethod
     def _gateway() -> LLMGateway:
         settings = get_settings()
@@ -57,62 +59,95 @@ class CurriculumAIService:
         }
         act_kind = kind_map.get(primary_modality, "practice")
 
-        rubric_1 = RubricSpec(
-            title=f"Rúbrica de Fundamentos en {topic}",
-            passing_threshold=70.0,
-            evaluation_methodology="mixed",
-            criteria=[
-                RubricCriterion(
-                    name="Comprensión de conceptos clave",
-                    description=f"Domina el vocabulario y principios base de {topic}.",
-                    weight=0.5,
-                    levels=[
-                        RubricLevel(label="Inicial", score=45.0, description="Identifica conceptos aislados"),
-                        RubricLevel(label="Competente", score=75.0, description="Conecta conceptos correctamente"),
-                        RubricLevel(label="Avanzado", score=95.0, description="Explica y sintetiza con precisión"),
-                    ],
-                ),
-                RubricCriterion(
-                    name="Aplicación contextual",
-                    description=f"Resuelve un caso inicial de {topic}.",
-                    weight=0.5,
-                    levels=[
-                        RubricLevel(label="Inicial", score=45.0, description="Solución incompleta"),
-                        RubricLevel(label="Competente", score=75.0, description="Solución funcional"),
-                        RubricLevel(label="Avanzado", score=95.0, description="Solución óptima y justificada"),
-                    ],
-                ),
-            ],
-        )
+        def _make_lesson_rubric(lesson_num: int, lesson_title: str, threshold: float) -> RubricSpec:
+            return RubricSpec(
+                title=f"Rúbrica Lección {lesson_num}: {lesson_title}",
+                passing_threshold=threshold,
+                evaluation_methodology="mixed" if lesson_num <= 5 else "project_review",
+                criteria=[
+                    RubricCriterion(
+                        name="Comprensión de conceptos clave",
+                        description=f"Domina los principios abordados en '{lesson_title}' sobre {topic}.",
+                        weight=0.5,
+                        levels=[
+                            RubricLevel(label="Inicial", score=45.0, description="Identifica conceptos aislados"),
+                            RubricLevel(label="Competente", score=75.0, description="Conecta conceptos correctamente"),
+                            RubricLevel(label="Avanzado", score=95.0, description="Explica y sintetiza con precisión"),
+                        ],
+                    ),
+                    RubricCriterion(
+                        name="Aplicación contextual",
+                        description=f"Resuelve ejercicios y casos prácticos de '{lesson_title}' en {topic}.",
+                        weight=0.5,
+                        levels=[
+                            RubricLevel(label="Inicial", score=45.0, description="Solución incompleta"),
+                            RubricLevel(label="Competente", score=75.0, description="Solución funcional"),
+                            RubricLevel(label="Avanzado", score=95.0, description="Solución óptima y justificada"),
+                        ],
+                    ),
+                ],
+            )
 
         primary_goal = profile.learning_goals[0] if profile.learning_goals else f"Dominar {topic}"
         learning_goals = profile.learning_goals or [primary_goal]
 
-        rubric_2 = RubricSpec(
-            title=f"Rúbrica de Dominio Aplicado en {topic}",
-            passing_threshold=75.0,
-            evaluation_methodology="project_review",
-            criteria=[
-                RubricCriterion(
-                    name="Ejecución práctica",
-                    description=f"Implementa una solución real relacionada con {primary_goal}.",
-                    weight=0.6,
-                    levels=[
-                        RubricLevel(label="Inicial", score=45.0, description="Implementación parcial"),
-                        RubricLevel(label="Avanzado", score=95.0, description="Implementación completa"),
+        mod1_templates = [
+            (f"Introducción guiada a {topic}", f"Comprender los pilares fundamentales de {topic}"),
+            (f"Conceptos y terminología clave de {topic}", f"Distinguir la terminología esencial de {topic}"),
+            (f"Principios operativos de {topic}", f"Aplicar los principios operativos básicos de {topic}"),
+            (f"Análisis de casos base en {topic}", f"Interpretar escenarios iniciales reales de {topic}"),
+            (f"Práctica estructurada de fundamentos en {topic}", f"Resolver ejercicios guiados de fundamentos en {topic}"),
+        ]
+        mod2_templates = [
+            (f"Resolución de problemas intermedios en {topic}", f"Abordar problemas de complejidad media en {topic}"),
+            (f"Herramientas y buenas prácticas en {topic}", f"Seleccionar buenas prácticas y herramientas para {topic}"),
+            (f"Diagnóstico y corrección de errores en {topic}", f"Detectar y corregir fallos comunes en {topic}"),
+            (f"Optimización y criterios de calidad en {topic}", f"Evaluar soluciones con criterios de calidad en {topic}"),
+            (f"Desafío integrador de {topic}", f"Integrar los conocimientos de {topic} orientados a {primary_goal}"),
+        ]
+
+        mod1_levels: list[LevelSpec] = []
+        for idx, (lvl_title, lvl_obj) in enumerate(mod1_templates, start=1):
+            rubric = _make_lesson_rubric(idx, lvl_title, 70.0)
+            mod1_levels.append(
+                LevelSpec(
+                    order=idx,
+                    title=lvl_title,
+                    learning_objectives=[lvl_obj, primary_goal],
+                    activities=[
+                        ActivitySpec(
+                            title=f"Lección {idx}: {lvl_title}",
+                            kind=act_kind,
+                            instructions=f"Completa la lección '{lvl_title}' y aprueba la evaluación de 10 preguntas.",
+                            estimated_minutes=pace_minutes,
+                            rubric_id=rubric.rubric_id,
+                        )
                     ],
-                ),
-                RubricCriterion(
-                    name="Criterio y reflexión",
-                    description="Evalúa trade-offs y justifica decisiones.",
-                    weight=0.4,
-                    levels=[
-                        RubricLevel(label="Inicial", score=45.0, description="Sin justificación"),
-                        RubricLevel(label="Avanzado", score=95.0, description="Análisis riguroso"),
+                    rubric=rubric,
+                )
+            )
+
+        mod2_levels: list[LevelSpec] = []
+        for idx, (lvl_title, lvl_obj) in enumerate(mod2_templates, start=1):
+            lesson_num = idx + len(mod1_templates)
+            rubric = _make_lesson_rubric(lesson_num, lvl_title, 75.0)
+            mod2_levels.append(
+                LevelSpec(
+                    order=idx,
+                    title=lvl_title,
+                    learning_objectives=[lvl_obj, *learning_goals[:2]],
+                    activities=[
+                        ActivitySpec(
+                            title=f"Lección {lesson_num}: {lvl_title}",
+                            kind="case_study",
+                            instructions=f"Desarrolla el reto práctico '{lvl_title}' y aprueba las 10 preguntas con rúbrica.",
+                            estimated_minutes=pace_minutes + 5,
+                            rubric_id=rubric.rubric_id,
+                        )
                     ],
-                ),
-            ],
-        )
+                    rubric=rubric,
+                )
+            )
 
         return CourseBlueprint(
             trace_id=trace_id,
@@ -120,7 +155,7 @@ class CurriculumAIService:
             topic=topic,
             title=f"Ruta Personalizada: {topic}",
             description=(
-                f"Curso diseñado para nivel {profile.prior_knowledge_level} con ritmo {profile.pace}, "
+                f"Curso de 10 lecciones diseñado para nivel {profile.prior_knowledge_level} con ritmo {profile.pace}, "
                 f"enfocado en {', '.join(learning_goals[:2])}."
             ),
             target_profile_id=profile.profile_id,
@@ -130,51 +165,50 @@ class CurriculumAIService:
                     order=1,
                     title=f"Fundamentos de {topic}",
                     description=f"Bases conceptuales adaptadas a tu perfil ({profile.cognitive_profile.learning_style}).",
-                    levels=[
-                        LevelSpec(
-                            order=1,
-                            title=f"Introducción guiada a {topic}",
-                            learning_objectives=[f"Comprender los pilares de {topic}"],
-                            activities=[
-                                ActivitySpec(
-                                    title=f"Exploración práctica: {topic}",
-                                    kind=act_kind,
-                                    instructions=f"Completa la guía inicial sobre {topic} y responde el reto aplicado.",
-                                    estimated_minutes=pace_minutes,
-                                    rubric_id=rubric_1.rubric_id,
-                                )
-                            ],
-                            rubric=rubric_1,
-                        )
-                    ],
+                    levels=mod1_levels,
                 ),
                 ModuleSpec(
                     order=2,
                     title=f"Aplicación Práctica en {topic}",
-                    description=f"Proyecto guiado orientado a {primary_goal}.",
-                    levels=[
-                        LevelSpec(
-                            order=1,
-                            title=f"Desafío integrador de {topic}",
-                            learning_objectives=learning_goals,
-                            activities=[
-                                ActivitySpec(
-                                    title=f"Proyecto aplicado: {primary_goal}",
-                                    kind="case_study",
-                                    instructions="Desarrolla y documenta tu propuesta aplicando los criterios de la rúbrica.",
-                                    estimated_minutes=pace_minutes + 10,
-                                    rubric_id=rubric_2.rubric_id,
-                                )
-                            ],
-                            rubric=rubric_2,
-                        )
-                    ],
+                    description=f"Dominio aplicado orientado a {primary_goal}.",
+                    levels=mod2_levels,
                 ),
             ],
             glossary_terms={
                 topic: f"Área de estudio principal de esta ruta personalizada ({profile.prior_knowledge_level})."
             },
         )
+
+    @classmethod
+    def _ensure_min_lessons(
+        cls, blueprint: CourseBlueprint, profile: LearnerProfile, trace_id: str | None
+    ) -> CourseBlueprint:
+        """Garantiza que todo CourseBlueprint tenga al menos 10 lecciones (niveles) para certificación."""
+        total_levels = sum(len(m.levels) for m in blueprint.modules)
+        if total_levels >= cls.MIN_LESSONS_PER_COURSE:
+            return blueprint
+
+        fallback = cls._deterministic_blueprint(profile, trace_id)
+        fallback_levels = [lvl for mod in fallback.modules for lvl in mod.levels]
+        existing_titles = {lvl.title.strip().lower() for mod in blueprint.modules for lvl in mod.levels}
+
+        if not blueprint.modules:
+            return fallback
+
+        target_mod = blueprint.modules[-1]
+        next_order = max((lvl.order for lvl in target_mod.levels), default=0) + 1
+        for cand in fallback_levels:
+            if total_levels >= cls.MIN_LESSONS_PER_COURSE:
+                break
+            if cand.title.strip().lower() in existing_titles:
+                continue
+            cloned = cand.model_copy(deep=True)
+            cloned.order = next_order
+            target_mod.levels.append(cloned)
+            existing_titles.add(cloned.title.strip().lower())
+            next_order += 1
+            total_levels += 1
+        return blueprint
 
     @classmethod
     async def design_course(
@@ -202,6 +236,7 @@ class CurriculumAIService:
         blueprint.user_ref = profile.user_ref
         blueprint.target_profile_id = profile.profile_id
         blueprint.trace_id = trace_id
+        blueprint = cls._ensure_min_lessons(blueprint, profile, trace_id)
 
         if title_override:
             blueprint.title = title_override

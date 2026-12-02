@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     GAMIFICATION_URL: str = "http://gamification:8002"
     CERTIFICATES_URL: str = "http://certificates:8008"
     NOTIFICATIONS_URL: str = "http://notifications:8005"
+    EVALUATION_URL: str = "http://evaluation:8006"
     IA_LEVELS_TOKEN: str = ""
 
     POINTS_PER_LEVEL: int = 50

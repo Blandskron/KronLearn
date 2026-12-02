@@ -12,7 +12,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.level import Course, CourseLevel
+from app.models.level import Course, CourseLevel, LevelQuestion
 from app.repositories.levels_repo import LevelsRepository
 from app.schemas.level import (
     CourseCreateIn,
@@ -28,6 +28,22 @@ logger = logging.getLogger(__name__)
 
 
 class LevelsService:
+    MIN_QUESTIONS_PER_LEVEL = 10
+    MIN_LEVELS_FOR_CERTIFICATE = 10
+
+    _LESSON_EXPANSION_TEMPLATES: tuple[tuple[str, str], ...] = (
+        ("Fundamentos", "Conceptos y terminología clave"),
+        ("Fundamentos", "Principios operativos esenciales"),
+        ("Fundamentos", "Análisis de casos base"),
+        ("Fundamentos", "Práctica estructurada de fundamentos"),
+        ("Aplicación Práctica", "Resolución de problemas intermedios"),
+        ("Aplicación Práctica", "Herramientas y buenas prácticas"),
+        ("Aplicación Práctica", "Diagnóstico y corrección de errores"),
+        ("Aplicación Práctica", "Optimización y criterios de calidad"),
+        ("Aplicación Práctica", "Proyecto aplicado guiado"),
+        ("Aplicación Práctica", "Desafío integrador y síntesis final"),
+    )
+
     @staticmethod
     def _headers(token: str | None = None, api_key: str | None = None) -> dict[str, str]:
         headers: dict[str, str] = {}
@@ -39,6 +55,187 @@ class LevelsService:
         if trace_id:
             headers["X-Trace-ID"] = trace_id
         return headers
+
+    @staticmethod
+    def _build_level_questions(
+        topic: str, level_title: str, objectives: list[str] | None, count: int = 10
+    ) -> list[QuestionSeedIn]:
+        """Genera un banco mínimo de 10 preguntas variadas con 4 opciones y pista pedagógica."""
+        clean_topic = (topic or "el tema").strip()
+        clean_title = (level_title or clean_topic).strip()
+        primary_obj = (
+            objectives[0].strip()
+            if objectives and objectives[0].strip()
+            else f"Comprender y aplicar los fundamentos de {clean_topic}"
+        )
+        secondary_obj = (
+            objectives[1].strip()
+            if objectives and len(objectives) > 1 and objectives[1].strip()
+            else f"Resolver casos prácticos reales de {clean_topic}"
+        )
+
+        bank: list[QuestionSeedIn] = [
+            QuestionSeedIn(
+                prompt=f"¿Cuál es el enfoque principal del nivel '{clean_title}'?",
+                options={
+                    "A": primary_obj,
+                    "B": "Memorizar definiciones aisladas sin práctica",
+                    "C": "Omitir la retroalimentación formativa",
+                    "D": "Evitar la aplicación en escenarios reales",
+                },
+                correct_option="A",
+                explanation=f"Piensa en la meta formativa central que guía '{clean_title}' en {clean_topic}.",
+            ),
+            QuestionSeedIn(
+                prompt=f"Al comenzar a estudiar {clean_topic}, ¿qué estrategia facilita una comprensión sólida?",
+                options={
+                    "A": "Saltar directamente a problemas avanzados sin base",
+                    "B": f"Conectar los conceptos base de {clean_topic} con ejemplos concretos",
+                    "C": "Evitar revisar errores durante la práctica",
+                    "D": "Estudiar sin definir objetivos medibles",
+                },
+                correct_option="B",
+                explanation="El aprendizaje efectivo vincula la teoría inicial con ejemplos y práctica guiada.",
+            ),
+            QuestionSeedIn(
+                prompt=f"¿Cómo se evidencia mejor el dominio práctico en '{clean_title}'?",
+                options={
+                    "A": "Repitiendo un texto sin comprender su contexto",
+                    "B": "Ignorando las restricciones del problema",
+                    "C": f"Aplicando {secondary_obj.lower()} de forma autónoma y verificable",
+                    "D": "Dependiendo exclusivamente de soluciones copiadas",
+                },
+                correct_option="C",
+                explanation="El dominio real se demuestra resolviendo situaciones concretas y justificando cada paso.",
+            ),
+            QuestionSeedIn(
+                prompt=f"Ante un error frecuente al practicar {clean_topic}, ¿cuál es la acción más recomendada?",
+                options={
+                    "A": "Abandonar el ejercicio y pasar al siguiente sin revisarlo",
+                    "B": "Repetir exactamente el mismo procedimiento esperando otro resultado",
+                    "C": "Ocultar el fallo para avanzar más rápido",
+                    "D": "Analizar la causa raíz del error y ajustar el criterio aplicado",
+                },
+                correct_option="D",
+                explanation="La retroalimentación formativa transforma cada error en un punto concreto de mejora.",
+            ),
+            QuestionSeedIn(
+                prompt=f"¿Qué papel cumple la descomposición de problemas dentro de {clean_topic}?",
+                options={
+                    "A": "Dividir un reto complejo en pasos manejables y verificables",
+                    "B": "Aumentar la complejidad innecesariamente",
+                    "C": "Eliminar la necesidad de validar resultados",
+                    "D": "Reemplazar por completo los fundamentos teóricos",
+                },
+                correct_option="A",
+                explanation="Separar un problema grande en subproblemas claros reduce errores y acelera el análisis.",
+            ),
+            QuestionSeedIn(
+                prompt=f"Al evaluar una solución propuesta en {clean_topic}, ¿qué criterio es prioritario?",
+                options={
+                    "A": "Que sea la más extensa aunque no resuelva el problema",
+                    "B": "Que cumpla el objetivo con precisión, claridad y evidencia verificable",
+                    "C": "Que utilice terminología compleja sin justificación",
+                    "D": "Que ignore el impacto en el contexto de uso",
+                },
+                correct_option="B",
+                explanation="Una buena solución se mide por su eficacia, claridad y respaldo frente al objetivo.",
+            ),
+            QuestionSeedIn(
+                prompt=f"¿Por qué es importante practicar con casos variados en '{clean_title}'?",
+                options={
+                    "A": "Para memorizar una única respuesta fija",
+                    "B": "Para evitar aplicar criterios propios",
+                    "C": "Para transferir el conocimiento a contextos nuevos y detectar patrones",
+                    "D": "Para reducir el tiempo de reflexión crítica",
+                },
+                correct_option="C",
+                explanation="La transferencia de aprendizaje ocurre cuando aplicas un concepto en escenarios distintos.",
+            ),
+            QuestionSeedIn(
+                prompt=f"¿Qué indica una buena autoevaluación antes de cerrar '{clean_title}'?",
+                options={
+                    "A": "Suponer que todo está dominado sin comprobarlo",
+                    "B": "Evitar preguntas que pongan a prueba los conceptos clave",
+                    "C": "Medir el avance solo por el tiempo frente a la pantalla",
+                    "D": f"Poder explicar con tus palabras los principios de {clean_topic} y resolver ejercicios",
+                },
+                correct_option="D",
+                explanation="Explicar un concepto con claridad y aplicarlo sin apoyo confirma que lo comprendiste.",
+            ),
+            QuestionSeedIn(
+                prompt=f"Cuando combinas teoría y práctica en {clean_topic}, ¿qué resultado obtienes?",
+                options={
+                    "A": "Mayor retención a largo plazo y criterio para tomar decisiones",
+                    "B": "Menor capacidad para resolver casos inéditos",
+                    "C": "Dependencia absoluta de guías paso a paso",
+                    "D": "Confusión permanente entre conceptos básicos",
+                },
+                correct_option="A",
+                explanation="La práctica activa consolida la memoria de largo plazo y fortalece el criterio técnico.",
+            ),
+            QuestionSeedIn(
+                prompt=f"¿Cuál es el siguiente paso lógico tras dominar los fundamentos de '{clean_title}'?",
+                options={
+                    "A": "Dejar de practicar indefinidamente",
+                    "B": f"Integrar lo aprendido en proyectos o niveles más avanzados de {clean_topic}",
+                    "C": "Descartar los principios básicos aprendidos",
+                    "D": "Evitar cualquier evaluación posterior",
+                },
+                correct_option="B",
+                explanation="Cada nivel sirve como base acumulativa para desafíos progresivamente más complejos.",
+            ),
+        ]
+        return bank[: max(count, len(bank))]
+
+    @classmethod
+    def ensure_min_questions(
+        cls, db: Session, level: CourseLevel, min_count: int = MIN_QUESTIONS_PER_LEVEL
+    ) -> list[LevelQuestion]:
+        """Completa hasta `min_count` preguntas con pista en niveles materializados de blueprint."""
+        if not level.rubric_id:
+            return level.questions
+
+        changed = False
+        for q in level.questions:
+            if not q.explanation or not q.explanation.strip():
+                q.explanation = (
+                    f"Revisa el objetivo principal de '{level.title}' y descarta las opciones que contradicen la práctica."
+                )
+                changed = True
+            if isinstance(q.options, dict) and "D" not in q.options and len(q.options) == 3:
+                q.options = {**q.options, "D": "Evitar la aplicación en escenarios reales"}
+                changed = True
+
+        if len(level.questions) < min_count:
+            existing_prompts = {q.prompt.strip().lower() for q in level.questions}
+            topic = level.course.topic if level.course else level.title
+            candidates = cls._build_level_questions(
+                topic=topic,
+                level_title=level.title,
+                objectives=level.learning_objectives or [],
+                count=min_count,
+            )
+            for cand in candidates:
+                if len(level.questions) >= min_count:
+                    break
+                if cand.prompt.strip().lower() in existing_prompts:
+                    continue
+                new_q = LevelQuestion(
+                    level_id=level.id,
+                    prompt=cand.prompt,
+                    options=cand.options,
+                    correct_option=cand.correct_option,
+                    explanation=cand.explanation,
+                )
+                level.questions.append(new_q)
+                existing_prompts.add(cand.prompt.strip().lower())
+                changed = True
+
+        if changed:
+            db.commit()
+            db.refresh(level)
+        return level.questions
 
     @classmethod
     def materialize_blueprint(cls, db: Session, user_ref: str, blueprint: CourseBlueprint) -> Course:
@@ -62,16 +259,11 @@ class LevelsService:
                             "created_at": datetime.now(timezone.utc),
                         },
                     )
-                obj = lvl.learning_objectives[0] if lvl.learning_objectives else lvl.title
-                starter_q = QuestionSeedIn(
-                    prompt=f"¿Cuál es el enfoque principal del nivel '{lvl.title}'?",
-                    options={
-                        "A": obj,
-                        "B": "Memorización sin práctica",
-                        "C": "Omitir la retroalimentación formativa",
-                    },
-                    correct_option="A",
-                    explanation=f"El objetivo central de este nivel es: {obj}.",
+                level_questions = cls._build_level_questions(
+                    topic=blueprint.topic,
+                    level_title=lvl.title,
+                    objectives=lvl.learning_objectives,
+                    count=cls.MIN_QUESTIONS_PER_LEVEL,
                 )
                 levels_in.append(
                     LevelSeedIn(
@@ -80,7 +272,7 @@ class LevelsService:
                         learning_objectives=lvl.learning_objectives,
                         passing_threshold=lvl.rubric.passing_threshold,
                         rubric_id=lvl.rubric.rubric_id,
-                        questions=[starter_q],
+                        questions=level_questions,
                     )
                 )
                 order += 1
@@ -89,6 +281,38 @@ class LevelsService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="El blueprint no contiene niveles para materializar",
             )
+
+        # Garantizar mínimo 10 lecciones de 10 preguntas cada una por tema materializado
+        base_rubric_id = levels_in[-1].rubric_id
+        existing_titles = {lvl.title.strip().lower() for lvl in levels_in}
+        for mod_label, lesson_label in cls._LESSON_EXPANSION_TEMPLATES:
+            if len(levels_in) >= cls.MIN_LEVELS_FOR_CERTIFICATE:
+                break
+            full_title = f"{mod_label} de {blueprint.topic}: {lesson_label} en {blueprint.topic}"
+            if full_title.strip().lower() in existing_titles:
+                continue
+            objectives = [
+                f"{lesson_label} aplicados a {blueprint.topic}",
+                f"Resolver casos prácticos de {blueprint.topic}",
+            ]
+            levels_in.append(
+                LevelSeedIn(
+                    order_index=order,
+                    title=full_title,
+                    learning_objectives=objectives,
+                    passing_threshold=70.0 if order <= 5 else 75.0,
+                    rubric_id=base_rubric_id,
+                    questions=cls._build_level_questions(
+                        topic=blueprint.topic,
+                        level_title=full_title,
+                        objectives=objectives,
+                        count=cls.MIN_QUESTIONS_PER_LEVEL,
+                    ),
+                )
+            )
+            existing_titles.add(full_title.strip().lower())
+            order += 1
+
         return LevelsRepository.create_course(
             db,
             user_ref,
@@ -100,10 +324,68 @@ class LevelsService:
             ),
         )
 
-    @staticmethod
-    def list_user_courses_tree(db: Session, user_ref: str) -> list[CourseTreeOut]:
+    @classmethod
+    def ensure_min_levels_for_course(
+        cls, db: Session, course: Course, min_levels: int = MIN_LEVELS_FOR_CERTIFICATE
+    ) -> None:
+        """Expande cursos materializados existentes con menos de 10 lecciones hasta 10 lecciones x 10 preguntas."""
+        if not course.levels or not any(lvl.rubric_id for lvl in course.levels):
+            return
+        if len(course.levels) >= min_levels:
+            return
+
+        base_rubric_id = next((lvl.rubric_id for lvl in reversed(course.levels) if lvl.rubric_id), None)
+        existing_titles = {lvl.title.strip().lower() for lvl in course.levels}
+        next_order = max(lvl.order_index for lvl in course.levels) + 1
+        added = False
+
+        for mod_label, lesson_label in cls._LESSON_EXPANSION_TEMPLATES:
+            if len(course.levels) >= min_levels:
+                break
+            full_title = f"{mod_label} de {course.topic}: {lesson_label} en {course.topic}"
+            if full_title.strip().lower() in existing_titles:
+                continue
+            objectives = [
+                f"{lesson_label} aplicados a {course.topic}",
+                f"Resolver casos prácticos de {course.topic}",
+            ]
+            new_lvl = CourseLevel(
+                course_id=course.id,
+                order_index=next_order,
+                title=full_title,
+                learning_objectives=objectives,
+                passing_threshold=70.0 if next_order <= 5 else 75.0,
+                rubric_id=base_rubric_id,
+            )
+            for q_seed in cls._build_level_questions(
+                topic=course.topic,
+                level_title=full_title,
+                objectives=objectives,
+                count=cls.MIN_QUESTIONS_PER_LEVEL,
+            ):
+                new_lvl.questions.append(
+                    LevelQuestion(
+                        prompt=q_seed.prompt,
+                        options=q_seed.options,
+                        correct_option=q_seed.correct_option,
+                        explanation=q_seed.explanation,
+                    )
+                )
+            course.levels.append(new_lvl)
+            existing_titles.add(full_title.strip().lower())
+            next_order += 1
+            added = True
+
+        if added:
+            db.commit()
+            db.refresh(course)
+
+    @classmethod
+    def list_user_courses_tree(cls, db: Session, user_ref: str) -> list[CourseTreeOut]:
         """Calcula desbloqueo secuencial POR CURSO (nunca global)."""
         courses = LevelsRepository.list_courses_for_user(db, user_ref)
+        for course in courses:
+            cls.ensure_min_levels_for_course(db, course)
         progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
 
         trees: list[CourseTreeOut] = []
@@ -160,6 +442,46 @@ class LevelsService:
             logger.warning("No se pudo otorgar puntos: %s", exc)
 
     @classmethod
+    async def _verify_rubric_approval(
+        cls,
+        user: AuthUser,
+        course: Course,
+        avg_score: float,
+        passed_levels: int,
+        total_questions: int,
+    ) -> tuple[bool, str]:
+        """Solicita aprobación final de rúbrica al servicio de evaluación antes de emitir certificado."""
+        settings = get_settings()
+        submission_summary = (
+            f"Cierre de curso '{course.title}' sobre {course.topic}. "
+            f"El estudiante completó y aprobó {passed_levels} lecciones estructuradas "
+            f"con {total_questions} preguntas evaluadas y un promedio global de {avg_score:.1f}%. "
+            f"Evidencia consolidada de comprensión conceptual, resolución práctica y transferencia aplicada."
+        )
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                r = await client.post(
+                    f"{settings.EVALUATION_URL}/api/v1/evaluation/evaluate-rubric",
+                    json={
+                        "course_id": course.id,
+                        "module_id": "final-certification",
+                        "level_id": course.levels[-1].id if course.levels else "final",
+                        "topic": course.topic,
+                        "submission_text": submission_summary,
+                    },
+                    headers=cls._headers(token=user.raw_token, api_key=settings.IA_LEVELS_TOKEN),
+                )
+                if r.status_code in (200, 201):
+                    data = r.json()
+                    approved = bool(data.get("objective_met") or data.get("passed"))
+                    summary = str(data.get("personalized_feedback") or data.get("feedback_summary") or "")
+                    return approved, summary
+                logger.warning("Revisión de rúbrica devolvió HTTP %s: %s", r.status_code, r.text[:200])
+        except Exception as exc:
+            logger.warning("No se pudo verificar aprobación de rúbrica: %s", exc)
+        return False, "No se obtuvo aprobación de la evaluación de rúbrica."
+
+    @classmethod
     async def _issue_certificate(cls, user: AuthUser, course: Course) -> str | None:
         settings = get_settings()
         student_name = user.username or user.email or user.user_ref
@@ -176,6 +498,7 @@ class LevelsService:
                 )
                 if r.status_code in (200, 201):
                     return r.json().get("certificate_code")
+                logger.warning("Emisión de certificado devolvió HTTP %s: %s", r.status_code, r.text[:200])
         except Exception as exc:
             logger.warning("No se pudo emitir certificado: %s", exc)
         return None
@@ -250,21 +573,61 @@ class LevelsService:
 
         certificate_code: str | None = None
         if course_completed:
-            completion, is_new = LevelsRepository.get_or_create_course_completion(
-                db, user.user_ref, level.course_id
-            )
-            if is_new:
-                await cls._award_points(
-                    user.user_ref, settings.POINTS_COURSE_BONUS, f"Curso completado: {level.course.title}"
-                )
-            if not completion.certificate_code:
-                certificate_code = await cls._issue_certificate(user, level.course)
-                if certificate_code:
-                    LevelsRepository.get_or_create_course_completion(
-                        db, user.user_ref, level.course_id, certificate_code=certificate_code
+            is_blueprint_course = any(lvl.rubric_id for lvl in level.course.levels)
+            meets_cert_policy = True
+            rubric_note = ""
+
+            if is_blueprint_course:
+                total_levels = len(level.course.levels)
+                level_q_counts = [
+                    db.query(LevelQuestion).filter(LevelQuestion.level_id == lvl.id).count()
+                    for lvl in level.course.levels
+                ]
+                min_q_in_course = min(level_q_counts) if level_q_counts else 0
+                if total_levels < cls.MIN_LEVELS_FOR_CERTIFICATE or min_q_in_course < cls.MIN_QUESTIONS_PER_LEVEL:
+                    meets_cert_policy = False
+                    rubric_note = (
+                        f" Para obtener certificado se requieren al menos {cls.MIN_LEVELS_FOR_CERTIFICATE} lecciones "
+                        f"de {cls.MIN_QUESTIONS_PER_LEVEL} preguntas cada una."
                     )
-            else:
-                certificate_code = completion.certificate_code
+                else:
+                    scores = [
+                        float(progress_map[lvl.id].score)
+                        for lvl in level.course.levels
+                        if lvl.id in progress_map
+                    ]
+                    avg_score = sum(scores) / len(scores) if scores else score
+                    rubric_approved, rubric_summary = await cls._verify_rubric_approval(
+                        user=user,
+                        course=level.course,
+                        avg_score=avg_score,
+                        passed_levels=total_levels,
+                        total_questions=sum(level_q_counts),
+                    )
+                    if not rubric_approved:
+                        meets_cert_policy = False
+                        rubric_note = (
+                            f" Certificado pendiente de aprobación de rúbrica. {rubric_summary}".rstrip()
+                        )
+
+            if meets_cert_policy:
+                completion, is_new = LevelsRepository.get_or_create_course_completion(
+                    db, user.user_ref, level.course_id
+                )
+                if is_new:
+                    await cls._award_points(
+                        user.user_ref, settings.POINTS_COURSE_BONUS, f"Curso completado: {level.course.title}"
+                    )
+                if not completion.certificate_code:
+                    certificate_code = await cls._issue_certificate(user, level.course)
+                    if certificate_code:
+                        LevelsRepository.get_or_create_course_completion(
+                            db, user.user_ref, level.course_id, certificate_code=certificate_code
+                        )
+                else:
+                    certificate_code = completion.certificate_code
+            elif rubric_note:
+                feedback = f"{feedback}{rubric_note}"
 
         return EvaluateLevelOut(
             level_id=level.id,

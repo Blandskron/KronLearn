@@ -25,9 +25,9 @@ export class PreguntasPage implements OnInit {
   private tokens = tokenStore();
   private toast = inject(ToastService);
 
-  nivelId = signal<number | null>(null);
+  nivelId = signal<string | null>(null);
   preguntas = signal<Pregunta[]>([]);
-  respuestas = signal<Record<number, string>>({});
+  respuestas = signal<Record<string, string>>({});
   cargando = signal<boolean>(true);
   enviando = signal<boolean>(false); // 🟢 NUEVO ESTADO DE CARGA AL ENVIAR
   segmento = signal<string | null>(null);
@@ -39,7 +39,7 @@ export class PreguntasPage implements OnInit {
   feedbackData = signal<FeedbackData | null>(null);
 
   ngOnInit() {
-    const nivelId = Number(this.route.snapshot.paramMap.get('id'));
+    const nivelId = this.route.snapshot.paramMap.get('id');
     if (!nivelId) {
       this.router.navigate(['/dashboard']);
       return;
@@ -57,12 +57,7 @@ export class PreguntasPage implements OnInit {
 
     this.profileApi.getMyProfile().subscribe({
       next: async (profile: Profile) => {
-        if (!profile?.segment) {
-          this.router.navigate(['/profile/init']);
-          return;
-        }
-
-        const segmentLower = profile.segment.toLowerCase();
+        const segmentLower = (profile?.segment || 'alfa').toLowerCase();
         this.segmento.set(segmentLower);
 
         await this.cargarPreguntas(segmentLower);
@@ -89,8 +84,8 @@ export class PreguntasPage implements OnInit {
     }
   }
 
-  seleccionar(preguntaId: number, opcion: string) {
-    this.respuestas.update((r) => ({ ...r, [preguntaId]: opcion }));
+  seleccionar(preguntaId: string | number, opcion: string) {
+    this.respuestas.update((r) => ({ ...r, [String(preguntaId)]: opcion }));
   }
 
   obtenerRespuesta(p: Pregunta, opcion: string): string {
@@ -135,7 +130,7 @@ export class PreguntasPage implements OnInit {
     const payload = {
       nivel_id: nivelId,
       respuestas: Object.entries(this.respuestas()).map(([pid, seleccionada]) => ({
-        pregunta_id: Number(pid),
+        pregunta_id: pid,
         seleccionada,
         correcta: '',
       })),

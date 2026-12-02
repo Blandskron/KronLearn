@@ -237,3 +237,80 @@ def test_levels_security_locked_and_duplicate_answers(tmp_path, monkeypatch):
             },
         )
         assert dup_resp.status_code == 400
+
+
+def test_materialize_blueprint_generates_min_10_questions_with_hints(tmp_path, monkeypatch):
+    import importlib
+    import app.core.security as sec_mod
+    import app.api.v1.levels as levels_mod
+    import app.main as main_mod
+
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    importlib.reload(sec_mod)
+    importlib.reload(levels_mod)
+    importlib.reload(main_mod)
+    app = main_mod.app
+    headers = {"Authorization": f"Bearer {token}"}
+
+    blueprint_payload = {
+        "user_ref": "user-88",
+        "topic": "Finanzas Personales",
+        "title": "Ruta Personalizada: Finanzas Personales",
+        "description": "Curso práctico de presupuesto e inversión",
+        "target_profile_id": "prof-fin-1",
+        "learning_outcomes": ["Dominar presupuesto personal", "Construir un fondo de emergencia"],
+        "modules": [
+            {
+                "order": 1,
+                "title": "Módulo 1: Fundamentos",
+                "description": "Fundamentos prácticos de presupuesto",
+                "levels": [
+                    {
+                        "order": 1,
+                        "title": "Presupuesto Inteligente",
+                        "learning_objectives": ["Aplicar la regla 50/30/20", "Construir un fondo de emergencia"],
+                        "activities": [
+                            {
+                                "title": "Taller de presupuesto",
+                                "kind": "practice",
+                                "instructions": "Clasifica tus ingresos mensuales con la regla 50/30/20.",
+                            }
+                        ],
+                        "rubric": {
+                            "rubric_id": "rub-fin-1",
+                            "title": "Rúbrica Presupuesto",
+                            "passing_threshold": 70.0,
+                            "evaluation_methodology": "quiz_auto",
+                            "criteria": [
+                                {
+                                    "name": "Comprensión",
+                                    "description": "Domina los conceptos clave del nivel",
+                                    "weight": 1.0,
+                                    "levels": [
+                                        {"label": "Inicial", "score": 50.0, "description": "Comprensión parcial"},
+                                        {"label": "Logrado", "score": 100.0, "description": "Comprensión completa"},
+                                    ],
+                                }
+                            ],
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+
+    with TestClient(app) as client:
+        mat = client.post("/api/v1/levels/courses/materialize", headers=headers, json=blueprint_payload)
+        assert mat.status_code == 201
+        levels = mat.json()["levels"]
+        assert len(levels) >= 10
+        lvl_id = levels[0]["id"]
+
+        qs_resp = client.get(f"/api/v1/levels/{lvl_id}/questions", headers=headers)
+        assert qs_resp.status_code == 200
+        qs = qs_resp.json()
+        assert len(qs) >= 10
+        for q in qs:
+            assert "correct_option" not in q
+            assert q.get("hint") and len(q["hint"].strip()) > 10
+            assert set(q["options"].keys()) == {"A", "B", "C", "D"}

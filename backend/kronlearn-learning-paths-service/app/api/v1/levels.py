@@ -89,7 +89,7 @@ def get_level_questions(
     if not level:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nivel no encontrado")
     LevelsService.ensure_level_accessible(db, user.user_ref, level)
-    return level.questions
+    return LevelsService.ensure_min_questions(db, level)
 
 
 @router.post("/levels/evaluate", response_model=EvaluateLevelOut)

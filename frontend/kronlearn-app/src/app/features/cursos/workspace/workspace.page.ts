@@ -293,7 +293,7 @@ export class CourseWorkspacePage implements OnInit {
     this.focusMode.update((v) => !v);
   }
 
-  openAssessment(nivelId: number): void {
+  openAssessment(nivelId: string | number): void {
     void this.router.navigate(['/cursos/niveles', nivelId, 'preguntas']);
   }
 }

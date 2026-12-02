@@ -24,11 +24,10 @@ export class ListPage implements OnInit {
 
       const data = await this.api.getCursos(perfilSegmento);
 
-      // ✅ procesar estados superado/bloqueado
-      const cursosProcesados = data.map((c, i) => {
-        const completado = c.niveles.every((n) => n.superado);
-        const bloqueado = i === 0 ? false : !data[i - 1].niveles.every((n) => n.superado);
-        return { ...c, superado: completado, bloqueado };
+      // ✅ procesar estados superado (cada curso independiente está disponible)
+      const cursosProcesados = data.map((c) => {
+        const completado = c.niveles.length > 0 && c.niveles.every((n) => n.superado);
+        return { ...c, superado: completado, bloqueado: false };
       });
 
       this.cursos.set(cursosProcesados);

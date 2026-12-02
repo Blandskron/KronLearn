@@ -1,5 +1,6 @@
 """Motor asíncrono de Motor de Evaluación (Evaluación por Rúbricas y Seguimiento)."""
 
+from datetime import datetime, timezone
 import json
 import logging
 
@@ -12,6 +13,7 @@ from kronlearn_shared.contracts import (
 )
 from kronlearn_shared.observability import get_trace_id
 from pydantic import BaseModel
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -200,6 +202,22 @@ class EvaluationAIService:
             personalized_feedback=env.personalized_feedback,
             adaptations=env.adaptations,
         )
+
+        if inspect(db.get_bind()).has_table("rubrics"):
+            db.execute(
+                text(
+                    "INSERT INTO rubrics (id, title, passing_threshold, evaluation_methodology, created_at) "
+                    "VALUES (:id, :title, :passing_threshold, :evaluation_methodology, :created_at) "
+                    "ON CONFLICT (id) DO NOTHING"
+                ),
+                {
+                    "id": rubric.rubric_id,
+                    "title": rubric.title,
+                    "passing_threshold": rubric.passing_threshold,
+                    "evaluation_methodology": rubric.evaluation_methodology,
+                    "created_at": datetime.now(timezone.utc),
+                },
+            )
 
         EvaluationRepository.save_evaluation(
             db=db,

@@ -24,6 +24,7 @@ def list_training(
     db: Session = Depends(get_db),
     _user: AuthUser = Depends(get_current_user),
 ):
+    QuickTrainingRepository.ensure_default_seeded(db)
     return QuickTrainingRepository.list_active(db, topic=topic, limit=limit, offset=offset)
 
 
@@ -33,6 +34,7 @@ def get_random_training(
     db: Session = Depends(get_db),
     _user: AuthUser = Depends(get_current_user),
 ):
+    QuickTrainingRepository.ensure_default_seeded(db)
     item = QuickTrainingRepository.get_random_active(db, topic=topic)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sin ejercicios disponibles")

@@ -7,7 +7,7 @@ import { tokenStore } from '../../core/auth/token.store';
 
 // === Tipos ===
 export interface Nivel {
-  id: number;
+  id: string | number;
   nombre: string;
   descripcion: string | null;
   orden: number;
@@ -16,7 +16,7 @@ export interface Nivel {
 }
 
 export interface Curso {
-  id: number;
+  id: string | number;
   nombre: string;
   segmento: 'Alfa' | 'Beta' | 'Gamma';
   descripcion: string | null;
@@ -26,7 +26,7 @@ export interface Curso {
 }
 
 export interface Pregunta {
-  id: number;
+  id: string | number;
   pregunta: string;
   competencia: string;
   respuesta_a: string;
@@ -37,9 +37,9 @@ export interface Pregunta {
 }
 
 export interface EvaluacionPayload {
-  nivel_id: number;
+  nivel_id: string | number;
   respuestas: {
-    pregunta_id: number;
+    pregunta_id: string | number;
     seleccionada: string;
     correcta: string;
   }[];
@@ -104,35 +104,73 @@ export class CursosApi {
   }
 
   /**
-   * 🔹 Obtener preguntas aleatorias de un nivel
-   * GET /api/v1/niveles/{nivel_id}/preguntas?segmento=alfa&cantidad=30
+   * 🔹 Obtener preguntas de un nivel
+   * GET /api/v1/levels/{nivel_id}/questions
    */
   async getPreguntas(
-    nivelId: number,
-    segmento: string,
-    cantidad = 30
+    nivelId: string | number,
+    _segmento: string,
+    _cantidad = 30
   ): Promise<Pregunta[]> {
-    return firstValueFrom(
-      this.http.get<Pregunta[]>(
-        `${this.BASE}/niveles/${nivelId}/preguntas?segmento=${segmento}&cantidad=${cantidad}`,
-        { headers: this.headers() }
-      )
+    const raw = await firstValueFrom(
+      this.http.get<
+        Array<{
+          id: string;
+          level_id: string;
+          prompt: string;
+          options: Record<string, string>;
+          hint?: string;
+          explanation?: string;
+        }>
+      >(`${this.BASE}/levels/${nivelId}/questions`, { headers: this.headers() })
     );
+    return raw.map((q) => ({
+      id: q.id,
+      pregunta: q.prompt,
+      competencia: 'Evaluación de Nivel',
+      respuesta_a: q.options['A'] ?? q.options['a'] ?? '',
+      respuesta_b: q.options['B'] ?? q.options['b'] ?? '',
+      respuesta_c: q.options['C'] ?? q.options['c'] ?? '',
+      respuesta_d: q.options['D'] ?? q.options['d'] ?? '',
+      idea:
+        q.hint?.trim() ||
+        q.explanation?.trim() ||
+        'Analiza el objetivo principal de este nivel y descarta las opciones que contradicen la práctica.',
+    }));
   }
 
   /**
-   * 🔹 Evaluar nivel
-   * POST /api/v1/niveles/evaluar
+   * 🔹 Evaluar nivel en servidor
+   * POST /api/v1/levels/evaluate
    */
   async enviarEvaluacion(
     payload: EvaluacionPayload
   ): Promise<EvaluacionResponse> {
-    return firstValueFrom(
-      this.http.post<EvaluacionResponse>(
-        `${this.BASE}/niveles/evaluar`,
-        payload,
+    const res = await firstValueFrom(
+      this.http.post<{
+        level_id: string;
+        score: number;
+        threshold: number;
+        passed: boolean;
+        feedback: string;
+      }>(
+        `${this.BASE}/levels/evaluate`,
+        {
+          level_id: String(payload.nivel_id),
+          answers: payload.respuestas.map((r) => ({
+            question_id: String(r.pregunta_id),
+            selected_option: r.seleccionada.toUpperCase(),
+          })),
+        },
         { headers: this.headers() }
       )
     );
+    return {
+      nivel_id: Number(res.level_id) || 0,
+      superado: res.passed,
+      feedback: res.feedback,
+      score: res.score,
+      threshold: res.threshold,
+    };
   }
 }

@@ -109,6 +109,7 @@ services:
       CORS_ALLOW_ORIGINS: http://localhost:4200
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
       IA_LEVELS_TOKEN: ${IA_LEVELS_TOKEN:-}
+      EVALUATION_URL: http://evaluation:8006
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
@@ -205,6 +206,7 @@ services:
       POSTGRES_HOST: postgres
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }

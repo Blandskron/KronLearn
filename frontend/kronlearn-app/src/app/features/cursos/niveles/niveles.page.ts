@@ -17,17 +17,16 @@ export class NivelesPage implements OnInit {
 
   curso = signal<Curso | null>(null);
 
-    async ngOnInit() {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+  async ngOnInit() {
+    const id = this.route.snapshot.paramMap.get('id');
     const perfilSegmento =
-        localStorage.getItem('perfil_segmento')?.toLowerCase() || 'alfa';
+      (typeof window !== 'undefined' ? localStorage.getItem('perfil_segmento')?.toLowerCase() : null) || 'alfa';
 
     const cursos = await this.api.getCursos(perfilSegmento);
-    this.curso.set(cursos.find((c) => c.id === id) || null);
-    }
+    this.curso.set(cursos.find((c) => String(c.id) === String(id)) || null);
+  }
 
-
-  openPreguntas(nivelId: number) {
+  openPreguntas(nivelId: string | number) {
     this.router.navigate(['/cursos/niveles', nivelId, 'preguntas']);
   }
 }

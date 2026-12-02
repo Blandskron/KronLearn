@@ -106,9 +106,20 @@ export class ActividadPlayPage implements OnInit {
     this.evaluatePicked(option);
   }
 
-  private evaluatePicked(picked: Option) {
-    const isCorrect =
-      picked.key.toUpperCase() === this.current.correct_option.toUpperCase();
+  private async evaluatePicked(picked: Option) {
+    let isCorrect = false;
+    try {
+      if (this.current.correct_option) {
+        isCorrect = picked.key.toUpperCase() === this.current.correct_option.toUpperCase();
+      } else {
+        const res = await this.api.checkAnswer(this.current.id, picked.key);
+        isCorrect = res.correct;
+      }
+    } catch (err) {
+      console.error('❌ Error al validar respuesta', err);
+      this.feedback.set('⚠️ No se pudo validar tu respuesta. Intenta nuevamente.');
+      return;
+    }
 
     if (isCorrect) {
       this.feedback.set('🎉 ¡Excelente! Respuesta correcta.');

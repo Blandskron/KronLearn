@@ -95,6 +95,7 @@ def test_curriculum_course_design_review_and_training(tmp_path, monkeypatch):
         course = r_design.json()
         assert course["topic"] == "Diseño UX/UI"
         assert len(course["modules"]) == 2
+        assert sum(len(m["levels"]) for m in course["modules"]) >= 10
         assert course["trace_id"] == "trace-kur-1"
 
         # 2. Listar cursos diseñados
@@ -141,3 +142,32 @@ def test_curriculum_course_design_review_and_training(tmp_path, monkeypatch):
         assert r_ans.status_code == 200
         assert r_ans.json()["correct"] is True
         assert r_ans.json()["correct_option"] == "B"
+
+
+def test_training_auto_seeds_when_empty(tmp_path, monkeypatch):
+    import importlib
+    import app.core.security as sec_mod
+    import app.api.v1.training as training_mod
+    import app.main as main_mod
+
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    importlib.reload(sec_mod)
+    importlib.reload(training_mod)
+    importlib.reload(main_mod)
+    app = main_mod.app
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with TestClient(app) as client:
+        res = client.get("/api/v1/training/", headers=headers)
+        assert res.status_code == 200
+        items = res.json()
+        assert len(items) >= 6
+        assert all("correct_option" not in item for item in items)
+        first = items[0]
+        ans = client.post(
+            f"/api/v1/training/{first['id']}/answer",
+            headers=headers,
+            json={"selected_option": "A"},
+        )
+        assert ans.status_code == 200
+        assert "correct" in ans.json()

@@ -56,14 +56,15 @@ export class MisCertificacionesPage implements OnInit {
 
       // Mapear códigos de certificados por nombre de curso y almacenar en billetera
       this.issuedCertificates.set(userCertificates);
+      this.certificateCodes.clear();
       userCertificates.forEach(cert => {
         this.certificateCodes.set(cert.course_name, cert.certificate_code);
+        this.certificateCodes.set(cert.course_name.trim().toLowerCase(), cert.certificate_code);
       });
 
-      const certificacionesProcesadas = data.map((c, i, arr) => {
-        const superado = c.niveles.every((n) => n.superado);
-        const bloqueado = i === 0 ? false : !arr[i - 1].niveles.every((n) => n.superado);
-        return { ...c, superado, bloqueado };
+      const certificacionesProcesadas = data.map((c) => {
+        const superado = c.niveles.length >= 10 && c.niveles.every((n) => n.superado);
+        return { ...c, superado, bloqueado: false };
       });
 
       this.certificaciones.set(certificacionesProcesadas);
@@ -85,7 +86,7 @@ export class MisCertificacionesPage implements OnInit {
     this.router.navigate(['/dashboard']);
   }
 
-  goToCursoDetalle(certificacionId: number) {
+  goToCursoDetalle(certificacionId: string | number) {
     this.router.navigate(['/cursos', certificacionId, 'niveles']);
   }
 
@@ -100,25 +101,28 @@ export class MisCertificacionesPage implements OnInit {
     return Math.round((completados / total) * 100);
   }
 
-  verDiploma(certificacionId: number) {
+  verDiploma(certificacionId: string | number) {
     // Buscar la certificación por ID para obtener su nombre
-    const cert = this.certificaciones().find(c => c.id === certificacionId);
+    const cert = this.certificaciones().find(c => String(c.id) === String(certificacionId));
     if (!cert) {
       this.toast.error('No se encontró la certificación.');
       return;
     }
 
-    // Construir el nombre del curso con el formato: "Nombre - Segmento"
-    // Capitalizar la primera letra del segmento
     const segmentoCapitalizado = cert.segmento.charAt(0).toUpperCase() + cert.segmento.slice(1).toLowerCase();
-    const courseName = `${cert.nombre} - ${segmentoCapitalizado}`;
+    const courseNameWithSegment = `${cert.nombre} - ${segmentoCapitalizado}`;
 
-    // Buscar el código del certificado usando el nombre completo del curso
-    const certificateCode = this.certificateCodes.get(courseName);
+    // Buscar el código por título exacto del curso o con sufijo de segmento (case-insensitive)
+    const certificateCode =
+      this.certificateCodes.get(cert.nombre) ||
+      this.certificateCodes.get(cert.nombre.trim().toLowerCase()) ||
+      this.certificateCodes.get(courseNameWithSegment) ||
+      this.certificateCodes.get(courseNameWithSegment.trim().toLowerCase());
+
     if (!certificateCode) {
-      this.toast.error('No se encontró el código del certificado.');
-      console.error(`No se encontró certificado para: ${courseName}`);
-      console.error('Certificados disponibles:', Array.from(this.certificateCodes.keys()));
+      this.toast.error(
+        'Aún no tienes certificado emitido para este curso. Completa las 10 lecciones (10 preguntas c/u) y obtén aprobación de rúbrica.'
+      );
       return;
     }
 

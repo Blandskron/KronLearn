@@ -48,12 +48,13 @@ class CourseTreeOut(BaseModel):
 class QuestionPublicOut(BaseModel):
     """Pregunta sin exponer correct_option al cliente."""
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: str
     level_id: str
     prompt: str
     options: dict[str, str]
+    hint: str = Field(default="", validation_alias="explanation")
 
 
 class AnswerSubmissionIn(BaseModel):
