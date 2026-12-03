@@ -9,6 +9,7 @@ class CertificateBase(BaseModel):
 
 
 class CertificateCreate(CertificateBase):
+    user_ref: str | None = Field(default=None, min_length=1, max_length=128)
     certificate_type: Literal["completion", "achievement", "competency", "mastery"] | None = None
     discipline: str | None = Field(default=None, max_length=128)
     difficulty_level: str | None = Field(default=None, max_length=64)
@@ -19,12 +20,13 @@ class CertificateCreate(CertificateBase):
     rubric_version: str | None = Field(default=None, max_length=32)
     evaluation_score: float | None = Field(default=None, ge=0, le=100)
     duration_hours: float | None = Field(default=None, gt=0)
-    competencies: list[str] = Field(default_factory=list)
+    competencies: list[str] = Field(default_factory=list, max_length=12)
     idempotency_key: str | None = Field(default=None, max_length=128)
 
 
 class CertificatePublic(CertificateBase):
     id: int
+    user_ref: str | None = None
     certificate_code: str
     issued_at: datetime
     pdf_url: str | None = None
@@ -35,9 +37,11 @@ class CertificatePublic(CertificateBase):
     discipline: str | None = None
     difficulty_level: str | None = None
     language: str = "es"
+    course_id: str | None = None
     template_version: str = "2.0.0"
     integrity_sha256: str | None = None
     revoked_at: datetime | None = None
+    revocation_reason: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

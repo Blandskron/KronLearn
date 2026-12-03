@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterModule } from '@angular/router';
 import {
+  Award,
   Bell,
   BookOpen,
   BrainCircuit,
@@ -38,6 +39,7 @@ import { ThemeService } from '../../../design-system';
 })
 export class TopbarComponent implements OnInit {
   readonly icons = {
+    Award,
     Home,
     BookOpen,
     BrainCircuit,

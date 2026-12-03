@@ -22,6 +22,11 @@
         <span class="kl-nav-label">Cursos</span>
       </button>
 
+      <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/mis-certificaciones']" title="Mis Certificados" aria-label="Ir a Mis Certificados">
+        <lucide-icon [img]="icons.Award" [size]="17" />
+        <span class="kl-nav-label">Certificados</span>
+      </button>
+
       <button type="button" class="home-btn kl-nav-btn" (click)="goToEntrenamiento()" title="Ir a Práctica" aria-label="Ir a Práctica">
         <lucide-icon [img]="icons.BrainCircuit" [size]="17" />
         <span class="kl-nav-label">Práctica</span>
@@ -114,6 +119,12 @@
       <button type="button" [routerLink]="['/cursos/list']" (click)="closeBurgerMenu()">
         <lucide-icon [img]="icons.BookOpen" [size]="18" />
         <span>Cursos</span>
+      </button>
+    </li>
+    <li>
+      <button type="button" [routerLink]="['/mis-certificaciones']" (click)="closeBurgerMenu()">
+        <lucide-icon [img]="icons.Award" [size]="18" />
+        <span>Certificados</span>
       </button>
     </li>
     <li>

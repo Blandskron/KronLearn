@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 7
-    assert revs[0].revision == "0007_activities_flashcards"
+    assert len(revs) == 8
+    assert revs[0].revision == "0008_cert_credentials_audit"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -41,6 +41,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "ai_provider_configs" in tables_after_up
     assert "courses" in tables_after_up
     assert "certificates" in tables_after_up
+    assert "certificate_credentials" in tables_after_up
+    assert "certificate_audit_events" in tables_after_up
     assert "consent_records" in tables_after_up
     assert "dsar_requests" in tables_after_up
     assert "user_flashcard_progress" in tables_after_up
@@ -51,10 +53,11 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "notifications" in tables_after_up
     assert "user_points" in tables_after_up
 
-    # Rollback to 0006 and back to head, then full rollback to base
+    # Rollback to 0007 and back to head, then full rollback to base
     command.downgrade(cfg, "-1")
     tables_after_down1 = set(inspect(engine).get_table_names())
-    assert "user_flashcard_progress" not in tables_after_down1
+    assert "certificate_credentials" not in tables_after_down1
+    assert "certificate_audit_events" not in tables_after_down1
     assert "dsar_requests" in tables_after_down1
 
     command.upgrade(cfg, "head")

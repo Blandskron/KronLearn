@@ -50,6 +50,7 @@ def create_internal_or_admin_dependency(
     public_key_path_provider: Callable[[], str | None],
     valid_keys_provider: Callable[[], Iterable[str | None]],
     allowed_roles: tuple[str, ...] = ("admin", "instructor", "issuer"),
+    public_key_pem_provider: Callable[[], str | None] | None = None,
 ) -> Callable:
     """Permite acceso a llamadas internas con X-API-KEY válida o JWT RS256 con rol privilegiado."""
 
@@ -63,13 +64,16 @@ def create_internal_or_admin_dependency(
         )
 
         if credentials and credentials.credentials:
-            pk_path = public_key_path_provider()
-            if not pk_path:
-                if is_internal:
-                    return AuthUser(user_ref="internal-service", scopes=["internal"])
-                raise RuntimeError("Debe configurar JWT_PUBLIC_KEY_PATH")
+            pem = public_key_pem_provider() if public_key_pem_provider else None
+            if not pem:
+                pk_path = public_key_path_provider()
+                if not pk_path:
+                    if is_internal:
+                        return AuthUser(user_ref="internal-service", scopes=["internal"])
+                    raise RuntimeError("Debe configurar JWT_PUBLIC_KEY_PATH o JWT_PUBLIC_KEY")
+                pem = load_public_key_cached(pk_path)
             try:
-                user = decode_rs256_token(credentials.credentials, load_public_key_cached(pk_path))
+                user = decode_rs256_token(credentials.credentials, pem)
             except HTTPException:
                 if is_internal:
                     return AuthUser(user_ref="internal-service", scopes=["internal"])

@@ -1,5 +1,7 @@
-"""Renderizador HTML seguro con Jinja2 autoescape, i18n y QR SVG."""
+"""Renderizador HTML seguro con Jinja2 autoescape, CSS inline cacheado, i18n y QR SVG."""
 
+from datetime import datetime, timezone
+from functools import lru_cache
 import json
 import os
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -23,11 +25,36 @@ _env = Environment(
 _template = _env.get_template("certificate_template.html")
 
 
-def _read_svg(path: str) -> str:
+@lru_cache(maxsize=8)
+def _read_text_cached(path: str) -> str:
     if not os.path.exists(path):
         return ""
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+@lru_cache(maxsize=1)
+def _load_inline_css() -> str:
+    styles_dir = os.path.join(TEMPLATES_DIR, "styles")
+    parts = [
+        _read_text_cached(os.path.join(styles_dir, name))
+        for name in ("base.css", "layout.css", "sections.css")
+    ]
+    return "\n".join(p for p in parts if p)
+
+
+def _resolve_render_status(credential: CertificateCredential | None) -> str:
+    if not credential:
+        return "valid"
+    if credential.status in ("revoked", "redacted"):
+        return credential.status
+    if credential.expires_at:
+        exp = credential.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp < datetime.now(timezone.utc):
+            return "expired"
+    return credential.status or "valid"
 
 
 def render_certificate_html(
@@ -37,7 +64,7 @@ def render_certificate_html(
     lang: str | None = None,
     theme: str = "light",
 ) -> str:
-    """Renderiza el HTML del certificado A4 horizontal con Jinja2 y autoescape."""
+    """Renderiza el HTML autocontenido del certificado A4 horizontal con Jinja2 y autoescape."""
     resolved_lang = (lang or (credential.language if credential else "es") or "es").lower()
     if resolved_lang not in ("es", "en"):
         resolved_lang = "es"
@@ -47,7 +74,7 @@ def render_certificate_html(
     cert_type = credential.certificate_type if credential else "completion"
     type_title = t.get(f"type_{cert_type}", t["type_completion"])
     lead = t.get(f"{cert_type}_lead", t["completion_lead"])
-    status = credential.status if credential else "valid"
+    status = _resolve_render_status(credential)
     status_label = t.get(f"status_{status}", t["status_valid"])
 
     competencies: list[str] = []
@@ -66,6 +93,7 @@ def render_certificate_html(
     return _template.render(
         lang=resolved_lang,
         theme=resolved_theme,
+        inline_css=_load_inline_css(),
         t=t,
         cert_type_title=type_title,
         achievement_lead=lead,
@@ -83,7 +111,7 @@ def render_certificate_html(
         competencies=competencies,
         integrity_sha256=credential.integrity_sha256 if credential else None,
         verify_url=verify_url,
-        logo_svg=_read_svg(os.path.join(settings.STATIC_DIR, "logo.svg")),
-        seal_svg=_read_svg(os.path.join(ASSETS_DIR, "seal.svg")),
+        logo_svg=_read_text_cached(os.path.join(settings.STATIC_DIR, "logo.svg")),
+        seal_svg=_read_text_cached(os.path.join(ASSETS_DIR, "seal.svg")),
         qr_svg=generate_qr_svg(verify_url),
     )

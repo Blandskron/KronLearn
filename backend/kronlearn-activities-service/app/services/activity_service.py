@@ -178,10 +178,22 @@ class ActivityService:
             degraded.append("certificates")
 
         points = points_res.data
+        valid_certs = [
+            c for c in (certs_res.data or []) if isinstance(c, dict) and c.get("valid", True) and c.get("certificate_code")
+        ]
         items: list[AchievementItemOut] = []
         for idx, tier_name in enumerate(MASTERY_TIERS, start=1):
             req_points = idx * settings.POINTS_PER_TIER
             unlocked = points >= req_points
+            matched_cert = next(
+                (
+                    c
+                    for c in valid_certs
+                    if tier_name.lower() in str(c.get("course_name", "")).lower()
+                    or tier_name.lower() in str(c.get("discipline", "")).lower()
+                ),
+                None,
+            )
             items.append(
                 AchievementItemOut(
                     level=idx,
@@ -189,8 +201,8 @@ class ActivityService:
                     required_points=req_points,
                     unlocked=unlocked,
                     badge_code=f"BADGE-TIER-{idx}-{tier_name.upper()}" if unlocked else None,
-                    certificate_issued=False,
-                    certificate_code=None,
+                    certificate_issued=matched_cert is not None,
+                    certificate_code=matched_cert.get("certificate_code") if matched_cert else None,
                 )
             )
         return AchievementsOut(points=points, achievements=items, degraded_services=degraded)

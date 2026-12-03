@@ -34,7 +34,11 @@
     } @else if (certificate(); as cert) {
       <article class="preview" style="margin-top: 1rem; display: grid; gap: 0.75rem;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-          <kl-badge tone="emerald">Certificado Válido</kl-badge>
+          @if (cert.status === 'revoked' || cert.valid === false) {
+            <kl-badge tone="gold">{{ cert.status === 'expired' ? 'Expirado' : 'Revocado' }}</kl-badge>
+          } @else {
+            <kl-badge tone="emerald">Certificado Válido</kl-badge>
+          }
           <code>{{ cert.certificate_code }}</code>
         </div>
         <h2 style="margin: 0;">{{ cert.course_name }}</h2>

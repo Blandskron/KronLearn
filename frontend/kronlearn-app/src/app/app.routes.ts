@@ -12,6 +12,7 @@ export const routes: Routes = [
   { path: 'forgot-password', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/reset/forgot-password.page').then(m => m.ForgotPasswordPage) },
   { path: 'reset-password', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/reset/reset-password.page').then(m => m.ResetPasswordPage) },
   { path: 'verify', loadComponent: () => import('./features/public-verify/public-verify.page').then(m => m.PublicVerifyPage) },
+  { path: 'verify/:code', loadComponent: () => import('./features/public-verify/public-verify.page').then(m => m.PublicVerifyPage) },
   { path: 'u/:handle', loadComponent: () => import('./features/portfolio/public-portfolio.page').then(m => m.PublicPortfolioPage) },
 
   // Autenticado

@@ -587,18 +587,31 @@ class LevelsService:
         return False, "No se obtuvo aprobación de la evaluación de rúbrica."
 
     @classmethod
-    async def _issue_certificate(cls, user: AuthUser, course: Course) -> str | None:
+    async def _issue_certificate(
+        cls,
+        user: AuthUser,
+        course: Course,
+        evaluation_score: float | None = None,
+    ) -> str | None:
         settings = get_settings()
         student_name = user.username or user.email or user.user_ref
+        score_val = round(float(evaluation_score), 2) if evaluation_score is not None else None
+        cert_type = "achievement" if score_val is not None and score_val >= 70.0 else "completion"
+        payload = {
+            "user_ref": user.user_ref,
+            "student_name": student_name,
+            "course_name": course.title,
+            "discipline": course.topic,
+            "course_id": course.id,
+            "certificate_type": cert_type,
+            "evaluation_score": score_val,
+            "idempotency_key": f"course:{course.id}:user:{user.user_ref}",
+        }
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 r = await client.post(
                     f"{settings.CERTIFICATES_URL}/certificates/",
-                    json={
-                        "student_name": student_name,
-                        "course_name": course.title,
-                        "topic": course.topic,
-                    },
+                    json=payload,
                     headers=cls._headers(token=user.raw_token, api_key=cls._internal_api_key(settings)),
                 )
                 if r.status_code in (200, 201):
@@ -724,7 +737,11 @@ class LevelsService:
                         user.user_ref, settings.POINTS_COURSE_BONUS, f"Curso completado: {level.course.title}"
                     )
                 if not completion.certificate_code:
-                    certificate_code = await cls._issue_certificate(user, level.course)
+                    certificate_code = await cls._issue_certificate(
+                        user,
+                        level.course,
+                        evaluation_score=avg_score if "avg_score" in locals() else score,
+                    )
                     if certificate_code:
                         LevelsRepository.get_or_create_course_completion(
                             db, user.user_ref, level.course_id, certificate_code=certificate_code

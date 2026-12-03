@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { LucideAngularModule, ShieldAlert, Activity, Award, GitBranch, CheckCircle2 } from 'lucide-angular';
 import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent, StateViewComponent } from '../../design-system';
 import { ENV_SERVICES } from '../../core/config/environment.token';
+import { CertificatesApi } from '../certificates/certificates.api';
 import { CurriculumApi } from '../curriculum/curriculum.api';
 import { EvaluationApi } from '../evaluation/evaluation.api';
 import { ToastService } from '../../shared/services/toast.service';
@@ -39,7 +40,7 @@ interface ServiceHealthStatus {
   providers: [CurriculumApi, EvaluationApi],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="kl-admin-wrap" aria-labelledby="admin-title">
+    <section class="kl-admin-wrap" aria-labelledby="admin-title">
       <header class="kl-admin-header">
         <div>
           <h1 id="admin-title">Consola de Administración</h1>
@@ -169,9 +170,47 @@ interface ServiceHealthStatus {
           </ul>
         </kl-bento-card>
 
+        <!-- Gestión y Revocación de Certificados -->
+        <kl-bento-card
+          title="Revocación de Certificados"
+          subtitle="Anulación trazable de credenciales emitidas por código único"
+          [glass]="true"
+        >
+          <form class="kl-admin-form" (ngSubmit)="submitCertificateRevocation()">
+            <label for="revoke-cert-code">Código de certificado</label>
+            <input
+              id="revoke-cert-code"
+              name="revokeCode"
+              [(ngModel)]="revokeCode"
+              placeholder="Ej: CERT-2026-AB12CD34EF12"
+              required
+            />
+            <label for="revoke-cert-reason">Motivo de revocación (mín. 5 caracteres)</label>
+            <input
+              id="revoke-cert-reason"
+              name="revokeReason"
+              [(ngModel)]="revokeReason"
+              placeholder="Ej: Emisión duplicada o fraude verificado"
+              minlength="5"
+              required
+            />
+            <button
+              type="submit"
+              class="kl-btn kl-btn--primary"
+              [disabled]="revokingCert() || !revokeCode.trim() || revokeReason.trim().length < 5"
+            >
+              @if (revokingCert()) {
+                <span>Revocando…</span>
+              } @else {
+                <span>Revocar certificado</span>
+              }
+            </button>
+          </form>
+        </kl-bento-card>
+
         <kl-course-authoring-studio />
       </div>
-    </main>
+    </section>
   `,
   styles: [`
     .kl-admin-wrap {
@@ -292,9 +331,15 @@ export class AdminConsolePage {
   private readonly evaluationApi = inject(EvaluationApi);
   private readonly toast = inject(ToastService);
 
+  private readonly certificatesApi = inject(CertificatesApi);
+
   levelId = '';
   decision: 'approved' | 'rejected' | 'changes_requested' = 'approved';
   submittingDecision = signal(false);
+
+  revokeCode = '';
+  revokeReason = '';
+  revokingCert = signal(false);
 
   loadingAi = signal(false);
   aiError = signal<string | null>(null);
@@ -333,6 +378,30 @@ export class AdminConsolePage {
       this.aiError.set('No se pudo consultar la política de transparencia IA en este momento.');
     } finally {
       this.loadingAi.set(false);
+    }
+  }
+
+  async submitCertificateRevocation(): Promise<void> {
+    const code = this.revokeCode.trim();
+    const reason = this.revokeReason.trim();
+    if (!code || reason.length < 5) return;
+    this.revokingCert.set(true);
+    try {
+      await firstValueFrom(this.certificatesApi.revoke(code, reason));
+      this.toast.success(`Certificado ${code} revocado con trazabilidad.`);
+      this.revokeCode = '';
+      this.revokeReason = '';
+    } catch (err) {
+      const httpErr = err as HttpErrorResponse;
+      if (httpErr?.status === 409) {
+        this.toast.info(`El certificado ${code} ya se encontraba revocado.`);
+      } else if (httpErr?.status === 404) {
+        this.toast.error(`No se encontró el certificado ${code}.`);
+      } else {
+        this.toast.error('No se pudo revocar el certificado.');
+      }
+    } finally {
+      this.revokingCert.set(false);
     }
   }
 

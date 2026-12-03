@@ -1,37 +1,59 @@
 <div class="preview-wrapper">
-  <!-- Header con botón de volver -->
   <header class="preview-header">
-    <button class="back-btn" (click)="goBack()">
+    <button type="button" class="back-btn" (click)="goBack()">
       ← Volver a Mis Certificaciones
     </button>
-    <h2 class="preview-title">Vista Previa del Diploma</h2>
+    <h1 class="preview-title">Vista Previa del Diploma</h1>
+    @if (!loading() && !error() && certificateCode()) {
+      <button
+        type="button"
+        class="download-btn"
+        [disabled]="downloading()"
+        [attr.aria-busy]="downloading()"
+        (click)="downloadPdf()"
+      >
+        {{ downloading() ? 'Descargando...' : 'Descargar PDF' }}
+      </button>
+    }
   </header>
 
-  <!-- Loader -->
-  <div *ngIf="loading()" class="loader-container">
-    <div class="neural-loader">
-      <div class="neuron" *ngFor="let n of [1,2,3,4,5]"></div>
+  @if (loading()) {
+    <div class="loader-container" role="status" aria-live="polite">
+      <div class="neural-loader" aria-hidden="true">
+        @for (n of [1, 2, 3, 4, 5]; track n) {
+          <div class="neuron"></div>
+        }
+      </div>
+      <p class="loader-text">Cargando tu diploma...</p>
     </div>
-    <p class="loader-text">Cargando tu diploma...</p>
-  </div>
+  }
 
-  <!-- Error -->
-  <div *ngIf="error()" class="error-container">
-    <div class="error-icon">❌</div>
-    <h2>Error al cargar el diploma</h2>
-    <p>{{ error() }}</p>
-    <button class="retry-btn" (click)="goBack()">
-      Volver a Mis Certificaciones
-    </button>
-  </div>
+  @if (error()) {
+    <div class="error-container" role="alert">
+      <div class="error-icon" aria-hidden="true">!</div>
+      <h2>Error al cargar el diploma</h2>
+      <p>{{ error() }}</p>
+      <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+        @if (certificateCode()) {
+          <button type="button" class="retry-btn" (click)="loadCertificate()">
+            Reintentar
+          </button>
+        }
+        <button type="button" class="back-btn" (click)="goBack()">
+          Volver a Mis Certificaciones
+        </button>
+      </div>
+    </div>
+  }
 
-  <!-- Vista previa del certificado -->
-  <div *ngIf="!loading() && !error() && certificateUrl()" class="certificate-container">
-    <iframe
-      #certificateFrame
-      [src]="certificateUrl()"
-      class="certificate-iframe"
-      title="Vista previa del certificado">
-    </iframe>
-  </div>
+  @if (!loading() && !error() && certificateUrl()) {
+    <div class="certificate-container">
+      <iframe
+        #certificateFrame
+        [src]="certificateUrl()"
+        class="certificate-iframe"
+        title="Vista previa del certificado PDF">
+      </iframe>
+    </div>
+  }
 </div>

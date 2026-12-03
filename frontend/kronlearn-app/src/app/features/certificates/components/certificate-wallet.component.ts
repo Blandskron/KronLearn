@@ -31,7 +31,13 @@ import { CertificatePublic } from '../models';
                 <div class="kl-wallet-item__icon" aria-hidden="true">
                   <lucide-icon [img]="AwardIcon" [size]="20" />
                 </div>
-                <kl-badge tone="emerald">Válido</kl-badge>
+                @if (cert.status === 'revoked' || cert.valid === false) {
+                  <kl-badge [tone]="cert.status === 'expired' ? 'gold' : 'danger'">
+                    {{ cert.status === 'expired' ? 'Expirado' : 'Revocado' }}
+                  </kl-badge>
+                } @else {
+                  <kl-badge tone="emerald">Válido</kl-badge>
+                }
               </div>
 
               <h3 class="kl-wallet-item__title">{{ cert.course_name }}</h3>
@@ -54,7 +60,7 @@ import { CertificatePublic } from '../models';
                   class="kl-btn kl-btn--primary"
                   (click)="preview.emit(cert.certificate_code)"
                 >
-                  <lucide-icon [img]="EyeIcon" [size]="16" />
+                  <lucide-icon [img]="EyeIcon" [size]="16" aria-hidden="true" />
                   <span>Vista previa</span>
                 </button>
                 <button
@@ -62,7 +68,7 @@ import { CertificatePublic } from '../models';
                   class="kl-btn kl-btn--ghost"
                   (click)="download.emit(cert.certificate_code)"
                 >
-                  <lucide-icon [img]="DownloadIcon" [size]="16" />
+                  <lucide-icon [img]="DownloadIcon" [size]="16" aria-hidden="true" />
                   <span>PDF</span>
                 </button>
                 <a
@@ -70,7 +76,7 @@ import { CertificatePublic } from '../models';
                   [routerLink]="['/verify']"
                   [queryParams]="{ code: cert.certificate_code }"
                 >
-                  <lucide-icon [img]="ShieldCheckIcon" [size]="16" />
+                  <lucide-icon [img]="ShieldCheckIcon" [size]="16" aria-hidden="true" />
                   <span>Verificar</span>
                 </a>
               </div>
@@ -84,16 +90,16 @@ import { CertificatePublic } from '../models';
     .kl-wallet-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 1rem;
+      gap: var(--space-4, 1rem);
     }
     .kl-wallet-item {
       display: flex;
       flex-direction: column;
       gap: 0.65rem;
-      padding: 1rem;
-      border-radius: var(--kl-radius-md, 16px);
-      background: var(--kl-surface-elevated, rgba(255, 255, 255, 0.04));
-      border: 1px solid var(--kl-border-subtle, rgba(255, 255, 255, 0.1));
+      padding: var(--space-4, 1rem);
+      border-radius: var(--radius-md, 14px);
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
     }
     .kl-wallet-item__head {
       display: flex;
@@ -106,20 +112,20 @@ import { CertificatePublic } from '../models';
       justify-content: center;
       width: 36px;
       height: 36px;
-      border-radius: 10px;
-      background: rgba(99, 102, 241, 0.14);
-      color: var(--kl-indigo, #6366F1);
+      border-radius: var(--radius-sm, 10px);
+      background: color-mix(in srgb, var(--kron-indigo) 14%, transparent);
+      color: var(--kron-indigo);
     }
     .kl-wallet-item__title {
       margin: 0;
       font-size: 1rem;
       font-weight: 700;
-      color: var(--kl-text-primary, #F5F7FC);
+      color: var(--text-primary);
     }
     .kl-wallet-item__holder {
       margin: 0;
       font-size: 0.85rem;
-      color: var(--kl-text-secondary, #94A3B8);
+      color: var(--text-secondary);
     }
     .kl-wallet-item__meta {
       display: grid;
@@ -127,20 +133,21 @@ import { CertificatePublic } from '../models';
       gap: 0.5rem;
       margin: 0;
       padding-top: 0.5rem;
-      border-top: 1px solid var(--kl-border-subtle, rgba(255, 255, 255, 0.08));
+      border-top: 1px solid var(--border-subtle);
       font-size: 0.8rem;
     }
     .kl-wallet-item__meta dt {
-      color: var(--kl-text-muted, #64748B);
+      color: var(--text-muted);
       font-weight: 600;
     }
     .kl-wallet-item__meta dd {
       margin: 0.15rem 0 0;
-      color: var(--kl-text-primary, #F5F7FC);
+      color: var(--text-primary);
     }
     .kl-wallet-item__meta code {
-      font-family: var(--kl-font-mono, 'JetBrains Mono', monospace);
+      font-family: var(--font-mono, 'JetBrains Mono', monospace);
       font-size: 0.78rem;
+      overflow-wrap: anywhere;
     }
     .kl-wallet-item__actions {
       display: flex;
@@ -153,9 +160,10 @@ import { CertificatePublic } from '../models';
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
-      padding: 0.45rem 0.75rem;
-      border-radius: 10px;
-      font-size: 0.8rem;
+      min-height: 40px;
+      padding: 0.5rem 0.85rem;
+      border-radius: var(--radius-sm, 10px);
+      font-size: 0.82rem;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
@@ -163,13 +171,13 @@ import { CertificatePublic } from '../models';
       transition: transform 160ms ease, background-color 160ms ease;
     }
     .kl-btn--primary {
-      background: var(--kl-indigo, #6366F1);
+      background: var(--kron-indigo);
       color: #ffffff;
     }
     .kl-btn--ghost {
       background: transparent;
-      border-color: var(--kl-border-subtle, rgba(255, 255, 255, 0.14));
-      color: var(--kl-text-primary, #F5F7FC);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
     }
   `],
 })

@@ -19,7 +19,22 @@ def setup_openapi(app: FastAPI):
         openapi_schema["components"]["securitySchemes"] = {
             "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
         }
-        public_paths = {"/", "/certificates/{code}", "/certificates/{code}/html"}
+        public_paths = {
+            "/",
+            "/health",
+            "/ready",
+            "/.well-known/jwks.json",
+            "/certificates/{code}",
+            "/certificates/{code}/html",
+            "/certificates/{code}/download",
+            "/certificates/{code}/integrity",
+            "/certificates/{code}/credential",
+            "/api/v1/certificates/{code}",
+            "/api/v1/certificates/{code}/html",
+            "/api/v1/certificates/{code}/download",
+            "/api/v1/certificates/{code}/integrity",
+            "/api/v1/certificates/{code}/credential",
+        }
         for path, methods in openapi_schema["paths"].items():
             for method in methods.values():
                 if path not in public_paths:

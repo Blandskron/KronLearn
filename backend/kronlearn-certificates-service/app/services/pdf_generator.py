@@ -1,9 +1,9 @@
-"""Motor de generación PDF vectorial (WeasyPrint primario + fallback A4 horizontal)."""
+"""Motor de generación PDF vectorial en memoria (WeasyPrint con url_fetcher anti-SSRF + fallback A4)."""
 
 import logging
 import os
-import tempfile
-from fastapi.responses import StreamingResponse
+from pathlib import Path
+from urllib.parse import urlparse
 
 from app.core.config import get_settings
 from app.models.certificate import Certificate, CertificateCredential
@@ -17,6 +17,21 @@ def _escape_pdf_text(text: str) -> str:
     return ascii_safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
+def _safe_url_fetcher(url: str, timeout: int = 10, ssl_context=None):
+    """Bloquea SSRF y lecturas arbitrarias de archivos locales desde WeasyPrint."""
+    from weasyprint import default_url_fetcher
+
+    parsed = urlparse(url)
+    if parsed.scheme == "data":
+        return default_url_fetcher(url, timeout=timeout, ssl_context=ssl_context)
+    if parsed.scheme == "file":
+        allowed_root = Path(settings.TEMPLATE_DIR).resolve()
+        target = Path(parsed.path).resolve()
+        if str(target).startswith(str(allowed_root)):
+            return default_url_fetcher(url, timeout=timeout, ssl_context=ssl_context)
+    raise ValueError(f"Recurso bloqueado por política anti-SSRF de WeasyPrint: {url}")
+
+
 def _build_minimal_a4_landscape_pdf(
     cert: Certificate,
     credential: CertificateCredential | None,
@@ -25,9 +40,10 @@ def _build_minimal_a4_landscape_pdf(
     """Genera un PDF 1.4 A4 horizontal válido con texto seleccionable cuando GTK/WeasyPrint no está disponible."""
     issuer = credential.issuer_name if credential else "KronLearn - BLANDSKRON"
     cert_type = (credential.certificate_type if credential else "completion").upper()
+    status = (credential.status if credential else "valid").upper()
     lines = [
         ("KronLearn · BLANDSKRON — VERIFIABLE ACADEMIC CREDENTIAL", 72, 520, 14),
-        (f"TYPE: {cert_type} ({lang.upper()})", 72, 495, 10),
+        (f"TYPE: {cert_type} ({lang.upper()}) | STATUS: {status}", 72, 495, 10),
         (cert.student_name, 72, 420, 26),
         (cert.course_name, 72, 375, 16),
         (f"Credential ID: {cert.certificate_code}", 72, 140, 11),
@@ -67,7 +83,7 @@ def generate_certificate_pdf_bytes(
     lang: str | None = None,
     theme: str = "light",
 ) -> bytes:
-    """Renderiza el PDF vectorial A4 horizontal usando WeasyPrint (con fallback seguro sin GTK)."""
+    """Renderiza el PDF vectorial A4 horizontal en memoria usando WeasyPrint (con fallback seguro sin GTK)."""
     resolved_lang = lang or (credential.language if credential else "es")
     html_content = render_certificate_html(
         cert,
@@ -77,36 +93,16 @@ def generate_certificate_pdf_bytes(
     )
 
     try:
-        from weasyprint import CSS, HTML  # Import diferido obligatorio por AGENTS.md
+        from weasyprint import HTML  # Import diferido obligatorio por AGENTS.md
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            pdf_file = os.path.join(tmpdir, f"{cert.certificate_code}.pdf")
-            css_files = [
-                os.path.join(settings.TEMPLATE_DIR, "styles", "base.css"),
-                os.path.join(settings.TEMPLATE_DIR, "styles", "layout.css"),
-                os.path.join(settings.TEMPLATE_DIR, "styles", "sections.css"),
-            ]
-            HTML(string=html_content, base_url=settings.TEMPLATE_DIR).write_pdf(
-                pdf_file,
-                stylesheets=[CSS(css) for css in css_files if os.path.exists(css)],
-            )
-            with open(pdf_file, "rb") as f:
-                return f.read()
+        pdf_bytes = HTML(
+            string=html_content,
+            base_url=settings.TEMPLATE_DIR,
+            url_fetcher=_safe_url_fetcher,
+        ).write_pdf()
+        if isinstance(pdf_bytes, (bytes, bytearray)):
+            return bytes(pdf_bytes)
+        raise RuntimeError("WeasyPrint no retornó bytes PDF válidos")
     except (ImportError, OSError) as exc:
         logging.warning("WeasyPrint/GTK no disponible localmente (%s); usando fallback PDF A4.", exc)
         return _build_minimal_a4_landscape_pdf(cert, credential, resolved_lang)
-
-
-def generate_certificate_pdf(
-    cert: Certificate,
-    credential: CertificateCredential | None = None,
-    lang: str | None = None,
-    theme: str = "light",
-) -> StreamingResponse:
-    """Devuelve StreamingResponse PDF listo para descarga."""
-    pdf_bytes = generate_certificate_pdf_bytes(cert, credential=credential, lang=lang, theme=theme)
-    return StreamingResponse(
-        iter([pdf_bytes]),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={cert.certificate_code}.pdf"},
-    )

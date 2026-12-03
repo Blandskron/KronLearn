@@ -91,7 +91,7 @@ def test_idempotency_deterministic_rules_and_xss_safety(monkeypatch):
             r1 = client.post("/certificates/", headers={"Authorization": "Bearer fake-token"}, json=payload)
             r2 = client.post("/certificates/", headers={"Authorization": "Bearer fake-token"}, json=payload)
             assert r1.status_code == 201
-            assert r2.status_code == 201
+            assert r2.status_code == 200
             assert r1.json()["certificate_code"] == r2.json()["certificate_code"]
             assert r1.json()["certificate_type"] == "achievement"
             code = r1.json()["certificate_code"]
@@ -191,3 +191,160 @@ def test_public_verify_rate_limiter():
         raise AssertionError("Se esperaba HTTPException 429")
     except HTTPException as exc:
         assert exc.status_code == 429
+
+
+def test_student_ownership_idempotency_200_and_strict_score_rules(monkeypatch):
+    with _setup_test_client(monkeypatch) as client:
+        # Admin emite certificado para el estudiante "student-42"
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "admin-1", "groups": ["admin"]}):
+            # achievement sin evaluation_score -> 422
+            r_no_score = client.post(
+                "/certificates/",
+                headers={"Authorization": "Bearer fake-token"},
+                json={
+                    "user_ref": "student-42",
+                    "student_name": "Grace Hopper",
+                    "course_name": "Compiladores",
+                    "certificate_type": "achievement",
+                },
+            )
+            assert r_no_score.status_code == 422
+
+            payload = {
+                "user_ref": "student-42",
+                "student_name": "Grace Hopper",
+                "course_name": "Compiladores",
+                "discipline": "Ciencias de la Computación",
+                "certificate_type": "mastery",
+                "evaluation_score": 94.0,
+                "idempotency_key": "idem-student-42-compiladores",
+            }
+            r1 = client.post("/certificates/", headers={"Authorization": "Bearer fake-token"}, json=payload)
+            assert r1.status_code == 201
+            assert r1.json()["user_ref"] == "student-42"
+            assert r1.json()["pdf_url"].endswith("/download")
+
+            # Replay idempotente retorna 200 con mismo código
+            r2 = client.post("/certificates/", headers={"Authorization": "Bearer fake-token"}, json=payload)
+            assert r2.status_code == 200
+            assert r2.json()["certificate_code"] == r1.json()["certificate_code"]
+
+        # El estudiante "student-42" ve su certificado enriquecido en GET /certificates/me
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "student-42", "groups": ["user"]}):
+            r_me = client.get("/certificates/me", headers={"Authorization": "Bearer fake-token"})
+            assert r_me.status_code == 200
+            items = r_me.json()
+            assert len(items) == 1
+            assert items[0]["certificate_code"] == r1.json()["certificate_code"]
+            assert items[0]["status"] == "valid"
+            assert items[0]["valid"] is True
+            assert items[0]["certificate_type"] == "mastery"
+            assert items[0]["discipline"] == "Ciencias de la Computación"
+
+
+def test_cycle2_html_inline_css_409_re_revoke_retry_after_and_gdpr_erasure(monkeypatch):
+    from app.core.config import get_settings
+
+    with _setup_test_client(monkeypatch) as client:
+        monkeypatch.setenv("INTERNAL_API_KEYS", "internal-erasure-key")
+        get_settings.cache_clear()
+        assert client.get("/ready").status_code == 200
+
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "admin-1", "groups": ["admin"]}):
+            r_issue = client.post(
+                "/certificates/",
+                headers={"Authorization": "Bearer fake-token"},
+                json={
+                    "user_ref": "student-gdpr-7",
+                    "student_name": "Marie Curie",
+                    "course_name": "Física Nuclear",
+                },
+            )
+            assert r_issue.status_code == 201
+            code = r_issue.json()["certificate_code"]
+
+        # HTML autocontenido con CSS inline y cabeceras CSP/nosniff
+        r_html = client.get(f"/certificates/{code}/html")
+        assert r_html.status_code == 200
+        assert "<style>" in r_html.text
+        assert 'href="styles/base.css"' not in r_html.text
+        assert r_html.headers.get("x-content-type-options") == "nosniff"
+        assert "default-src 'none'" in r_html.headers.get("content-security-policy", "")
+
+        # Re-revocación retorna 409 Conflict
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "admin-1", "groups": ["admin"]}):
+            r_rev1 = client.post(
+                f"/certificates/{code}/revoke",
+                headers={"Authorization": "Bearer fake-token"},
+                json={"reason": "Revocación administrativa inicial"},
+            )
+            assert r_rev1.status_code == 200
+            r_rev2 = client.post(
+                f"/certificates/{code}/revoke",
+                headers={"Authorization": "Bearer fake-token"},
+                json={"reason": "Intento de re-revocación duplicada"},
+            )
+            assert r_rev2.status_code == 409
+
+        # GDPR Art. 17 erasure requiere X-API-KEY válida y anonimiza PII
+        assert client.post("/certificates/internal/erasure/student-gdpr-7").status_code == 401
+        r_erase = client.post(
+            "/certificates/internal/erasure/student-gdpr-7",
+            headers={"X-API-KEY": "internal-erasure-key"},
+        )
+        assert r_erase.status_code == 200
+        assert r_erase.json()["certificates_redacted"] == 1
+
+        r_after = client.get(f"/certificates/{code}")
+        assert r_after.status_code == 200
+        assert r_after.json()["student_name"] == "Titular anonimizado"
+        assert r_after.json()["status"] == "redacted"
+        assert r_after.json()["valid"] is False
+
+
+def test_cycle4_api_v1_prefix_jwks_and_ed25519_w3c_vc_proof(monkeypatch):
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+
+    priv = Ed25519PrivateKey.generate()
+    priv_pem = priv.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+
+    with _setup_test_client(monkeypatch) as client:
+        monkeypatch.setenv("CERT_SIGNING_PRIVATE_KEY", priv_pem)
+
+        r_jwks = client.get("/.well-known/jwks.json")
+        assert r_jwks.status_code == 200
+        keys = r_jwks.json()["keys"]
+        assert len(keys) == 1
+        assert keys[0]["crv"] == "Ed25519"
+        assert keys[0]["alg"] == "EdDSA"
+
+        with patch("app.api.deps.verify_jwt_and_get_payload", return_value={"sub": "admin-1", "groups": ["admin"]}):
+            r_issue = client.post(
+                "/api/v1/certificates/",
+                headers={"Authorization": "Bearer fake-token"},
+                json={
+                    "user_ref": "student-vc-9",
+                    "student_name": "Emmy Noether",
+                    "course_name": "Álgebra Abstracta",
+                },
+            )
+            assert r_issue.status_code == 201
+            code = r_issue.json()["certificate_code"]
+
+        r_vc = client.get(f"/api/v1/certificates/{code}/credential")
+        assert r_vc.status_code == 200
+        vc = r_vc.json()
+        assert "proof" in vc
+        assert vc["proof"]["cryptosuite"] == "eddsa-rdfc-2022"
+
+        # Verificación criptográfica externa usando la clave pública de /.well-known/jwks.json
+        x_b64 = keys[0]["x"] + "=" * (-len(keys[0]["x"]) % 4)
+        pub = Ed25519PublicKey.from_public_bytes(base64.urlsafe_b64decode(x_b64))
+        sig_b64 = vc["proof"]["proofValue"] + "=" * (-len(vc["proof"]["proofValue"]) % 4)
+        pub.verify(base64.urlsafe_b64decode(sig_b64), vc["integrity"]["digest"].encode("utf-8"))

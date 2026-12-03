@@ -20,4 +20,10 @@ def get_certificate_as_html(
 ):
     """Devuelve la representación HTML del certificado (multilingüe y tema claro/oscuro)."""
     html_str = get_certificate_html(db, code, lang=lang, theme=theme)
-    return HTMLResponse(content=html_str)
+    return HTMLResponse(
+        content=html_str,
+        headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:;",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

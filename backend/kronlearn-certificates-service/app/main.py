@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import os
 from fastapi import FastAPI
 from kronlearn_shared.observability import (
@@ -11,6 +12,7 @@ from app.core.config import get_settings
 from app.core.cors import setup_cors
 from app.core.database import SessionLocal
 from app.core.openapi import setup_openapi
+from app.credentials.crypto import get_issuer_jwks
 from app.api.routes.certificates import router as certificates_router
 
 
@@ -27,25 +29,32 @@ def _check_db() -> bool:
         db.close()
 
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    os.makedirs("./data", exist_ok=True)
+    yield
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.APP_NAME,
         description="API para la emisión, verificación y descarga de certificados digitales",
         version="1.0.0",
+        lifespan=_lifespan,
     )
 
     # Configuración CORS y trazabilidad
     setup_cors(app)
     app.add_middleware(CorrelationIdMiddleware)
 
-    # Inicializar DB al arrancar
-    @app.on_event("startup")
-    def on_startup():
-        os.makedirs("./data", exist_ok=True)
-
-    # Rutas
+    # Rutas (prefijo canónico /api/v1/certificates + alias retrocompatible /certificates)
     app.include_router(create_health_router(settings.APP_NAME, version="1.0.0", db_check_fn=_check_db))
+    app.include_router(certificates_router, prefix="/api/v1")
     app.include_router(certificates_router)
+
+    @app.get("/.well-known/jwks.json", tags=["verification"])
+    def issuer_jwks():
+        return get_issuer_jwks()
 
     # Healthcheck
     @app.get("/", tags=["health"])

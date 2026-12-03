@@ -599,6 +599,54 @@ class CertificateRecord(UnifiedBase):
     pdf_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
 
+class CertificateCredentialRecord(UnifiedBase):
+    """Metadatos académicos inmutables, integridad SHA-256, idempotencia y revocación."""
+
+    __tablename__ = "certificate_credentials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    certificate_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("certificates.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    certificate_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True, index=True)
+    certificate_type: Mapped[str] = mapped_column(String(32), default="completion", nullable=False)
+    discipline: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    difficulty_level: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    language: Mapped[str] = mapped_column(String(8), default="es", nullable=False)
+    course_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    course_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    rubric_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rubric_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    evaluation_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    duration_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    competencies_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    issuer_name: Mapped[str] = mapped_column(String(128), default="KronLearn · BLANDSKRON", nullable=False)
+    template_version: Mapped[str] = mapped_column(String(32), default="2.0.0", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="valid", nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revocation_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    integrity_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pdf_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signature_hmac: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    credential_snapshot_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class CertificateAuditEventRecord(UnifiedBase):
+    """Trazabilidad de emisión, descarga, verificación y revocación de certificados."""
+
+    __tablename__ = "certificate_audit_events"
+    __table_args__ = (Index("idx_cert_audit_code_created", "certificate_code", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    certificate_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    actor_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
 class ConsentRecord(UnifiedBase):
     """Registro de consentimiento granular conforme a ISO/IEC TS 27560:2023."""
 

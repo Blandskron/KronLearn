@@ -39,7 +39,15 @@ def validate_issuance_rules(
     competencies: list[str],
 ) -> None:
     """Validación determinista de reglas de negocio (la IA no puede omitir estos controles)."""
-    if cert_type in (CertificateType.ACHIEVEMENT, CertificateType.MASTERY) and evaluation_score is not None:
+    if len(competencies) > 12:
+        raise ValueError("competencies admite como máximo 12 elementos")
+    for item in competencies:
+        if len(item.strip()) > 120:
+            raise ValueError("Cada competencia debe tener como máximo 120 caracteres")
+
+    if cert_type in (CertificateType.ACHIEVEMENT, CertificateType.MASTERY):
+        if evaluation_score is None:
+            raise ValueError(f"El tipo '{cert_type.value}' requiere evaluation_score explícito")
         if evaluation_score < 0 or evaluation_score > 100:
             raise ValueError("evaluation_score debe estar entre 0 y 100")
         min_score = 85.0 if cert_type == CertificateType.MASTERY else 70.0
@@ -47,9 +55,6 @@ def validate_issuance_rules(
             raise ValueError(
                 f"El tipo '{cert_type.value}' requiere puntaje mínimo de {min_score}% (recibido: {evaluation_score}%)"
             )
-    if cert_type == CertificateType.COMPETENCY and competencies is not None and len(competencies) == 0:
-        # Solo exigimos competencias si el solicitante envió explícitamente lista vacía para Competency
-        pass
 
 
 def build_w3c_vc_payload(

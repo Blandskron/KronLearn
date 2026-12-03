@@ -1,10 +1,10 @@
 # Quality Gates — `kronlearn-certificates-service`
 
-1. `/health` responde `200`.
-2. `POST /certificates/` (idempotente y con validación determinista), `GET /certificates/me`, `GET /certificates/{code}`, `GET /certificates/{code}/html`, `GET /certificates/{code}/download`, `GET /certificates/{code}/integrity`, `GET /certificates/{code}/credential` y `POST /certificates/{code}/revoke` funcionan de extremo a extremo.
-3. `entrypoint.sh` y `Dockerfile` usan exclusivamente puerto `8008` y WeasyPrint.
-4. Pruebas unitarias, de integración y E2E en verde:
+1. `/health` y `/ready` responden `200`; `/.well-known/jwks.json` expone JWKS válido.
+2. `POST /api/v1/certificates/` (y alias `/certificates/`), `GET .../me`, `GET .../{code}`, `GET .../{code}/html` (CSS inline + CSP), `GET .../{code}/download` (sin side effects DB), `GET .../{code}/integrity`, `GET .../{code}/credential` (W3C VC 2.0 + `proof` Ed25519), `POST .../{code}/revoke` (`409` en re-revocación) y `POST .../internal/erasure/{user_ref}` pasan de extremo a extremo.
+3. `Dockerfile` usa puerto `8008`, licencia MIT y `HEALTHCHECK` verificado contra `/ready`.
+4. Pruebas unitarias y de integración en verde (0 `DeprecationWarning` de FastAPI):
 
 ```bash
-PYTHONPATH=backend/kronlearn-certificates-service python -m pytest backend/kronlearn-certificates-service/tests -v
+PYTHONPATH="backend/kronlearn-certificates-service;backend/kronlearn-shared;db" python -m pytest backend/kronlearn-certificates-service/tests -v
 ```

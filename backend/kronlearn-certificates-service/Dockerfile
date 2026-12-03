@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 # ===========================================
 # Dockerfile para Certificates Service
@@ -51,7 +51,7 @@ USER kronlearn
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:8008/health')" || exit 1
+    CMD python -c "import requests; r = requests.get('http://localhost:8008/ready', timeout=5); r.raise_for_status()" || exit 1
 
 # Expose port
 EXPOSE 8008

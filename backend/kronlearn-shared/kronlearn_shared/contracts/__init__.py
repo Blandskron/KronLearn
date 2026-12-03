@@ -25,6 +25,12 @@ from kronlearn_shared.contracts.agents import (
     RubricSpec,
 )
 from kronlearn_shared.contracts.base import ErrorResponse, HealthResponse, KronLearnBaseModel, ReadyResponse
+from kronlearn_shared.contracts.certificates import (
+    CertificateCreateContract,
+    CertificatePublicContract,
+    CertificateStatusLiteral,
+    CertificateTypeLiteral,
+)
 
 __all__ = [
     "MIN_LESSONS_FOR_CERTIFICATE",
@@ -33,6 +39,10 @@ __all__ = [
     "ActivityKind",
     "ActivitySpec",
     "ActivitySyncItem",
+    "CertificateCreateContract",
+    "CertificatePublicContract",
+    "CertificateStatusLiteral",
+    "CertificateTypeLiteral",
     "CognitiveProfile",
     "CourseBlueprint",
     "CriterionScore",

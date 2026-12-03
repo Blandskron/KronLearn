@@ -3,9 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>{{ cert_type_title }} — {{ course_name }}</title>
-  <link rel="stylesheet" href="styles/base.css">
-  <link rel="stylesheet" href="styles/layout.css">
-  <link rel="stylesheet" href="styles/sections.css">
+  <style>{{ inline_css | safe }}</style>
 </head>
 <body class="theme-{{ theme }}">
   <article class="certificate-sheet" aria-label="{{ cert_type_title }}">

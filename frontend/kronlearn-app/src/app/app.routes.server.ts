@@ -16,6 +16,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'forgot-password', renderMode: RenderMode.Prerender },
   { path: 'reset-password', renderMode: RenderMode.Client },
   { path: 'verify', renderMode: RenderMode.Prerender },
+  { path: 'verify/:code', renderMode: RenderMode.Client },
   { path: 'u/:handle', renderMode: RenderMode.Server },
 
   // 🔹 Rutas protegidas (solo cliente)

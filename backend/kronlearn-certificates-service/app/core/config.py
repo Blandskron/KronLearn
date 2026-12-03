@@ -8,34 +8,32 @@ load_dotenv()
 
 
 class Settings:
-    APP_NAME: str = os.getenv("APP_NAME", "fastapi-certificates")
-    ENV: str = os.getenv("ENV", "dev")
-    APP_BASE_URL: str = os.getenv("APP_BASE_URL", "http://localhost:8008")
+    def __init__(self) -> None:
+        self.APP_NAME: str = os.getenv("APP_NAME", "fastapi-certificates")
+        self.ENV: str = os.getenv("ENV", "dev")
+        self.APP_BASE_URL: str = os.getenv("APP_BASE_URL", "http://localhost:4200")
 
-    # Directorios de almacenamiento y recursos
-    STORAGE_DIR: str = os.getenv("STORAGE_DIR", os.path.join(BASE_DIR, "data", "certificates"))
-    STATIC_DIR: str = os.getenv("STATIC_DIR", os.path.join(BASE_DIR, "app", "static"))
-    TEMPLATE_DIR: str = os.getenv("TEMPLATE_DIR", os.path.join(BASE_DIR, "app", "templates", "certificates"))
-    KEYS_DIR: str = os.path.join(BASE_DIR, "keys")
+        # Directorios de almacenamiento y recursos
+        self.STORAGE_DIR: str = os.getenv("STORAGE_DIR", os.path.join(BASE_DIR, "data", "certificates"))
+        self.STATIC_DIR: str = os.getenv("STATIC_DIR", os.path.join(BASE_DIR, "app", "static"))
+        self.TEMPLATE_DIR: str = os.getenv("TEMPLATE_DIR", os.path.join(BASE_DIR, "app", "templates", "certificates"))
+        self.KEYS_DIR: str = os.path.join(BASE_DIR, "keys")
 
-    # PostgreSQL
-    POSTGRES_USER: str | None = os.getenv("POSTGRES_USER")
-    POSTGRES_PASSWORD: str | None = os.getenv("POSTGRES_PASSWORD")
-    POSTGRES_DB: str | None = os.getenv("POSTGRES_DB")
-    POSTGRES_HOST: str | None = os.getenv("POSTGRES_HOST")
-    POSTGRES_PORT: str | None = os.getenv("POSTGRES_PORT", "5432")
-    _explicit_db_url: str | None = os.getenv("DATABASE_URL")
+        # PostgreSQL
+        self.POSTGRES_USER: str | None = os.getenv("POSTGRES_USER")
+        self.POSTGRES_PASSWORD: str | None = os.getenv("POSTGRES_PASSWORD")
+        self.POSTGRES_DB: str | None = os.getenv("POSTGRES_DB")
+        self.POSTGRES_HOST: str | None = os.getenv("POSTGRES_HOST")
+        self.POSTGRES_PORT: str | None = os.getenv("POSTGRES_PORT", "5432")
+        self._explicit_db_url: str | None = os.getenv("DATABASE_URL")
 
-    # JWT
-    JWT_PUBLIC_KEY: str | None = os.getenv("JWT_PUBLIC_KEY")
-
-    # Resolución absoluta del path desde .env (si no, usa KEYS_DIR/public.pem)
-    JWT_PUBLIC_KEY_PATH: str = os.path.abspath(
-        os.getenv("JWT_PUBLIC_KEY_PATH", os.path.join(KEYS_DIR, "public.pem"))
-    )
-
-    JWT_ALG: str = os.getenv("JWT_ALG", "RS256")
-    INTERNAL_API_KEYS: str = os.getenv("INTERNAL_API_KEYS", "")
+        # JWT y claves internas
+        self.JWT_PUBLIC_KEY: str | None = os.getenv("JWT_PUBLIC_KEY")
+        self.JWT_PUBLIC_KEY_PATH: str = os.path.abspath(
+            os.getenv("JWT_PUBLIC_KEY_PATH", os.path.join(self.KEYS_DIR, "jwt_public.pem"))
+        )
+        self.JWT_ALG: str = os.getenv("JWT_ALG", "RS256")
+        self.INTERNAL_API_KEYS: str = os.getenv("INTERNAL_API_KEYS", "")
 
     @property
     def DATABASE_URL(self) -> str:
