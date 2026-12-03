@@ -3,12 +3,21 @@
 ## Endpoints
 
 | Método | Ruta | Auth | Descripción |
-|---|---|---|---|
-| `GET` | `/health`, `/ready` | Pública | Observabilidad |
-| `GET` | `/api/v1/challenges/available` | JWT | Cursos y tema del usuario para proponer retos |
-| `POST` | `/api/v1/challenges/send` | JWT | Crea reto y notifica al destinatario |
-| `PATCH` | `/api/v1/challenges/{challenge_id}/status` | JWT | Actualiza estado (solo participantes) |
-| `GET` | `/api/v1/challenges/me` | JWT | Lista retos enviados o recibidos |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health`, `/ready` | Pública | Observabilidad y verificación de conexión a DB (`503` si falla) |
+| `GET` | `/api/v1/challenges/available` | JWT RS256 | Obtiene tema principal (`profile`) y cursos (`levels`) para proponer retos (degradación controlada) |
+| `POST` | `/api/v1/challenges/send` | JWT RS256 | Crea reto (`201`), bloquea auto-retos (`400`) y duplicados pendientes (`409`), con rate limit (`429`) y notificación `challenge_received` |
+| `PATCH` | `/api/v1/challenges/{challenge_id}/status` | JWT RS256 (participante) | Transiciona estado (`accepted`/`rejected` solo retado, `cancelled` solo retador, `completed` participantes) y notifica `challenge_status` |
+| `GET` | `/api/v1/challenges/me` | JWT RS256 | Lista retos del usuario con paginación (`limit`, `offset`) y filtros (`role=all\|sent\|received`, `status`) |
+| `POST` | `/api/v1/challenges/{challenge_id}/submit-score` | JWT RS256 (participante) | Persiste puntaje 1v1 (`409` en duplicado o tras `completed`), resuelve ganador/empate, autocompleta y otorga XP best-effort en `gamification` |
+| `GET` | `/api/v1/challenges/leagues/weekly` | JWT RS256 | Ranking anonimizado (`pseudonymize_ref`) calculado sobre los últimos 7 días desde `challenge_duel_scores` |
+| `POST` | `/api/v1/challenges/internal/erasure/{user_ref}` | `X-API-KEY` interna | GDPR Art. 17: seudonimiza referencias y redacta mensajes personales (bloqueado externamente en Nginx) |
 
-## Modelos de Datos (`app/models/challenge.py`)
-- `Challenge` (`challenges`: `id`, `challenger_ref`, `challenged_ref`, `topic`, `course_id`, `level_id`, `message`, `status`)
+> En `ENV=prod` / `production`, `/docs`, `/redoc` y `/openapi.json` se deshabilitan automáticamente.
+
+## Modelos de Datos (`app/models/challenge.py` / `db/models/unified_schema.py`)
+- `Challenge` (`challenges`): `id`, `challenger_ref`, `challenged_ref`, `topic`, `course_id`, `level_id`, `message`, `status` (`sent|accepted|rejected|cancelled|completed`), `created_at`, `updated_at`.
+- `ChallengeDuelScore` (`challenge_duel_scores`, migración Alembic `0009`): `id`, `challenge_id` (FK `challenges.id` `ON DELETE CASCADE`), `user_ref`, `pseudonym_handle`, `correct_answers`, `total_questions`, `accuracy`, `submitted_at`, unique `(challenge_id, user_ref)`.
+
+## Contratos Compartidos (`kronlearn-shared`)
+- Definidos en `kronlearn_shared.contracts.challenges` (`ChallengeSendContract`, `ChallengeStatusUpdateContract`, `ChallengeOutContract`, `AvailableChallengesContract`, `ChallengeScoreSubmitContract`, `ChallengeDuelScoreContract`, `WeeklyLeagueEntryContract`).

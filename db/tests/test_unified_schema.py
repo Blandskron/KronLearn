@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 8
-    assert revs[0].revision == "0008_cert_credentials_audit"
+    assert len(revs) == 9
+    assert revs[0].revision == "0009_challenge_duel_scores"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -50,15 +50,16 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "coaching_user_context" in tables_after_up
     assert "course_blueprints" in tables_after_up
     assert "challenges" in tables_after_up
+    assert "challenge_duel_scores" in tables_after_up
     assert "notifications" in tables_after_up
     assert "user_points" in tables_after_up
 
-    # Rollback to 0007 and back to head, then full rollback to base
+    # Rollback to 0008 and back to head, then full rollback to base
     command.downgrade(cfg, "-1")
     tables_after_down1 = set(inspect(engine).get_table_names())
-    assert "certificate_credentials" not in tables_after_down1
-    assert "certificate_audit_events" not in tables_after_down1
-    assert "dsar_requests" in tables_after_down1
+    assert "challenge_duel_scores" not in tables_after_down1
+    assert "certificate_credentials" in tables_after_down1
+    assert "certificate_audit_events" in tables_after_down1
 
     command.upgrade(cfg, "head")
     command.downgrade(cfg, "base")
@@ -99,6 +100,7 @@ def test_unified_schema_create_and_roundtrip():
         "coaching_conversation_turns",
         "coaching_interactions",
         "challenges",
+        "challenge_duel_scores",
         "user_points",
         "notifications",
         "certificates",

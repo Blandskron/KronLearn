@@ -1,5 +1,5 @@
-# Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# Copyright (c) 2025-2026 Blandskron SpA
+# SPDX-License-Identifier: MIT
 
 # ===========================================
 # Dockerfile para Challenges Service
@@ -11,7 +11,7 @@ FROM python:3.12-slim
 # Metadata
 LABEL maintainer="KRONLEARN Team"
 LABEL service="challenges"
-LABEL version="1.0"
+LABEL version="2.0.0"
 
 # Environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -34,16 +34,16 @@ RUN pip install --no-cache-dir /kronlearn-shared
 COPY kronlearn-challenges-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code (includes app/keys/jwt_public.pem)
+# Copy application code (JWT public key mounted at /keys/jwt_public.pem in runtime)
 COPY kronlearn-challenges-service/app ./app
 
 # Create non-root user for security
 RUN useradd -m -u 1000 kronlearn && chown -R kronlearn:kronlearn /app
 USER kronlearn
 
-# Health check
+# Health check against /ready with strict HTTP 200 verification and 5s timeout
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:8030/health')" || exit 1
+    CMD python -c "import sys, urllib.request; r = urllib.request.urlopen('http://localhost:8030/ready', timeout=5); sys.exit(0 if r.status == 200 else 1)"
 
 # Expose port
 EXPOSE 8030

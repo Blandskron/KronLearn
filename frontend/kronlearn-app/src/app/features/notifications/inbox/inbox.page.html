@@ -33,7 +33,10 @@
     </div>
 
     <div class="notif-actions">
-      <button *ngIf="!n.is_read" (click)="mark(n.id)" class="btn small">Marcar leído</button>
+      @if (n.type === 'challenge_received' || n.type === 'challenge_status') {
+        <a [routerLink]="['/challenges/me']" class="btn small">Ver reto</a>
+      }
+      <button type="button" *ngIf="!n.is_read" (click)="mark(n.id)" class="btn small">Marcar leído</button>
     </div>
   </li>
 </ul>

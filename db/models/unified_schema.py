@@ -7,6 +7,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -543,6 +544,15 @@ class ChallengeRecord(UnifiedBase):
     """Retos entre pares en kronlearn-challenges-service."""
 
     __tablename__ = "challenges"
+    __table_args__ = (
+        CheckConstraint("challenger_ref <> challenged_ref", name="ck_challenges_no_self_challenge"),
+        CheckConstraint(
+            "status IN ('sent', 'accepted', 'rejected', 'cancelled', 'completed')",
+            name="ck_challenges_valid_status",
+        ),
+        Index("ix_challenges_created_at", "created_at"),
+        Index("ix_challenges_status", "status"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     challenger_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
@@ -556,6 +566,28 @@ class ChallengeRecord(UnifiedBase):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
     )
+
+
+class ChallengeDuelScoreRecord(UnifiedBase):
+    """Puntajes persistidos de duelos 1v1 para kronlearn-challenges-service y ligas semanales."""
+
+    __tablename__ = "challenge_duel_scores"
+    __table_args__ = (
+        UniqueConstraint("challenge_id", "user_ref", name="uq_challenge_duel_scores_challenge_user"),
+        CheckConstraint("correct_answers >= 0 AND total_questions >= 1", name="ck_challenge_duel_scores_bounds"),
+        Index("ix_challenge_duel_scores_submitted_at", "submitted_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    challenge_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    pseudonym_handle: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    correct_answers: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_questions: Mapped[int] = mapped_column(Integer, nullable=False)
+    accuracy: Mapped[float] = mapped_column(Float, nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
 
 class UserPointsRecord(UnifiedBase):

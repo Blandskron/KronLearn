@@ -275,8 +275,11 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
-      CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
+      PROFILE_URL: http://profile:8001
+      LEVELS_URL: http://levels:8003
+      NOTIFICATIONS_URL: http://notifications:8005
+      GAMIFICATION_URL: http://gamification:8002
+      PII_PSEUDONYM_SALT: ${PII_PSEUDONYM_SALT:-}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
       IA_CHALLENGES_TOKEN: ${IA_CHALLENGES_TOKEN:-}
     depends_on:
@@ -291,6 +294,7 @@ services:
       - auth
       - profile
       - certificates
+      - challenges
       - curriculum
       - evaluation
       - levels

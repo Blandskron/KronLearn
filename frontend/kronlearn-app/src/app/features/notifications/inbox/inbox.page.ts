@@ -1,11 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { NotificationsApi } from '../notifications.api';
 
 @Component({
   standalone: true,
   selector: 'app-inbox',
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   templateUrl: './inbox.page.html',
   styleUrls: ['./inbox.page.css'],
   providers: [NotificationsApi],

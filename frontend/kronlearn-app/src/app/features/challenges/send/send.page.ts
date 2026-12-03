@@ -1,68 +1,95 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ChallengesApi } from '../challenges.api';
+import { Router, RouterLink } from '@angular/router';
 import { ToastService } from '../../../shared/services/toast.service';
+import { AvailableChallengesOut, ChallengesApi } from '../challenges.api';
 
 @Component({
   standalone: true,
   selector: 'app-send-challenge',
-  imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, RouterLink],
   templateUrl: './send.page.html',
   styleUrls: ['./send.page.css'],
-  providers: [ChallengesApi],
 })
 export class SendChallengePage implements OnInit {
-  private api = inject(ChallengesApi);
-  private toast = inject(ToastService);
+  private readonly api = inject(ChallengesApi);
+  private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
-  availableUsers = signal<any[]>([]);
-  to_user_ref = '';
-  module_id: string | null = null;
-  message = '';
-  loading = signal(false);
-  sending = signal(false);
+  readonly available = signal<AvailableChallengesOut | null>(null);
+  readonly loading = signal(false);
+  readonly sending = signal(false);
 
-  ngOnInit() {
+  readonly challengedRef = signal('');
+  readonly topic = signal('');
+  readonly courseId = signal('');
+  readonly message = signal('');
+
+  ngOnInit(): void {
     this.loadAvailable();
   }
 
-  /** Cargar usuarios disponibles para desafiar */
-  loadAvailable() {
+  loadAvailable(): void {
     this.loading.set(true);
-    this.api.available().subscribe({
-      next: (res: any) => {
-        this.availableUsers.set(res.candidates || []);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.toast.error('Error al cargar usuarios disponibles');
-        this.loading.set(false);
-      },
-    });
+    this.api
+      .available()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          this.available.set(res);
+          if (!this.topic().trim() && res?.topic) {
+            this.topic.set(res.topic);
+          }
+          this.loading.set(false);
+        },
+        error: () => {
+          this.loading.set(false);
+        },
+      });
   }
 
-  /** Enviar desafío */
-  send() {
-    if (!this.to_user_ref) {
-      this.toast.error('Selecciona un usuario para desafiar');
+  send(): void {
+    const target = this.challengedRef().trim();
+    const cleanTopic = this.topic().trim();
+    if (!target) {
+      this.toast.error('Ingresa el identificador del usuario a desafiar.');
+      return;
+    }
+    if (cleanTopic.length < 2) {
+      this.toast.error('Ingresa una temática de al menos 2 caracteres.');
       return;
     }
 
     this.sending.set(true);
     this.api
       .send({
-        to_user_ref: this.to_user_ref,
-        module_id: this.module_id,
-        payload: { message: this.message },
+        challenged_ref: target,
+        topic: cleanTopic,
+        course_id: this.courseId() || null,
+        message: this.message().trim() || null,
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.toast.success('Reto enviado correctamente ✅');
+          this.toast.success('Desafío enviado correctamente.');
           this.sending.set(false);
+          this.challengedRef.set('');
+          this.message.set('');
+          this.courseId.set('');
+          this.router.navigate(['/challenges/me']);
         },
         error: (err) => {
-          this.toast.error(err.error?.detail || 'Error al enviar el reto');
+          this.toast.error(err?.error?.detail || 'No se pudo enviar el desafío.');
           this.sending.set(false);
         },
       });

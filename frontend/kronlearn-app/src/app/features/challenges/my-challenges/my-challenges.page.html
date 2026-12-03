@@ -1,76 +1,438 @@
-<section class="auth-wrapper">
-  <div class="login-container">
-    <h2 class="login-title">⚔️ Mis Retos</h2>
-    <p class="login-subtitle">Desafíos enviados y recibidos</p>
-
-    <!-- Loading -->
-    <div *ngIf="loading()">Cargando...</div>
-
-    <!-- Lista de retos -->
-    <div *ngIf="!loading() && data().length === 0" class="empty-state">
-      <p>No tienes retos activos por ahora.</p>
+<section class="challenges-hub" aria-labelledby="challenges-heading">
+  <header class="hub-header">
+    <div class="hub-title-group">
+      <div class="hub-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg>
+      </div>
+      <div>
+        <h1 id="challenges-heading">Desafíos entre Pares</h1>
+        <p class="hub-subtitle">
+          Compite en duelos 1v1 sobre cualquier temática y escala en la liga semanal.
+        </p>
+      </div>
     </div>
 
-    <ul class="challenge-list" *ngIf="data().length > 0">
-      <li *ngFor="let ch of data(); trackBy: trackById" class="challenge-item">
-        <div class="info">
-          <div><strong>De:</strong> {{ ch.from_user_ref }}</div>
-          <div><strong>Para:</strong> {{ ch.to_user_ref }}</div>
-          <div><strong>Estado:</strong> {{ ch.status }}</div>
-          <div><strong>Fecha:</strong> {{ ch.created_at | date: 'short' }}</div>
-        </div>
-
-        <div class="actions">
-          <button
-            *ngIf="ch.status === 'sent'"
-            (click)="accept(ch.id)"
-            class="btn-accept"
-          >
-            Aceptar
-          </button>
-          <button
-            *ngIf="ch.status === 'accepted'"
-            (click)="complete(ch.id)"
-            class="btn-complete"
-          >
-            Completar
-          </button>
-        </div>
-      </li>
-    </ul>
-
-    <hr class="divider" />
-
-    <!-- Enviar nuevo reto -->
-    <h3 class="login-subtitle mt-3">🏹 Enviar nuevo reto</h3>
-
-    <div *ngIf="available().length === 0">
-      <p>No hay usuarios disponibles para desafiar.</p>
-    </div>
-
-    <div *ngIf="available().length > 0" class="form">
-      <label>Selecciona usuario</label>
-      <select [(ngModel)]="to_user_ref">
-        <option value="">-- Selecciona --</option>
-        <option *ngFor="let u of available()" [value]="u.user_ref">
-          {{ u.username || u.user_ref }} — {{ u.points }} pts
-        </option>
-      </select>
-
-      <label>Mensaje (opcional)</label>
-      <textarea
-        [(ngModel)]="message"
-        rows="2"
-        placeholder="Ej: Te desafío a completar el módulo más rápido 💥"
-      ></textarea>
-
+    <div class="hub-header-actions">
       <button
-        [disabled]="sending()"
-        (click)="send()"
-        class="btn-send"
+        type="button"
+        class="kl-btn kl-btn-secondary"
+        (click)="loadChallenges()"
+        [disabled]="loading()"
+        [attr.aria-busy]="loading()"
       >
-        {{ sending() ? 'Enviando...' : 'Enviar Reto' }}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>Actualizar</span>
+      </button>
+
+      <button type="button" class="kl-btn kl-btn-primary" (click)="toggleNewForm()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <span>{{ showNewForm() ? 'Ocultar formulario' : 'Nuevo desafío' }}</span>
       </button>
     </div>
+  </header>
+
+  <!-- Formulario integrado para enviar un nuevo desafío -->
+  @if (showNewForm()) {
+    <section class="panel new-challenge-panel" aria-labelledby="new-challenge-title">
+      <div class="panel-header">
+        <h2 id="new-challenge-title">Enviar un nuevo desafío</h2>
+        <a [routerLink]="['/challenges/send']" class="link-muted">Abrir en vista completa</a>
+      </div>
+
+      <form (ngSubmit)="sendChallenge()" class="challenge-form" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="challenge-target">Usuario a desafiar (ID o referencia)</label>
+            <input
+              id="challenge-target"
+              name="challengedRef"
+              type="text"
+              class="kl-input"
+              [ngModel]="challengedRef()"
+              (ngModelChange)="challengedRef.set($event)"
+              placeholder="Ej: user-123 o correo"
+              required
+              maxlength="128"
+            />
+          </div>
+
+          <div class="field">
+            <label for="challenge-topic">Temática del desafío</label>
+            <input
+              id="challenge-topic"
+              name="topic"
+              type="text"
+              class="kl-input"
+              [ngModel]="topic()"
+              (ngModelChange)="topic.set($event)"
+              placeholder="Ej: Finanzas Personales, Python, Historia..."
+              required
+              minlength="2"
+              maxlength="255"
+            />
+          </div>
+
+          @if (available()?.courses?.length) {
+            <div class="field">
+              <label for="challenge-course">Curso asociado (opcional)</label>
+              <select
+                id="challenge-course"
+                name="courseId"
+                class="kl-input"
+                [ngModel]="selectedCourseId()"
+                (ngModelChange)="selectedCourseId.set($event)"
+              >
+                <option value="">Sin curso específico</option>
+                @for (course of available()!.courses; track course.id || course.course_id || $index) {
+                  <option [value]="course.id || course.course_id || ''">
+                    {{ course.title || course.topic || course.id || 'Curso' }}
+                  </option>
+                }
+              </select>
+            </div>
+          }
+        </div>
+
+        <div class="field">
+          <label for="challenge-message">Mensaje opcional</label>
+          <textarea
+            id="challenge-message"
+            name="message"
+            rows="2"
+            maxlength="1000"
+            class="kl-input"
+            [ngModel]="message()"
+            (ngModelChange)="message.set($event)"
+            placeholder="Añade un mensaje motivador para tu oponente..."
+          ></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="kl-btn kl-btn-ghost" (click)="toggleNewForm()">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            class="kl-btn kl-btn-primary"
+            [disabled]="sending()"
+            [attr.aria-busy]="sending()"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            <span>{{ sending() ? 'Enviando...' : 'Enviar desafío' }}</span>
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <!-- Resultado reciente de duelo 1v1 -->
+  @if (lastDuelResult(); as duel) {
+    <section class="panel duel-result-banner" role="status" aria-live="polite">
+      <div class="duel-result-head">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        <strong>
+          @if (duel.status === 'completed') {
+            {{ duel.is_tie ? 'Empate en el duelo 1v1' : 'Duelo completado · Ganador: ' + duel.winner_handle }}
+          } @else {
+            Puntaje registrado · Esperando el puntaje de tu oponente
+          }
+        </strong>
+      </div>
+      <div class="duel-scores-chips">
+        @for (entry of duelScoreEntries(duel); track entry.handle) {
+          <span class="score-chip">{{ entry.handle }}: {{ entry.score }}%</span>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Pestañas de navegación -->
+  <div class="tabs-bar" role="tablist" aria-label="Filtrar desafíos">
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'all'"
+      [attr.aria-selected]="activeTab() === 'all'"
+      (click)="selectTab('all')"
+    >
+      Todos ({{ challenges().length }})
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'received'"
+      [attr.aria-selected]="activeTab() === 'received'"
+      (click)="selectTab('received')"
+    >
+      Recibidos
+      @if (receivedPendingCount() > 0) {
+        <span class="tab-pill">{{ receivedPendingCount() }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'sent'"
+      [attr.aria-selected]="activeTab() === 'sent'"
+      (click)="selectTab('sent')"
+    >
+      Enviados
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'completed'"
+      [attr.aria-selected]="activeTab() === 'completed'"
+      (click)="selectTab('completed')"
+    >
+      Completados
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'league'"
+      [attr.aria-selected]="activeTab() === 'league'"
+      (click)="selectTab('league')"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+      <span>Liga semanal</span>
+    </button>
   </div>
+
+  <!-- Vista: Liga Semanal -->
+  @if (activeTab() === 'league') {
+    <section class="panel" aria-labelledby="league-heading">
+      <div class="panel-header">
+        <h2 id="league-heading">Liga Semanal (últimos 7 días)</h2>
+        <button
+          type="button"
+          class="kl-btn kl-btn-secondary kl-btn-sm"
+          (click)="loadWeeklyLeague()"
+          [disabled]="leagueLoading()"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Refrescar</span>
+        </button>
+      </div>
+
+      @if (leagueLoading()) {
+        <div class="skeleton-list" role="status" aria-live="polite" aria-busy="true">
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+        </div>
+      } @else if (leagueError()) {
+        <div class="error-banner" role="alert">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>{{ leagueError() }}</span>
+          <button type="button" class="kl-btn kl-btn-secondary kl-btn-sm" (click)="loadWeeklyLeague()">
+            Reintentar
+          </button>
+        </div>
+      } @else if (league().length === 0) {
+        <div class="empty-state" role="status" aria-live="polite">
+          <p>Aún no hay duelos completados esta semana. ¡Acepta un desafío y registra tu puntaje!</p>
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table class="league-table">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Participante (anonimizado)</th>
+                <th scope="col">Victorias</th>
+                <th scope="col">Puntos</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of league(); track entry.handle) {
+                <tr>
+                  <td class="rank-cell">#{{ entry.rank }}</td>
+                  <td class="mono-cell">{{ entry.handle }}</td>
+                  <td>{{ entry.wins }}</td>
+                  <td class="points-cell">{{ entry.points }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else {
+    <!-- Vista: Listado de Desafíos -->
+    @if (errorMsg()) {
+      <div class="error-banner" role="alert">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>{{ errorMsg() }}</span>
+        <button type="button" class="kl-btn kl-btn-secondary kl-btn-sm" (click)="loadChallenges()">
+          Reintentar
+        </button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="skeleton-list" role="status" aria-live="polite" aria-busy="true">
+        <span class="sr-only">Cargando desafíos...</span>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+    } @else if (filteredChallenges().length === 0) {
+      <div class="panel empty-state" role="status" aria-live="polite">
+        <p>No hay desafíos en esta categoría por ahora.</p>
+        <button type="button" class="kl-btn kl-btn-primary" (click)="showNewForm.set(true)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>Crear primer desafío</span>
+        </button>
+      </div>
+    } @else {
+      <ul class="challenge-list">
+        @for (ch of filteredChallenges(); track ch.id) {
+          <li class="panel challenge-card">
+            <div class="challenge-main">
+              <div class="challenge-top">
+                <h2 class="challenge-topic">{{ ch.topic }}</h2>
+                <kl-badge [tone]="statusTone(ch.status)">{{ statusLabel(ch.status) }}</kl-badge>
+              </div>
+
+              <div class="challenge-meta">
+                <span><strong>Retador:</strong> {{ ch.challenger_ref }}</span>
+                <span><strong>Retado:</strong> {{ ch.challenged_ref }}</span>
+                <span>{{ ch.created_at | date: 'short' }}</span>
+              </div>
+
+              @if (ch.message) {
+                <p class="challenge-message">"{{ ch.message }}"</p>
+              }
+            </div>
+
+            <div class="challenge-actions">
+              <!-- Solo el usuario retado puede aceptar o rechazar un reto 'sent' -->
+              @if (ch.status === 'sent' && isChallenged(ch)) {
+                <button
+                  type="button"
+                  class="kl-btn kl-btn-primary kl-btn-sm"
+                  (click)="accept(ch.id)"
+                  [disabled]="busyChallengeId() === ch.id"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  <span>Aceptar</span>
+                </button>
+                <button
+                  type="button"
+                  class="kl-btn kl-btn-danger kl-btn-sm"
+                  (click)="requestConfirm(ch.id, 'rejected')"
+                  [disabled]="busyChallengeId() === ch.id"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  <span>Rechazar</span>
+                </button>
+              }
+
+              <!-- Solo el usuario retador puede cancelar un reto 'sent' -->
+              @if (ch.status === 'sent' && isChallenger(ch)) {
+                <button
+                  type="button"
+                  class="kl-btn kl-btn-ghost kl-btn-sm"
+                  (click)="requestConfirm(ch.id, 'cancelled')"
+                  [disabled]="busyChallengeId() === ch.id"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  <span>Cancelar</span>
+                </button>
+              }
+
+              <!-- Ambos participantes pueden registrar puntaje cuando el reto está 'accepted' -->
+              @if (ch.status === 'accepted') {
+                <button
+                  type="button"
+                  class="kl-btn kl-btn-primary kl-btn-sm"
+                  (click)="openScoreForm(ch.id)"
+                  [disabled]="busyChallengeId() === ch.id"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                  <span>Registrar puntaje</span>
+                </button>
+              }
+            </div>
+
+            <!-- Confirmación inline accesible -->
+            @if (pendingAction()?.id === ch.id) {
+              <div class="confirm-bar" role="alertdialog" aria-label="Confirmar acción">
+                <span>
+                  ¿Confirmas que deseas
+                  {{ pendingAction()?.status === 'rejected' ? 'rechazar' : 'cancelar' }}
+                  este desafío?
+                </span>
+                <div class="confirm-actions">
+                  <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" (click)="cancelConfirm()">
+                    Volver
+                  </button>
+                  <button
+                    type="button"
+                    class="kl-btn kl-btn-danger kl-btn-sm"
+                    (click)="confirmPendingAction()"
+                  >
+                    Confirmar
+                  </button>
+                </div>
+              </div>
+            }
+
+            <!-- Formulario inline de puntaje 1v1 -->
+            @if (scoringChallengeId() === ch.id) {
+              <form class="score-form" (ngSubmit)="submitScore(ch.id)" novalidate>
+                <div class="score-inputs">
+                  <div class="field">
+                    <label [for]="'correct-' + ch.id">Respuestas correctas</label>
+                    <input
+                      [id]="'correct-' + ch.id"
+                      name="scoreCorrect"
+                      type="number"
+                      min="0"
+                      max="100"
+                      class="kl-input"
+                      [ngModel]="scoreCorrect()"
+                      (ngModelChange)="scoreCorrect.set($event)"
+                      required
+                    />
+                  </div>
+                  <div class="field">
+                    <label [for]="'total-' + ch.id">Total de preguntas</label>
+                    <input
+                      [id]="'total-' + ch.id"
+                      name="scoreTotal"
+                      type="number"
+                      min="1"
+                      max="100"
+                      class="kl-input"
+                      [ngModel]="scoreTotal()"
+                      (ngModelChange)="scoreTotal.set($event)"
+                      required
+                    />
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="button" class="kl-btn kl-btn-ghost kl-btn-sm" (click)="closeScoreForm()">
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    class="kl-btn kl-btn-primary kl-btn-sm"
+                    [disabled]="busyChallengeId() === ch.id"
+                  >
+                    Guardar resultado
+                  </button>
+                </div>
+              </form>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
 </section>

@@ -124,6 +124,7 @@ def create_jwt_dependency(
     public_key_path: str | None = None,
     public_key_pem: str | None = None,
     *,
+    public_key_path_provider: Callable[[], str] | None = None,
     audience: str | None = None,
     issuer: str | None = None,
     leeway: int = 0,
@@ -140,7 +141,8 @@ def create_jwt_dependency(
                 detail="Credenciales Bearer requeridas",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        pem = public_key_pem or (load_public_key_cached(public_key_path) if public_key_path else None)
+        resolved_path = public_key_path_provider() if public_key_path_provider is not None else public_key_path
+        pem = public_key_pem or (load_public_key_cached(resolved_path) if resolved_path else None)
         if not pem:
             raise RuntimeError("Debe configurar public_key_path o public_key_pem")
         return decode_rs256_token(

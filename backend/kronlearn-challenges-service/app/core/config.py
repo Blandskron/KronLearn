@@ -18,7 +18,16 @@ class Settings(BaseSettings):
     NOTIFICATIONS_URL: str = "http://notifications:8005"
     PROFILE_URL: str = "http://profile:8001"
     LEVELS_URL: str = "http://levels:8003"
+    GAMIFICATION_URL: str = "http://gamification:8002"
+
+    INTERNAL_API_KEYS: str = ""
     IA_CHALLENGES_TOKEN: str = ""
+    PII_PSEUDONYM_SALT: str = ""
+
+    CHALLENGE_SEND_RATE_LIMIT: int = 20
+    CHALLENGE_SEND_RATE_WINDOW_SECONDS: int = 60
+    CHALLENGE_SCORE_RATE_LIMIT: int = 30
+    CHALLENGE_SCORE_RATE_WINDOW_SECONDS: int = 60
 
 
 @lru_cache

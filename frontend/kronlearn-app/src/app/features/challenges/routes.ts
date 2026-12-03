@@ -12,9 +12,5 @@ export const CHALLENGES_ROUTES: Routes = [
     loadComponent: () =>
       import('./send/send.page').then((m) => m.SendChallengePage),
   },
-  {
-    path: 'update-status',
-    loadComponent: () =>
-      import('./update-status/update-status.page').then((m) => m.UpdateChallengeStatusPage),
-  },
+  { path: 'update-status', redirectTo: 'me', pathMatch: 'full' },
 ];

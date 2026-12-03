@@ -1,9 +1,5 @@
-Copyright © 2025 Blandskron SpA.
-Todos los derechos reservados.
+Copyright (c) 2025-2026 Blandskron SpA
+SPDX-License-Identifier: MIT
 
-El contenido de este repositorio es obra protegida por derecho de autor. No se
-concede licencia alguna salvo lo establecido expresamente en "LICENSE". Está
-prohibida su reproducción, distribución, comunicación pública, puesta a
-disposición, ingeniería inversa o modificación sin autorización escrita de
-Blandskron SpA. Las marcas y nombres comerciales citados pertenecen a sus respectivos
-titulares.
+Este módulo forma parte del ecosistema Open Source KronLearn y se distribuye
+bajo la licencia MIT definida en el archivo LICENSE de la raíz del repositorio.

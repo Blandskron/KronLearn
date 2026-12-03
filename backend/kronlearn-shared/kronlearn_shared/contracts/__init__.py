@@ -31,6 +31,17 @@ from kronlearn_shared.contracts.certificates import (
     CertificateStatusLiteral,
     CertificateTypeLiteral,
 )
+from kronlearn_shared.contracts.challenges import (
+    AvailableChallengesContract,
+    ChallengeDuelScoreContract,
+    ChallengeOutContract,
+    ChallengeRoleFilterLiteral,
+    ChallengeScoreSubmitContract,
+    ChallengeSendContract,
+    ChallengeStatusLiteral,
+    ChallengeStatusUpdateContract,
+    WeeklyLeagueEntryContract,
+)
 
 __all__ = [
     "MIN_LESSONS_FOR_CERTIFICATE",
@@ -39,10 +50,18 @@ __all__ = [
     "ActivityKind",
     "ActivitySpec",
     "ActivitySyncItem",
+    "AvailableChallengesContract",
     "CertificateCreateContract",
     "CertificatePublicContract",
     "CertificateStatusLiteral",
     "CertificateTypeLiteral",
+    "ChallengeDuelScoreContract",
+    "ChallengeOutContract",
+    "ChallengeRoleFilterLiteral",
+    "ChallengeScoreSubmitContract",
+    "ChallengeSendContract",
+    "ChallengeStatusLiteral",
+    "ChallengeStatusUpdateContract",
     "CognitiveProfile",
     "CourseBlueprint",
     "CriterionScore",
@@ -61,4 +80,5 @@ __all__ = [
     "RubricCriterion",
     "RubricLevel",
     "RubricSpec",
+    "WeeklyLeagueEntryContract",
 ]

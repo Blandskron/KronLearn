@@ -27,6 +27,11 @@
         <span class="kl-nav-label">Certificados</span>
       </button>
 
+      <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/challenges/me']" title="Desafíos entre pares" aria-label="Ir a Desafíos">
+        <lucide-icon [img]="icons.Swords" [size]="17" />
+        <span class="kl-nav-label">Desafíos</span>
+      </button>
+
       <button type="button" class="home-btn kl-nav-btn" (click)="goToEntrenamiento()" title="Ir a Práctica" aria-label="Ir a Práctica">
         <lucide-icon [img]="icons.BrainCircuit" [size]="17" />
         <span class="kl-nav-label">Práctica</span>
@@ -128,6 +133,12 @@
       </button>
     </li>
     <li>
+      <button type="button" [routerLink]="['/challenges/me']" (click)="closeBurgerMenu()">
+        <lucide-icon [img]="icons.Swords" [size]="18" />
+        <span>Desafíos</span>
+      </button>
+    </li>
+    <li>
       <button type="button" (click)="goToEntrenamiento(); closeBurgerMenu()">
         <lucide-icon [img]="icons.BrainCircuit" [size]="18" />
         <span>Práctica</span>
@@ -210,12 +221,17 @@
         <lucide-icon [img]="icons.Bell" [size]="16" />
       </div>
       <div class="notif-body">
-        <p class="notif-msg">{{ n.payload.message }}</p>
+        <p class="notif-msg">{{ n.payload.message || n.payload['topic'] || 'Actualización de notificación' }}</p>
         <p *ngIf="n.payload.points_awarded" class="notif-points">
           +{{ n.payload.points_awarded }} puntos
         </p>
         <small class="notif-date">{{ n.created_at | date: 'short' }}</small>
       </div>
+      @if (isChallengeNotification(n)) {
+        <button type="button" (click)="openChallengeFromNotification(n)" class="btn tiny">
+          Ver reto
+        </button>
+      }
       <button type="button" *ngIf="!n.is_read && n.id" (click)="markOne(n.id!)" class="btn tiny">
         Leída
       </button>

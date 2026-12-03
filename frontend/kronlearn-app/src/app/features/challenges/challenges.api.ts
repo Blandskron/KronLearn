@@ -1,43 +1,88 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { ENV_SERVICES } from '../../core/config/environment.token';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { ENV_SERVICES } from '../../core/config/environment.token';
+import {
+  AvailableChallengesOut,
+  ChallengeDuelScoreOut,
+  ChallengeOut,
+  ChallengeRoleFilter,
+  ChallengeScoreSubmitIn,
+  ChallengeSendIn,
+  ChallengeStatus,
+  WeeklyLeagueEntryOut,
+} from './models';
 
-export interface ChallengeDto {
-  id?: string;
-  from_user_ref?: string;
-  to_user_ref: string;
-  module_id: string | null;
-  status?: 'sent' | 'accepted' | 'rejected' | 'completed';
-  payload?: { message?: string; [key: string]: any };
-  created_at?: string;
-}
+export type {
+  AvailableChallengesOut,
+  ChallengeDuelScoreOut,
+  ChallengeOut,
+  ChallengeRoleFilter,
+  ChallengeScoreSubmitIn,
+  ChallengeSendIn,
+  ChallengeStatus,
+  WeeklyLeagueEntryOut,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ChallengesApi {
-  private http = inject(HttpClient);
-  private endpoints = inject(ENV_SERVICES);
+  private readonly http = inject(HttpClient);
+  private readonly endpoints = inject(ENV_SERVICES);
 
-  /** Listar retos del usuario autenticado */
-  mine(): Observable<ChallengeDto[]> {
-    return this.http.get<ChallengeDto[]>(`${this.endpoints.challenges}/api/v1/challenges/me`);
+  /** Listar retos del usuario autenticado con paginación y filtros opcionales */
+  mine(options?: {
+    limit?: number;
+    offset?: number;
+    status?: ChallengeStatus;
+    role?: ChallengeRoleFilter;
+  }): Observable<ChallengeOut[]> {
+    let params = new HttpParams();
+    if (options?.limit != null) params = params.set('limit', String(options.limit));
+    if (options?.offset != null) params = params.set('offset', String(options.offset));
+    if (options?.status) params = params.set('status', options.status);
+    if (options?.role && options.role !== 'all') params = params.set('role', options.role);
+
+    return this.http.get<ChallengeOut[]>(`${this.endpoints.challenges}/api/v1/challenges/me`, {
+      params,
+    });
   }
 
-  /** Listar usuarios disponibles para desafiar */
-  available(): Observable<any> {
-    return this.http.get(`${this.endpoints.challenges}/api/v1/challenges/available`);
+  /** Obtener tema principal y cursos disponibles del estudiante para proponer retos */
+  available(): Observable<AvailableChallengesOut> {
+    return this.http.get<AvailableChallengesOut>(
+      `${this.endpoints.challenges}/api/v1/challenges/available`
+    );
   }
 
-  /** Enviar un reto */
-  send(dto: ChallengeDto): Observable<ChallengeDto> {
-    return this.http.post<ChallengeDto>(`${this.endpoints.challenges}/api/v1/challenges/send`, dto);
+  /** Enviar un nuevo reto entre pares */
+  send(dto: ChallengeSendIn): Observable<ChallengeOut> {
+    return this.http.post<ChallengeOut>(`${this.endpoints.challenges}/api/v1/challenges/send`, dto);
   }
 
   /** Actualizar el estado de un reto */
-  updateStatus(id: string, status: ChallengeDto['status']): Observable<ChallengeDto> {
-    return this.http.patch<ChallengeDto>(
-      `${this.endpoints.challenges}/api/v1/challenges/${id}/status`,
+  updateStatus(id: string, status: ChallengeStatus): Observable<ChallengeOut> {
+    const safeId = encodeURIComponent(id.trim());
+    return this.http.patch<ChallengeOut>(
+      `${this.endpoints.challenges}/api/v1/challenges/${safeId}/status`,
       { status }
+    );
+  }
+
+  /** Enviar puntaje de duelo 1v1 */
+  submitScore(id: string, payload: ChallengeScoreSubmitIn): Observable<ChallengeDuelScoreOut> {
+    const safeId = encodeURIComponent(id.trim());
+    return this.http.post<ChallengeDuelScoreOut>(
+      `${this.endpoints.challenges}/api/v1/challenges/${safeId}/submit-score`,
+      payload
+    );
+  }
+
+  /** Obtener tabla de posiciones anonimizada de la liga semanal (últimos 7 días) */
+  weeklyLeague(limit = 20): Observable<WeeklyLeagueEntryOut[]> {
+    const params = new HttpParams().set('limit', String(limit));
+    return this.http.get<WeeklyLeagueEntryOut[]>(
+      `${this.endpoints.challenges}/api/v1/challenges/leagues/weekly`,
+      { params }
     );
   }
 }

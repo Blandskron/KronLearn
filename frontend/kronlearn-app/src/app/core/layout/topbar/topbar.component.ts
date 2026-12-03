@@ -17,6 +17,7 @@ import {
   Settings,
   Shield,
   SunMoon,
+  Swords,
   User,
   X,
 } from 'lucide-angular';
@@ -47,6 +48,7 @@ export class TopbarComponent implements OnInit {
     Settings,
     Shield,
     SunMoon,
+    Swords,
     Bell,
     Gem,
     LogOut,
@@ -113,6 +115,18 @@ export class TopbarComponent implements OnInit {
 
   closeBurgerMenu() {
     this.showBurgerMenu.set(false);
+  }
+
+  isChallengeNotification(n: Notification): boolean {
+    return n.type === 'challenge_received' || n.type === 'challenge_status';
+  }
+
+  openChallengeFromNotification(n: Notification) {
+    this.showModal.set(false);
+    if (!n.is_read && n.id) {
+      this.markOne(n.id);
+    }
+    this.router.navigate(['/challenges/me']);
   }
 
   /** 🧠 Navega al módulo Coach */
