@@ -15,18 +15,20 @@ Detalles:
     - Configura cookies `HttpOnly` con los tokens (prevención de XSS).
 """
 
-from django.conf import settings
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import update_last_login
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
-from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, OpenApiResponse
+from ..cookies import set_auth_cookies
 from ..serializers import LoginSerializer, UserSerializer
+from ..tokens import KronLearnRefreshToken
 
 
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "login"
 
     @extend_schema(
         request=LoginSerializer,
@@ -38,8 +40,8 @@ class LoginView(APIView):
         Procesa el inicio de sesión:
         1. Valida credenciales con `LoginSerializer`.
         2. Autentica usuario con `authenticate()`.
-        3. Genera tokens JWT (access y refresh).
-        4. Devuelve información del usuario + tokens en body y cookies.
+        3. Genera tokens JWT RS256 con claims de identidad y grupos (`groups`).
+        4. Devuelve información del usuario + tokens y configura cookie HttpOnly de refresh.
         """
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -49,7 +51,8 @@ class LoginView(APIView):
             password=serializer.validated_data["password"],
         )
         if user is not None:
-            refresh = RefreshToken.for_user(user)
+            update_last_login(None, user)
+            refresh = KronLearnRefreshToken.for_user(user)
             access = str(refresh.access_token)
 
             response = Response(
@@ -61,18 +64,7 @@ class LoginView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-            cookie_secure = settings.SIMPLE_JWT.get("AUTH_COOKIE_SECURE", not settings.DEBUG)
-            response.set_cookie(
-                "access_token", access, httponly=True, samesite="Strict", secure=cookie_secure
-            )
-            response.set_cookie(
-                "refresh_token",
-                str(refresh),
-                httponly=True,
-                samesite="Strict",
-                secure=cookie_secure,
-            )
-
+            set_auth_cookies(response, refresh_token=str(refresh))
             return response
 
         return Response(

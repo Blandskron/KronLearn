@@ -42,7 +42,9 @@ if not SECRET_KEY:
         raise RuntimeError("SECRET_KEY debe configurarse cuando DEBUG=false")
 
 # Hosts permitidos
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ALLOWED_HOSTS = [
+    h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()
+]
 
 # Aplicaciones
 INSTALLED_APPS = [
@@ -77,8 +79,21 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.ScopedRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "login": os.getenv("THROTTLE_RATE_LOGIN", "20/minute"),
+        "register": os.getenv("THROTTLE_RATE_REGISTER", "10/minute"),
+        "refresh": os.getenv("THROTTLE_RATE_REFRESH", "60/minute"),
+        "password_reset": os.getenv("THROTTLE_RATE_PASSWORD_RESET", "5/minute"),
+    },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
+
+ENABLE_API_DOCS = os.getenv(
+    "ENABLE_API_DOCS", "true" if DEBUG else "false"
+).lower() in ("1", "true", "yes")
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Auth API",
@@ -87,16 +102,20 @@ SPECTACULAR_SETTINGS = {
 }
 
 # CORS / CSRF
-CORS_ALLOWED_ORIGINS = os.getenv(
-    "CORS_ALLOWED_ORIGINS",
-    "http://localhost:4200,http://127.0.0.1:4200"
-).split(",")
+CORS_ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:4200,http://127.0.0.1:4200",
+    ).split(",")
+    if o.strip()
+]
 
-# Ensure http://localhost (port 80) is always allowed for Docker frontend
-if "http://localhost" not in CORS_ALLOWED_ORIGINS:
-    CORS_ALLOWED_ORIGINS.append("http://localhost")
-if "http://127.0.0.1" not in CORS_ALLOWED_ORIGINS:
-    CORS_ALLOWED_ORIGINS.append("http://127.0.0.1")
+# Ensure http://localhost (port 80) is allowed in local/dev Docker frontend
+if DEBUG or os.getenv("ALLOW_LOCAL_CORS", "false").lower() in ("1", "true", "yes"):
+    for _local_origin in ("http://localhost", "http://127.0.0.1"):
+        if _local_origin not in CORS_ALLOWED_ORIGINS:
+            CORS_ALLOWED_ORIGINS.append(_local_origin)
 
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
@@ -109,6 +128,7 @@ CORS_ALLOW_HEADERS = [
     "user-agent",
     "x-csrftoken",
     "x-requested-with",
+    "x-trace-id",
 ]
 CORS_ALLOW_METHODS = [
     "DELETE",
@@ -129,9 +149,17 @@ JWT_PUBLIC_KEY_PATH = Path(os.getenv("JWT_PUBLIC_KEY_PATH", str(BASE_DIR / "keys
 JWT_PRIVATE_KEY = JWT_PRIVATE_KEY_PATH.read_bytes() if JWT_PRIVATE_KEY_PATH.is_file() else b""
 JWT_PUBLIC_KEY = JWT_PUBLIC_KEY_PATH.read_bytes() if JWT_PUBLIC_KEY_PATH.is_file() else b""
 
+if not DEBUG and os.getenv("USE_SQLITE") != "1":
+    if not JWT_PRIVATE_KEY or not JWT_PUBLIC_KEY:
+        raise RuntimeError(
+            "JWT_PRIVATE_KEY_PATH y JWT_PUBLIC_KEY_PATH deben apuntar a claves RSA válidas cuando DEBUG=false"
+        )
+
+JWT_ISSUER = os.getenv("JWT_ISSUER", "kronlearn-auth-service")
 ACCESS_MINUTES = int(os.getenv("JWT_ACCESS_TOKEN_LIFETIME_MINUTES", "15"))
 REFRESH_DAYS = int(os.getenv("JWT_REFRESH_TOKEN_LIFETIME_DAYS", "7"))
 COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "True").lower() in ("1", "true", "yes")
+COOKIE_SAMESITE = os.getenv("AUTH_COOKIE_SAMESITE", "Lax")
 
 SIMPLE_JWT = {
     "ALGORITHM": "RS256",
@@ -145,7 +173,7 @@ SIMPLE_JWT = {
     "AUTH_COOKIE_REFRESH": "refresh_token",
     "AUTH_COOKIE_SECURE": COOKIE_SECURE,
     "AUTH_COOKIE_HTTP_ONLY": True,
-    "AUTH_COOKIE_SAMESITE": "Strict",
+    "AUTH_COOKIE_SAMESITE": COOKIE_SAMESITE,
 }
 
 ROOT_URLCONF = "authproject.urls"
@@ -188,8 +216,18 @@ else:
             "PASSWORD": _pg_pass or "changeme",
             "HOST": os.getenv("POSTGRES_HOST", "localhost"),
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
         }
     }
+
+# Cabeceras y cookies de seguridad en producción
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SESSION_COOKIE_SECURE = COOKIE_SECURE
+CSRF_COOKIE_SECURE = COOKIE_SECURE
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if not DEBUG and COOKIE_SECURE:
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 
 # Validación de contraseñas
 AUTH_PASSWORD_VALIDATORS = [
@@ -202,7 +240,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # Internacionalización
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = os.getenv("DJANGO_LANGUAGE_CODE", "es")
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True

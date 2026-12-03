@@ -69,6 +69,19 @@ def test_internal_or_admin_dependency_matrix(tmp_path):
         assert r_adm.status_code == 200
         assert r_adm.json()["user_ref"] == "adm-1"
 
+        # Bearer expirado + X-API-KEY válida -> permite llamada interna
+        expired_jwt = jwt.encode(
+            {"sub": "stu-1", "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
+            priv_pem,
+            algorithm="RS256",
+        )
+        r_fallback = client.get(
+            "/protected",
+            headers={"Authorization": f"Bearer {expired_jwt}", "X-API-KEY": "secret-k1"},
+        )
+        assert r_fallback.status_code == 200
+        assert r_fallback.json()["user_ref"] == "internal-service"
+
 
 def test_shared_activity_contracts_and_headers():
     assert MIN_LESSONS_FOR_CERTIFICATE == 10

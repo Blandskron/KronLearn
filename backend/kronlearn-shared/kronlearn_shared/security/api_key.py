@@ -65,8 +65,15 @@ def create_internal_or_admin_dependency(
         if credentials and credentials.credentials:
             pk_path = public_key_path_provider()
             if not pk_path:
+                if is_internal:
+                    return AuthUser(user_ref="internal-service", scopes=["internal"])
                 raise RuntimeError("Debe configurar JWT_PUBLIC_KEY_PATH")
-            user = decode_rs256_token(credentials.credentials, load_public_key_cached(pk_path))
+            try:
+                user = decode_rs256_token(credentials.credentials, load_public_key_cached(pk_path))
+            except HTTPException:
+                if is_internal:
+                    return AuthUser(user_ref="internal-service", scopes=["internal"])
+                raise
             if is_internal or user.has_any_role(allowed_roles):
                 return user
             raise HTTPException(

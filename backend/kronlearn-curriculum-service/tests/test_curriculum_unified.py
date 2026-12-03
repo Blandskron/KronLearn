@@ -25,7 +25,12 @@ def _make_rsa_and_token(user_ref: str = "user-55") -> tuple[str, str]:
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     ).decode("utf-8")
     token = jwt.encode(
-        {"sub": user_ref, "exp": datetime.now(timezone.utc) + timedelta(minutes=10)},
+        {
+            "sub": user_ref,
+            "groups": ["admin"],
+            "token_type": "access",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+        },
         priv_pem,
         algorithm="RS256",
     )

@@ -1,7 +1,7 @@
-import { Component, computed, OnInit, inject, signal, OnDestroy, HostListener } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, HostListener, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterModule } from '@angular/router';
-import { Subscription } from 'rxjs';
 import {
   Bell,
   BookOpen,
@@ -25,19 +25,18 @@ import { Notification } from '../../../features/notifications/models';
 import { GamificationApi, MyPoints } from '../../../features/gamification/gamification.api';
 import { UserStore } from '../../../core/state/user.store';
 import { AuthService } from '../../auth/auth.service';
-import { tokenStore } from '../../auth/token.store';
 import { AppEventsService } from '../../state/app-events.service';
 import { ThemeService } from '../../../design-system';
 
 @Component({
   selector: 'app-topbar',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterModule, LucideAngularModule],
   templateUrl: './topbar.component.html',
   styleUrls: ['./topbar.component.css'],
-  providers: [NotificationsApi, GamificationApi],
 })
-export class TopbarComponent implements OnInit, OnDestroy {
+export class TopbarComponent implements OnInit {
   readonly icons = {
     Home,
     BookOpen,
@@ -59,6 +58,7 @@ export class TopbarComponent implements OnInit, OnDestroy {
   private events = inject(AppEventsService);
   private router = inject(Router);
   private authService = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
   userStore = inject(UserStore);
   readonly theme = inject(ThemeService);
 
@@ -67,8 +67,7 @@ export class TopbarComponent implements OnInit, OnDestroy {
   points = signal<MyPoints | null>(null);
   showModal = signal(false);
   showBurgerMenu = signal(false);
-
-  private subs: Subscription[] = [];
+  loggingOut = signal(false);
 
   @HostListener('document:keydown.escape')
   onEscapeKey() {
@@ -94,14 +93,12 @@ export class TopbarComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.refreshAll();
 
-    this.subs.push(
-      this.events.pointsUpdated$.subscribe(() => this.refreshPoints()),
-      this.events.notificationsUpdated$.subscribe(() => this.refreshNotifs())
-    );
-  }
-
-  ngOnDestroy() {
-    this.subs.forEach((s) => s.unsubscribe());
+    this.events.pointsUpdated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshPoints());
+    this.events.notificationsUpdated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshNotifs());
   }
 
   toggleModal() {
@@ -159,6 +156,14 @@ export class TopbarComponent implements OnInit, OnDestroy {
   }
 
   logout() {
-    this.authService.logout().subscribe();
+    if (this.loggingOut()) return;
+    this.loggingOut.set(true);
+    this.authService
+      .logout()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.loggingOut.set(false),
+        error: () => this.loggingOut.set(false),
+      });
   }
 }

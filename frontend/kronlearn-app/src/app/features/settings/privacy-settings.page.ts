@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import {
   AiDisclosureBadgeComponent,
   BadgeComponent,
@@ -7,6 +8,7 @@ import {
   ThemeMode,
   ThemeService,
 } from '../../design-system';
+import { AuthService } from '../../core/auth/auth.service';
 import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api';
 
 @Component({
@@ -117,6 +119,8 @@ import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api
 export class SettingsPrivacyPage implements OnInit {
   readonly theme = inject(ThemeService);
   private readonly privacyApi = inject(PrivacyApiService);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
 
   readonly loading = signal(true);
   readonly errorMsg = signal('');
@@ -186,6 +190,8 @@ export class SettingsPrivacyPage implements OnInit {
     try {
       await this.privacyApi.eraseMyAccount();
       this.statusMessage.set('Cuenta y perfil marcados para supresión conforme a ARCO/ARCOP.');
+      this.authService.clearSession();
+      void this.router.navigateByUrl('/login');
     } catch {
       this.statusMessage.set('No se pudo completar la supresión. Intenta nuevamente.');
     }

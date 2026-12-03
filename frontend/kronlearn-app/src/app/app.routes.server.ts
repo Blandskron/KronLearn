@@ -13,12 +13,17 @@ export const serverRoutes: ServerRoute[] = [
   { path: '', renderMode: RenderMode.Prerender },
   { path: 'login', renderMode: RenderMode.Prerender },
   { path: 'register', renderMode: RenderMode.Prerender },
+  { path: 'forgot-password', renderMode: RenderMode.Prerender },
+  { path: 'reset-password', renderMode: RenderMode.Client },
+  { path: 'verify', renderMode: RenderMode.Prerender },
   { path: 'u/:handle', renderMode: RenderMode.Server },
 
-  // 🔹 Dashboard (solo estructura general prerenderizable)
-  { path: 'dashboard', renderMode: RenderMode.Prerender },
-
-  // 🔹 Lazy features (solo cliente)
+  // 🔹 Rutas protegidas (solo cliente)
+  { path: 'dashboard', renderMode: RenderMode.Client },
+  { path: 'admin', renderMode: RenderMode.Client },
+  { path: 'mis-certificaciones', renderMode: RenderMode.Client },
+  { path: 'settings/**', renderMode: RenderMode.Client },
+  { path: 'discusion/**', renderMode: RenderMode.Client },
   { path: 'profile/**', renderMode: RenderMode.Client },
   { path: 'coaching/**', renderMode: RenderMode.Client },
   { path: 'cursos/**', renderMode: RenderMode.Client },

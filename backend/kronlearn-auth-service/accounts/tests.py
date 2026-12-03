@@ -1,10 +1,13 @@
 """Tests de seguridad, healthcheck y flujo auth para KRONLEARN-AUTH-SERVICE."""
 
+from io import StringIO
 from unittest.mock import patch
 
+import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -24,6 +27,13 @@ def _ephemeral_rsa():
     )
 
 
+_TEST_PRIV, _TEST_PUB = _ephemeral_rsa()
+
+
+def _test_rsa_pair():
+    return _TEST_PRIV, _TEST_PUB
+
+
 class AuthServiceTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -37,7 +47,7 @@ class AuthServiceTests(TestCase):
         self.assertFalse(User.objects.filter(username="kronlearn").exists())
 
     def test_register_login_and_me_flow(self):
-        priv, pub = _ephemeral_rsa()
+        priv, pub = _test_rsa_pair()
         with override_settings(
             SIMPLE_JWT={
                 "ALGORITHM": "RS256",
@@ -83,3 +93,313 @@ class AuthServiceTests(TestCase):
             self.assertFalse(user.is_active)
             self.assertEqual(user.email, "")
             self.assertTrue(user.username.startswith("deleted_"))
+
+    def test_jwt_claims_refresh_rotation_and_cookie_consistency(self):
+        priv, pub = _test_rsa_pair()
+        with override_settings(
+            DEBUG=False,
+            SIMPLE_JWT={
+                "ALGORITHM": "RS256",
+                "SIGNING_KEY": priv,
+                "VERIFYING_KEY": pub,
+                "ROTATE_REFRESH_TOKENS": True,
+                "BLACKLIST_AFTER_ROTATION": True,
+                "AUTH_COOKIE": "access_token",
+                "AUTH_COOKIE_REFRESH": "refresh_token",
+                "AUTH_COOKIE_SECURE": False,
+                "AUTH_COOKIE_HTTP_ONLY": True,
+                "AUTH_COOKIE_SAMESITE": "Strict",
+            },
+        ):
+            user = User.objects.create_user(
+                username="admin_ada",
+                email="admin_ada@kronlearn.ai",
+                password="StrongPassword123!",
+            )
+            admin_group, _ = Group.objects.get_or_create(name="admin")
+            user_group, _ = Group.objects.get_or_create(name="user")
+            user.groups.add(admin_group, user_group)
+
+            r_login = self.client.post(
+                "/auth/login/",
+                {"username": "admin_ada", "password": "StrongPassword123!"},
+                format="json",
+            )
+            self.assertEqual(r_login.status_code, 200)
+            payload = r_login.json()
+            access_claims = jwt.decode(payload["access_token"], pub, algorithms=["RS256"])
+            self.assertEqual(access_claims["sub"], str(user.id))
+            self.assertEqual(access_claims["user_id"], user.id)
+            self.assertEqual(access_claims["username"], "admin_ada")
+            self.assertEqual(access_claims["email"], "admin_ada@kronlearn.ai")
+            self.assertEqual(access_claims["groups"], ["admin", "user"])
+            self.assertEqual(access_claims["token_type"], "access")
+            self.assertEqual(access_claims["iss"], "kronlearn-auth-service")
+
+            # Cookie refresh consistente con SIMPLE_JWT
+            refresh_cookie = r_login.cookies["refresh_token"]
+            self.assertEqual(refresh_cookie["samesite"], "Strict")
+            self.assertFalse(refresh_cookie["secure"])
+            self.assertTrue(refresh_cookie["httponly"])
+            self.assertGreater(int(refresh_cookie["max-age"]), 0)
+            self.assertNotIn("access_token", r_login.cookies)
+
+            # Refresh rota el token y preserva claims actualizados y mismas flags de cookie
+            old_refresh = payload["refresh_token"]
+            r_refresh = self.client.post("/auth/refresh/", {"refresh": old_refresh}, format="json")
+            self.assertEqual(r_refresh.status_code, 200)
+            ref_body = r_refresh.json()
+            self.assertEqual(ref_body["access"], ref_body["access_token"])
+            self.assertEqual(ref_body["refresh"], ref_body["refresh_token"])
+            ref_claims = jwt.decode(ref_body["access"], pub, algorithms=["RS256"])
+            self.assertEqual(ref_claims["groups"], ["admin", "user"])
+            self.assertEqual(ref_claims["token_type"], "access")
+            self.assertEqual(r_refresh.cookies["refresh_token"]["samesite"], "Strict")
+            self.assertFalse(r_refresh.cookies["refresh_token"]["secure"])
+
+            # Reutilizar el refresh token ya rotado debe fallar (blacklisted)
+            r_replay = self.client.post("/auth/refresh/", {"refresh": old_refresh}, format="json")
+            self.assertEqual(r_replay.status_code, 401)
+
+            # Non-dict JSON en refresh retorna 400 (nunca 500)
+            r_bad = self.client.post("/auth/refresh/", ["not", "a", "dict"], format="json")
+            self.assertEqual(r_bad.status_code, 400)
+
+    def test_logout_blocks_cross_user_idor_and_allows_expired_access_logout(self):
+        priv, pub = _test_rsa_pair()
+        with override_settings(
+            SIMPLE_JWT={
+                "ALGORITHM": "RS256",
+                "SIGNING_KEY": priv,
+                "VERIFYING_KEY": pub,
+                "ROTATE_REFRESH_TOKENS": True,
+                "BLACKLIST_AFTER_ROTATION": True,
+                "AUTH_COOKIE_SECURE": False,
+                "AUTH_COOKIE_SAMESITE": "Lax",
+            }
+        ):
+            User.objects.create_user(username="alice", email="alice@kronlearn.ai", password="StrongPassword123!")
+            User.objects.create_user(username="bob", email="bob@kronlearn.ai", password="StrongPassword123!")
+
+            alice_login = self.client.post(
+                "/auth/login/", {"username": "alice", "password": "StrongPassword123!"}, format="json"
+            ).json()
+            bob_login = self.client.post(
+                "/auth/login/", {"username": "bob", "password": "StrongPassword123!"}, format="json"
+            ).json()
+
+            # Alice NO puede revocar el refresh token de Bob (IDOR)
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {alice_login['access_token']}")
+            r_idor = self.client.post("/auth/logout/", {"refresh": bob_login["refresh_token"]}, format="json")
+            self.assertEqual(r_idor.status_code, 403)
+
+            # Bob puede cerrar sesión incluso sin Authorization (ej. access expirado)
+            self.client.credentials()
+            r_logout = self.client.post("/auth/logout/", {"refresh": bob_login["refresh_token"]}, format="json")
+            self.assertEqual(r_logout.status_code, 200)
+
+            # El refresh token de Bob quedó en blacklist
+            r_after = self.client.post("/auth/refresh/", {"refresh": bob_login["refresh_token"]}, format="json")
+            self.assertEqual(r_after.status_code, 401)
+
+    def test_ensure_superuser_does_not_create_default_or_leak_password(self):
+        out = StringIO()
+        with patch.dict("os.environ", {}, clear=True):
+            call_command("ensure_superuser", stdout=out)
+        self.assertFalse(User.objects.filter(username="admin_kron").exists())
+        self.assertNotIn("Password generado", out.getvalue())
+
+        out_explicit = StringIO()
+        with patch.dict(
+            "os.environ",
+            {
+                "DJANGO_SUPERUSER_USERNAME": "ops_admin",
+                "DJANGO_SUPERUSER_EMAIL": "ops@kronlearn.ai",
+                "DJANGO_SUPERUSER_PASSWORD": "SuperSecretPassword123!",
+            },
+            clear=True,
+        ):
+            call_command("ensure_superuser", stdout=out_explicit)
+        admin_user = User.objects.get(username="ops_admin")
+        self.assertTrue(admin_user.is_superuser)
+        self.assertTrue(admin_user.groups.filter(name="admin").exists())
+        self.assertNotIn("SuperSecretPassword123!", out_explicit.getvalue())
+
+    def test_ready_endpoint_and_health_method_restriction(self):
+        self.assertEqual(self.client.post("/health").status_code, 405)
+
+        with override_settings(SIMPLE_JWT={"SIGNING_KEY": b"", "VERIFYING_KEY": b""}):
+            r_degraded = self.client.get("/ready")
+            self.assertEqual(r_degraded.status_code, 503)
+            self.assertEqual(r_degraded.json()["checks"]["jwt_keys"], "missing")
+
+        priv, pub = _test_rsa_pair()
+        with override_settings(SIMPLE_JWT={"SIGNING_KEY": priv, "VERIFYING_KEY": pub}):
+            r_ready = self.client.get("/ready")
+            self.assertEqual(r_ready.status_code, 200)
+            self.assertEqual(r_ready.json()["status"], "ready")
+
+    def test_register_rejects_non_string_types_without_500_and_erase_clears_privileges(self):
+        r_bad = self.client.post(
+            "/auth/register/",
+            {"username": ["bad"], "email": "x@kronlearn.ai", "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+        priv, pub = _test_rsa_pair()
+        with override_settings(
+            SIMPLE_JWT={
+                "ALGORITHM": "RS256",
+                "SIGNING_KEY": priv,
+                "VERIFYING_KEY": pub,
+                "ROTATE_REFRESH_TOKENS": True,
+                "BLACKLIST_AFTER_ROTATION": True,
+                "AUTH_COOKIE_SECURE": False,
+                "AUTH_COOKIE_SAMESITE": "Lax",
+            }
+        ):
+            user = User.objects.create_superuser(
+                username="erase_admin",
+                email="erase_admin@kronlearn.ai",
+                password="StrongPassword123!",
+            )
+            admin_group, _ = Group.objects.get_or_create(name="admin")
+            user.groups.add(admin_group)
+
+            r_login = self.client.post(
+                "/auth/login/",
+                {"username": "erase_admin", "password": "StrongPassword123!"},
+                format="json",
+            )
+            self.assertEqual(r_login.status_code, 200)
+            access = r_login.json()["access_token"]
+            refresh = r_login.json()["refresh_token"]
+
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+            r_erase = self.client.delete("/auth/me/")
+            self.assertEqual(r_erase.status_code, 200)
+
+            user.refresh_from_db()
+            self.assertFalse(user.is_active)
+            self.assertFalse(user.is_staff)
+            self.assertFalse(user.is_superuser)
+            self.assertEqual(user.groups.count(), 0)
+            self.assertTrue(user.username.startswith(f"deleted_{user.id}_"))
+
+            # Refresh token del usuario borrado debe quedar rechazado
+            self.client.credentials()
+            r_ref = self.client.post("/auth/refresh/", {"refresh": refresh}, format="json")
+            self.assertEqual(r_ref.status_code, 401)
+
+    def test_account_lifecycle_profile_patch_password_change_and_reset_flow(self):
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        priv, pub = _test_rsa_pair()
+        with override_settings(
+            SIMPLE_JWT={
+                "ALGORITHM": "RS256",
+                "SIGNING_KEY": priv,
+                "VERIFYING_KEY": pub,
+                "ROTATE_REFRESH_TOKENS": True,
+                "BLACKLIST_AFTER_ROTATION": True,
+                "AUTH_COOKIE_SECURE": False,
+                "AUTH_COOKIE_SAMESITE": "Lax",
+            }
+        ):
+            user = User.objects.create_user(
+                username="lifecycle_user",
+                email="life@kronlearn.ai",
+                password="InitialPassword123!",
+            )
+            r_login = self.client.post(
+                "/auth/login/",
+                {"username": "lifecycle_user", "password": "InitialPassword123!"},
+                format="json",
+            )
+            self.assertEqual(r_login.status_code, 200)
+            old_refresh = r_login.json()["refresh_token"]
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {r_login.json()['access_token']}")
+
+            # 1. PATCH /auth/me/ actualiza perfil y exporta campos completos
+            r_patch = self.client.patch(
+                "/auth/me/",
+                {"first_name": "Ada", "last_name": "Lovelace", "email": "ada.life@kronlearn.ai"},
+                format="json",
+            )
+            self.assertEqual(r_patch.status_code, 200)
+            self.assertEqual(r_patch.json()["email"], "ada.life@kronlearn.ai")
+
+            r_export = self.client.get("/auth/me/export/")
+            self.assertEqual(r_export.status_code, 200)
+            self.assertEqual(r_export.json()["first_name"], "Ada")
+            self.assertEqual(r_export.json()["last_name"], "Lovelace")
+
+            # 2. POST /auth/password/change/ cambia contraseña y revoca sesiones previas
+            r_bad_pw = self.client.post(
+                "/auth/password/change/",
+                {"current_password": "WrongPassword!", "new_password": "NewStrongPassword456!"},
+                format="json",
+            )
+            self.assertEqual(r_bad_pw.status_code, 400)
+
+            r_change = self.client.post(
+                "/auth/password/change/",
+                {"current_password": "InitialPassword123!", "new_password": "NewStrongPassword456!"},
+                format="json",
+            )
+            self.assertEqual(r_change.status_code, 200)
+            self.assertIn("access_token", r_change.json())
+
+            self.client.credentials()
+            self.assertEqual(
+                self.client.post("/auth/refresh/", {"refresh": old_refresh}, format="json").status_code,
+                401,
+            )
+
+            # 3. POST /auth/password/reset/ responde 200 genérico (anti-enumeración)
+            with patch("accounts.views.password_view.requests.post") as mock_post:
+                mock_post.return_value.status_code = 200
+                r_req_unknown = self.client.post(
+                    "/auth/password/reset/",
+                    {"email": "noexiste@kronlearn.ai"},
+                    format="json",
+                )
+                r_req_known = self.client.post(
+                    "/auth/password/reset/",
+                    {"email": "ada.life@kronlearn.ai"},
+                    format="json",
+                )
+            self.assertEqual(r_req_unknown.status_code, 200)
+            self.assertEqual(r_req_known.status_code, 200)
+            self.assertEqual(r_req_unknown.json()["detail"], r_req_known.json()["detail"])
+
+            # 4. POST /auth/password/reset/confirm/ restablece contraseña y rechaza reutilización
+            user.refresh_from_db()
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            reset_token = default_token_generator.make_token(user)
+
+            r_confirm = self.client.post(
+                "/auth/password/reset/confirm/",
+                {"uid": uid, "token": reset_token, "new_password": "ResetStrongPassword789!"},
+                format="json",
+            )
+            self.assertEqual(r_confirm.status_code, 200)
+
+            # Reutilizar el mismo token de reset debe fallar
+            r_replay = self.client.post(
+                "/auth/password/reset/confirm/",
+                {"uid": uid, "token": reset_token, "new_password": "AnotherStrongPassword000!"},
+                format="json",
+            )
+            self.assertEqual(r_replay.status_code, 400)
+
+            # Login con la nueva contraseña funciona
+            r_new_login = self.client.post(
+                "/auth/login/",
+                {"username": "lifecycle_user", "password": "ResetStrongPassword789!"},
+                format="json",
+            )
+            self.assertEqual(r_new_login.status_code, 200)

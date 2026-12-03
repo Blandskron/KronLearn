@@ -2,17 +2,17 @@
 import { Routes } from '@angular/router';
 import { AuthGuard } from './core/auth/auth.guard';
 import { AdminGuard } from './core/auth/admin.guard';
-import { AUTH_ROUTES } from './features/auth/auth.routes';
+import { GuestGuard } from './core/auth/guest.guard';
 import { LayoutComponent } from './core/layout/layout.component';
-import { NotFoundPage } from './features/errors/not-found.page';
 
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/landing/landing.page').then(m => m.LandingPage), pathMatch: 'full' },
-  { path: 'login', loadComponent: () => import('./features/auth/login/login.page').then(m => m.LoginPage) },
-  { path: 'register', loadComponent: () => import('./features/auth/register/register.page').then(m => m.RegisterPage) },
+  { path: 'login', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/login/login.page').then(m => m.LoginPage) },
+  { path: 'register', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/register/register.page').then(m => m.RegisterPage) },
+  { path: 'forgot-password', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/reset/forgot-password.page').then(m => m.ForgotPasswordPage) },
+  { path: 'reset-password', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/reset/reset-password.page').then(m => m.ResetPasswordPage) },
   { path: 'verify', loadComponent: () => import('./features/public-verify/public-verify.page').then(m => m.PublicVerifyPage) },
   { path: 'u/:handle', loadComponent: () => import('./features/portfolio/public-portfolio.page').then(m => m.PublicPortfolioPage) },
-  ...AUTH_ROUTES,
 
   // Autenticado
   {
@@ -49,7 +49,7 @@ export const routes: Routes = [
 
   {
     path: '**',
-    component: NotFoundPage,
+    loadComponent: () => import('./features/errors/not-found.page').then(m => m.NotFoundPage),
   }
 
 ];

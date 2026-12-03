@@ -63,6 +63,36 @@ def test_jwt_dependency_validates_and_normalizes():
     )
     assert client.get("/me", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
 
+    # Refresh token NO puede usarse como Bearer access token -> 401
+    refresh_token = jwt.encode(
+        {
+            "sub": "42",
+            "user_id": 42,
+            "token_type": "refresh",
+            "groups": ["admin"],
+            "exp": datetime.now(timezone.utc) + timedelta(days=7),
+        },
+        priv_pem,
+        algorithm="RS256",
+    )
+    assert client.get("/me", headers={"Authorization": f"Bearer {refresh_token}"}).status_code == 401
+
+    # Scope/role singular y múltiple normalizados correctamente
+    scoped_token = jwt.encode(
+        {
+            "sub": "42",
+            "token_type": "access",
+            "scope": "read write",
+            "role": "admin",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        },
+        priv_pem,
+        algorithm="RS256",
+    )
+    resp_scoped = client.get("/me", headers={"Authorization": f"Bearer {scoped_token}"})
+    assert resp_scoped.status_code == 200
+    assert set(resp_scoped.json()["scopes"]) == {"read", "write", "admin"}
+
 
 def test_api_key_validator_rejects_arbitrary_keys():
     validator = APIKeyValidator(["secret-internal-key", None, ""])

@@ -11,7 +11,7 @@
       <lucide-icon [img]="icons.Menu" [size]="22" />
     </button>
 
-    <div class="right">
+    <nav class="right" aria-label="Navegación principal">
       <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/dashboard']" title="Volver al Dashboard" aria-label="Ir al Dashboard">
         <lucide-icon [img]="icons.Home" [size]="17" />
         <span class="kl-nav-label">Inicio</span>
@@ -37,7 +37,7 @@
         <span class="kl-nav-label">Tutor IA</span>
       </button>
 
-      @if (userStore.groups().includes('admin') || userStore.groups().includes('curriculum:admin')) {
+      @if (userStore.isAdmin()) {
         <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/admin']" title="Consola de Administración" aria-label="Consola de Administración">
           <lucide-icon [img]="icons.Settings" [size]="17" />
           <span class="kl-nav-label">Admin</span>
@@ -83,17 +83,19 @@
       </ng-container>
 
       <div class="sidebar-footer">
-        <button type="button" (click)="logout()" class="logout-btn kl-nav-btn">
-          <span>Salir</span>
+        <button type="button" (click)="logout()" [disabled]="loggingOut()" [attr.aria-busy]="loggingOut()" class="logout-btn kl-nav-btn">
+          <span>{{ loggingOut() ? 'Saliendo...' : 'Salir' }}</span>
           <lucide-icon [img]="icons.LogOut" [size]="16" />
         </button>
       </div>
-    </div>
+    </nav>
   </div>
 </header>
 
-<div class="burger-overlay" *ngIf="showBurgerMenu()" role="presentation" (click)="closeBurgerMenu()"></div>
-<nav class="burger-menu" [class.open]="showBurgerMenu()" aria-label="Navegación móvil">
+@if (showBurgerMenu()) {
+  <div class="burger-overlay" role="presentation" (click)="closeBurgerMenu()"></div>
+}
+<nav class="burger-menu" [class.open]="showBurgerMenu()" [attr.inert]="showBurgerMenu() ? null : ''" aria-label="Navegación móvil">
   <div class="burger-header">
     <span class="brand">KRONLEARN</span>
     <button type="button" class="close-btn" (click)="closeBurgerMenu()" aria-label="Cerrar menú">
@@ -126,7 +128,13 @@
         <span>Discusión</span>
       </button>
     </li>
-    @if (userStore.groups().includes('admin') || userStore.groups().includes('curriculum:admin')) {
+    <li>
+      <button type="button" (click)="goToChat(); closeBurgerMenu()">
+        <lucide-icon [img]="icons.BrainCircuit" [size]="18" />
+        <span>Tutor IA</span>
+      </button>
+    </li>
+    @if (userStore.isAdmin()) {
       <li>
         <button type="button" [routerLink]="['/admin']" (click)="closeBurgerMenu()">
           <lucide-icon [img]="icons.Settings" [size]="18" />

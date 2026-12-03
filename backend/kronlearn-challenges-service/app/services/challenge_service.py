@@ -2,10 +2,11 @@
 
 import asyncio
 import logging
+import os
 
 import httpx
 from fastapi import HTTPException, status
-from kronlearn_shared.observability import get_trace_id
+from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.security import AuthUser
 from sqlalchemy.orm import Session
 
@@ -19,15 +20,14 @@ logger = logging.getLogger(__name__)
 class ChallengeService:
     @staticmethod
     def _auth_headers(token: str | None = None, api_key: str | None = None) -> dict[str, str]:
-        headers: dict[str, str] = {}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        if api_key:
-            headers["X-API-KEY"] = api_key
-        trace_id = get_trace_id()
-        if trace_id:
-            headers["X-Trace-ID"] = trace_id
-        return headers
+        return InternalServiceClient.build_headers(token=token, api_key=api_key)
+
+    @staticmethod
+    def _internal_api_key(settings) -> str:
+        internal_keys = [k.strip() for k in os.getenv("INTERNAL_API_KEYS", "").split(",") if k.strip()]
+        if internal_keys:
+            return internal_keys[0]
+        return (getattr(settings, "IA_CHALLENGES_TOKEN", "") or "").strip()
 
     @classmethod
     async def get_available(cls, user: AuthUser) -> AvailableChallengesOut:
@@ -74,7 +74,8 @@ class ChallengeService:
         challenge = ChallengeRepository.create(db, user.user_ref, data)
         settings = get_settings()
 
-        if settings.IA_CHALLENGES_TOKEN:
+        api_key = cls._internal_api_key(settings)
+        if api_key:
             try:
                 async with httpx.AsyncClient(timeout=6.0) as client:
                     await client.post(
@@ -89,7 +90,7 @@ class ChallengeService:
                                 "message": data.message or "",
                             },
                         },
-                        headers=cls._auth_headers(api_key=settings.IA_CHALLENGES_TOKEN),
+                        headers=cls._auth_headers(api_key=api_key),
                     )
             except Exception as exc:
                 logger.warning("No se pudo enviar notificación de reto: %s", exc)

@@ -40,7 +40,8 @@ class Settings(BaseSettings):
     JWT_PUBLIC_KEY_PATH: str = Field(..., description="Ruta a la clave pública PEM")
     JWT_ALG: str = "RS256"
 
-    # --- IA Tokens ---
+    # --- IA Tokens & Internal API Keys ---
+    INTERNAL_API_KEYS: str = ""
     IA_COACHING_TOKEN: str = ""
     IA_EVALUATION_TOKEN: str = ""
     IA_CURRICULUM_TOKEN: str = ""

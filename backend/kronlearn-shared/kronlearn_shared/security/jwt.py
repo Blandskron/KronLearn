@@ -27,21 +27,61 @@ class AuthUser(BaseModel):
         return bool(user_roles & normalized_allowed)
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=16)
+def _read_public_key_by_mtime(public_key_path: str, mtime_ns: int) -> str:
+    return Path(public_key_path).read_text(encoding="utf-8")
+
+
 def load_public_key_cached(public_key_path: str) -> str:
-    """Lee y cachea la clave pública RSA desde disco."""
+    """Lee y cachea la clave pública RSA desde disco, recargando automáticamente si cambia su mtime."""
     path = Path(public_key_path)
     if not path.is_file():
         raise RuntimeError(f"Clave pública JWT no encontrada en: {public_key_path}")
-    return path.read_text(encoding="utf-8")
+    return _read_public_key_by_mtime(str(path), path.stat().st_mtime_ns)
 
 
-def decode_rs256_token(token: str, public_key_pem: str, audience: str | None = None) -> AuthUser:
-    """Decodifica y valida un JWT RS256, normalizando sub/user_id/uid."""
+load_public_key_cached.cache_clear = _read_public_key_by_mtime.cache_clear  # type: ignore[attr-defined]
+
+
+def _extract_scopes(payload: dict) -> list[str]:
+    raw_sources = (
+        payload.get("scopes"),
+        payload.get("groups"),
+        payload.get("roles"),
+        payload.get("scope"),
+        payload.get("role"),
+    )
+    seen: set[str] = set()
+    normalized: list[str] = []
+    for source in raw_sources:
+        if not source:
+            continue
+        items = source.split() if isinstance(source, str) else list(source) if isinstance(source, (list, tuple, set)) else [str(source)]
+        for item in items:
+            cleaned = str(item).strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                normalized.append(cleaned)
+    return normalized
+
+
+def decode_rs256_token(
+    token: str,
+    public_key_pem: str,
+    audience: str | None = None,
+    issuer: str | None = None,
+    leeway: int = 0,
+    expected_token_type: str | None = "access",
+) -> AuthUser:
+    """Decodifica y valida un JWT RS256, rechazando refresh tokens y normalizando claims."""
     try:
         decode_kwargs: dict = {"algorithms": ["RS256"]}
         if audience:
             decode_kwargs["audience"] = audience
+        if issuer:
+            decode_kwargs["issuer"] = issuer
+        if leeway:
+            decode_kwargs["leeway"] = leeway
         payload = jwt.decode(token, public_key_pem, **decode_kwargs)
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
@@ -56,6 +96,14 @@ def decode_rs256_token(token: str, public_key_pem: str, audience: str | None = N
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
+    token_type = payload.get("token_type")
+    if expected_token_type and token_type is not None and str(token_type).lower() != expected_token_type.lower():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tipo de token inválido para acceso",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     raw_user_ref = payload.get("sub") or payload.get("user_id") or payload.get("uid")
     if raw_user_ref is None or str(raw_user_ref).strip() == "":
         raise HTTPException(
@@ -63,20 +111,24 @@ def decode_rs256_token(token: str, public_key_pem: str, audience: str | None = N
             detail="El token no contiene identificador de usuario",
         )
 
-    scopes = payload.get("scopes") or payload.get("groups") or payload.get("roles") or []
-    if isinstance(scopes, str):
-        scopes = [s for s in scopes.split() if s]
-
     return AuthUser(
         user_ref=str(raw_user_ref),
         email=payload.get("email") or payload.get("upn"),
         username=payload.get("username"),
-        scopes=list(scopes),
+        scopes=_extract_scopes(payload),
         raw_token=token,
     )
 
 
-def create_jwt_dependency(public_key_path: str | None = None, public_key_pem: str | None = None) -> Callable:
+def create_jwt_dependency(
+    public_key_path: str | None = None,
+    public_key_pem: str | None = None,
+    *,
+    audience: str | None = None,
+    issuer: str | None = None,
+    leeway: int = 0,
+    expected_token_type: str | None = "access",
+) -> Callable:
     """Fábrica de dependencia FastAPI para autenticar peticiones con Bearer JWT RS256."""
 
     def _get_current_user(
@@ -91,6 +143,13 @@ def create_jwt_dependency(public_key_path: str | None = None, public_key_pem: st
         pem = public_key_pem or (load_public_key_cached(public_key_path) if public_key_path else None)
         if not pem:
             raise RuntimeError("Debe configurar public_key_path o public_key_pem")
-        return decode_rs256_token(credentials.credentials, pem)
+        return decode_rs256_token(
+            credentials.credentials,
+            pem,
+            audience=audience,
+            issuer=issuer,
+            leeway=leeway,
+            expected_token_type=expected_token_type,
+        )
 
     return _get_current_user

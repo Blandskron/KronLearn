@@ -10,7 +10,37 @@ export interface RegisterDto {
   username: string;
   password: string;
   email: string;
-  role?: string;
+}
+
+export interface UpdateProfileDto {
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+}
+
+export interface ChangePasswordDto {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResponse {
+  detail: string;
+  access_token: string;
+  refresh_token: string;
+}
+
+export interface PasswordResetRequestDto {
+  email: string;
+}
+
+export interface PasswordResetConfirmDto {
+  uid: string;
+  token: string;
+  new_password: string;
+}
+
+export interface DetailResponse {
+  detail: string;
 }
 
 // ---- Responses ----

@@ -68,12 +68,12 @@ export class PrivacyApiService {
 
   async exportAuthData(): Promise<Record<string, unknown>> {
     return await firstValueFrom(
-      this.http.get<Record<string, unknown>>(`${this.authBase}/me/export/`, { withCredentials: true })
+      this.http.get<Record<string, unknown>>(`${this.authBase}/auth/me/export/`, { withCredentials: true })
     );
   }
 
   async eraseMyAccount(): Promise<void> {
     await firstValueFrom(this.http.delete(`${this.profileBase}/me`, { withCredentials: true }));
-    await firstValueFrom(this.http.delete(`${this.authBase}/me/`, { withCredentials: true }));
+    await firstValueFrom(this.http.delete(`${this.authBase}/auth/me/`, { withCredentials: true }));
   }
 }

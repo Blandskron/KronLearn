@@ -51,8 +51,10 @@ def create_default_groups_and_superuser(sender, **kwargs):
 
     if username and password and email:
         if not User.objects.filter(username=username).exists():
-            User.objects.create_superuser(
+            superuser = User.objects.create_superuser(
                 username=username,
                 password=password,
                 email=email,
             )
+            admin_group, _ = Group.objects.get_or_create(name="admin")
+            superuser.groups.add(admin_group)

@@ -1,34 +1,62 @@
-// src/app/features/errors/not-found.page.ts
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { tokenStore } from '../../core/auth/token.store';
 
 @Component({
   standalone: true,
   selector: 'app-not-found',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './not-found.page.html',
   styleUrls: ['./not-found.page.css'],
-  imports: [CommonModule],
 })
 export class NotFoundPage implements OnInit {
-  countdown = 5;
-  private intervalId?: any;
+  readonly router = inject(Router);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
 
-  // 👇 hacerlo público para acceso desde la vista
-  constructor(public router: Router) {}
+  readonly countdownSignal = signal(5);
+  private intervalId: ReturnType<typeof setInterval> | null = null;
 
-  ngOnInit() {
-    this.intervalId = setInterval(() => {
-      this.countdown--;
-      if (this.countdown <= 0) {
+  get countdown(): number {
+    return this.countdownSignal();
+  }
+
+  private get targetRoute(): string {
+    return tokenStore().accessToken() ? '/dashboard' : '/login';
+  }
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.intervalId) {
         clearInterval(this.intervalId);
-        this.router.navigateByUrl('/login');
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+
+    this.intervalId = setInterval(() => {
+      const next = this.countdownSignal() - 1;
+      this.countdownSignal.set(next);
+      if (next <= 0) {
+        if (this.intervalId) {
+          clearInterval(this.intervalId);
+          this.intervalId = null;
+        }
+        void this.router.navigateByUrl(this.targetRoute);
       }
     }, 1000);
   }
 
-  // 👇 método para redirección manual desde el botón
-  goToLogin() {
-    this.router.navigateByUrl('/login');
+  goToLogin(): void {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+    void this.router.navigateByUrl(this.targetRoute);
   }
 }

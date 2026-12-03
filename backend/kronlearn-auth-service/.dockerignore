@@ -1,6 +1,8 @@
-# Entorno virtual
+# Entorno virtual y secretos/claves locales
 venv
 .env
+keys/
+*.pem
 
 # Archivos de caché / compilados
 __pycache__/

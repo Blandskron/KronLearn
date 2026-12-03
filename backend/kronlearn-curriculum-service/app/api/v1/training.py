@@ -45,8 +45,13 @@ def get_random_training(
 def create_training(
     payload: QuickTrainingCreate,
     db: Session = Depends(get_db),
-    _user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
 ):
+    if not user.has_any_role({"admin", "instructor", "reviewer"}):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo administradores o revisores pueden crear ejercicios globales",
+        )
     return QuickTrainingRepository.create(db, payload)
 
 

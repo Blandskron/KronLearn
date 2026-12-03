@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2000
 
     LEVELS_URL: str = "http://levels:8003"
+    INTERNAL_API_KEYS: str = ""
     IA_CURRICULUM_TOKEN: str = ""
 
 

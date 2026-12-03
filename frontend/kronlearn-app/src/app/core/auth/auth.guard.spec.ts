@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
-import { firstValueFrom, isObservable, throwError } from 'rxjs';
+import { firstValueFrom, isObservable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { UserStore } from '../state/user.store';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { tokenStore } from './token.store';
@@ -41,5 +42,31 @@ describe('AuthGuard', () => {
       AuthGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)
     );
     expect(result).toBe(true);
+  });
+
+  it('tras F5 restaura sesión vía refresh() e hidrata UserStore con me()', async () => {
+    const authSpy = {
+      refresh: vi.fn().mockReturnValue(of({ access: 'new-acc', refresh: 'new-ref' })),
+      me: vi.fn().mockReturnValue(
+        of({ id: 1, username: 'admin', email: 'admin@kronlearn.ai', is_active: true, groups: ['admin'] })
+      ),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        UserStore,
+        { provide: Router, useValue: { parseUrl: vi.fn() } },
+        { provide: AuthService, useValue: authSpy },
+      ],
+    });
+
+    tokenStore().clear();
+    const raw = TestBed.runInInjectionContext(() =>
+      AuthGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)
+    );
+    const result = isObservable(raw) ? await firstValueFrom(raw) : raw;
+    expect(result).toBe(true);
+    expect(authSpy.refresh).toHaveBeenCalledTimes(1);
+    expect(authSpy.me).toHaveBeenCalledTimes(1);
   });
 });

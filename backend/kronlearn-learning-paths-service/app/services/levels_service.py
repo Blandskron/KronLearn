@@ -523,17 +523,25 @@ class LevelsService:
             )
         return trees
 
+    @staticmethod
+    def _internal_api_key(settings) -> str:
+        internal_keys = [k.strip() for k in getattr(settings, "INTERNAL_API_KEYS", "").split(",") if k.strip()]
+        if internal_keys:
+            return internal_keys[0]
+        return (getattr(settings, "IA_LEVELS_TOKEN", "") or "").strip()
+
     @classmethod
     async def _award_points(cls, user_ref: str, points: int, reason: str) -> None:
         settings = get_settings()
-        if not settings.IA_LEVELS_TOKEN:
+        api_key = cls._internal_api_key(settings)
+        if not api_key:
             return
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 await client.post(
                     f"{settings.GAMIFICATION_URL}/api/v1/gamification/points/add-internal",
                     json={"user_ref": user_ref, "points": points, "reason": reason},
-                    headers=cls._headers(api_key=settings.IA_LEVELS_TOKEN),
+                    headers=cls._headers(api_key=api_key),
                 )
         except Exception as exc:
             logger.warning("No se pudo otorgar puntos: %s", exc)
@@ -566,7 +574,7 @@ class LevelsService:
                         "topic": course.topic,
                         "submission_text": submission_summary,
                     },
-                    headers=cls._headers(token=user.raw_token, api_key=settings.IA_LEVELS_TOKEN),
+                    headers=cls._headers(token=user.raw_token, api_key=cls._internal_api_key(settings)),
                 )
                 if r.status_code in (200, 201):
                     data = r.json()
@@ -591,7 +599,7 @@ class LevelsService:
                         "course_name": course.title,
                         "topic": course.topic,
                     },
-                    headers=cls._headers(token=user.raw_token, api_key=settings.IA_LEVELS_TOKEN),
+                    headers=cls._headers(token=user.raw_token, api_key=cls._internal_api_key(settings)),
                 )
                 if r.status_code in (200, 201):
                     return r.json().get("certificate_code")

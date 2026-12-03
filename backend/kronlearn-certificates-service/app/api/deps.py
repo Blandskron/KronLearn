@@ -58,15 +58,41 @@ def require_issuer_or_internal(
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
 ) -> dict[str, object]:
-    """Permite emisión solo a servicios internos (X-API-KEY) o JWT con rol admin/issuer."""
+    """Permite emisión a servicios internos (X-API-KEY) o JWT RS256 con rol admin/issuer."""
     settings = get_settings()
     valid_keys = [k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()]
-    is_internal = bool(x_api_key and any(hmac.compare_digest(x_api_key, k) for k in valid_keys))
+    is_internal = bool(
+        x_api_key and valid_keys and any(hmac.compare_digest(x_api_key.strip(), k) for k in valid_keys)
+    )
 
-    user = get_current_user(authorization=authorization)
-    if is_internal or _has_privilege(user, {"admin", "issuer"}):
-        return user
+    if authorization and authorization.lower().startswith("bearer "):
+        try:
+            user = get_current_user(authorization=authorization)
+            if is_internal or _has_privilege(user, {"admin", "issuer"}):
+                return user
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Emisión restringida a servicios autorizados o administradores",
+            )
+        except HTTPException:
+            if not is_internal:
+                raise
+
+    if is_internal:
+        return {
+            "sub": "internal-service",
+            "user_id": "internal-service",
+            "groups": ["internal"],
+            "scopes": ["internal"],
+        }
+
+    if x_api_key:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="X-API-KEY inválida",
+        )
+
     raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Emisión restringida a servicios autorizados o administradores",
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Falta token Bearer o X-API-KEY válida",
     )

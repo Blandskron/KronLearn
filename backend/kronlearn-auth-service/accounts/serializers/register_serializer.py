@@ -23,6 +23,7 @@ from rest_framework import serializers
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.password_validation import validate_password as django_validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -40,9 +41,11 @@ class RegisterSerializer(serializers.ModelSerializer):
         return normalized
 
     def validate_password(self, value):
+        raw_username = self.initial_data.get("username", "") if isinstance(self.initial_data, dict) else ""
+        raw_email = self.initial_data.get("email", "") if isinstance(self.initial_data, dict) else ""
         temp_user = User(
-            username=self.initial_data.get("username", ""),
-            email=self.initial_data.get("email", ""),
+            username=raw_username if isinstance(raw_username, str) else "",
+            email=raw_email if isinstance(raw_email, str) else "",
         )
         try:
             django_validate_password(value, user=temp_user)
@@ -50,10 +53,11 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(list(exc.messages)) from exc
         return value
 
+    @transaction.atomic
     def create(self, validated_data):
         """
         Crea un nuevo usuario con los datos validados
-        y lo asigna automáticamente al grupo 'user'.
+        y lo asigna automáticamente al grupo 'user' de forma atómica.
         """
         user = User.objects.create_user(
             username=validated_data["username"],

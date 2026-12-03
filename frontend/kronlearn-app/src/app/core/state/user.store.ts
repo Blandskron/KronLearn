@@ -17,7 +17,12 @@ export class UserStore {
 
   readonly user = computed(() => this._user());
   readonly isLoggedIn = computed(() => !!this._user());
-  readonly isAdmin = computed(() => this._user()?.groups?.includes('admin') ?? false);
+  readonly isAdmin = computed(() =>
+    (this._user()?.groups ?? []).some((g) => {
+      const role = g.trim().toLowerCase();
+      return role === 'admin' || role === 'curriculum:admin';
+    })
+  );
 
   setUser(u: User | null) {
     this._user.set(u);

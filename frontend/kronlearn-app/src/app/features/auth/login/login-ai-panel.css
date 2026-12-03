@@ -1,207 +1,122 @@
-/* === PANEL DE IA === */
+/* === PANEL DE PROPUESTA DE VALOR === */
 .ai-panel {
   flex: 1;
   max-width: 640px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 2rem;
+  padding: var(--space-4);
   color: var(--text-primary);
-  animation: fadeIn 0.8s ease-in-out;
 }
 
 .ai-header {
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--space-5);
 }
 
 .ai-title {
   font-family: var(--font-display);
-  font-size: 2.6rem;
+  font-size: clamp(2rem, 3.5vw, 2.6rem);
   font-weight: 800;
   background: var(--brand-gradient);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  margin-bottom: 0.3rem;
+  margin: 0 0 var(--space-1);
 }
 
 .ai-subtitle {
   font-size: 1.15rem;
   color: var(--kron-indigo);
   font-weight: 600;
-  margin-bottom: 0.75rem;
+  margin: 0 0 var(--space-2);
 }
 
 .ai-description {
   font-size: 1rem;
   color: var(--text-secondary);
   line-height: 1.5;
-  margin-bottom: 1.5rem;
-  max-width: 440px;
+  margin: 0;
+  max-width: 460px;
 }
 
 .ai-section-title {
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--text-muted);
-  margin-bottom: 1rem;
+  margin: 0 0 var(--space-3);
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.08em;
 }
 
-/* === TARJETAS IA (FILA HORIZONTAL) === */
-.ai-team {
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-start;
-  align-items: stretch;
-  gap: 1rem;
-  flex-wrap: nowrap;
+.ai-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
 }
 
 .ai-card {
-  flex: 1;
-  min-width: 160px;
-  padding: 1rem 1.25rem;
+  padding: var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--bg-glass);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-soft);
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
 
-/* === COACHING - ORANGE === */
-.ai-card.coaching {
-  border-color: rgba(251, 146, 60, 0.3);
-  background: rgba(30, 41, 59, 0.5);
-}
-
-.ai-card.coaching:hover {
-  transform: translateY(-3px);
-  border-color: #fb923c;
-  box-shadow: 0 0 18px rgba(251, 146, 60, 0.4);
-}
-
-.ai-card.coaching .ai-icon {
-  color: #fb923c;
-}
-
-.ai-card.coaching .ai-name {
-  color: #fb923c;
-}
-
-/* === EVALUATION - GREEN === */
-.ai-card.evaluation {
-  border-color: rgba(16, 185, 129, 0.3);
-  background: rgba(30, 41, 59, 0.5);
-}
-
-.ai-card.evaluation:hover {
-  transform: translateY(-3px);
-  border-color: #10b981;
-  box-shadow: 0 0 18px rgba(16, 185, 129, 0.4);
-}
-
-.ai-card.evaluation .ai-icon {
-  color: #10b981;
-}
-
-.ai-card.evaluation .ai-name {
-  color: #10b981;
-}
-
-/* === CURRICULUM - PURPLE === */
-.ai-card.curriculum {
-  border-color: rgba(139, 92, 246, 0.3);
-  background: rgba(30, 41, 59, 0.5);
-}
-
-.ai-card.curriculum:hover {
-  transform: translateY(-3px);
-  border-color: #8b5cf6;
-  box-shadow: 0 0 18px rgba(139, 92, 246, 0.4);
-}
-
-.ai-card.curriculum .ai-icon {
-  color: #8b5cf6;
-}
-
-.ai-card.curriculum .ai-name {
-  color: #8b5cf6;
-}
-
-/* === SHARED STYLES === */
-.ai-icon {
-  font-size: 1.4rem;
-  margin-bottom: 0.3rem;
+.ai-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--kron-indigo);
 }
 
 .ai-name {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ai-card.coaching .ai-name {
+  color: var(--warning-amber, var(--kron-indigo));
+}
+
+.ai-card.evaluation .ai-name {
+  color: var(--mastery-emerald);
+}
+
+.ai-card.curriculum .ai-name {
+  color: var(--kron-indigo);
 }
 
 .ai-role {
-  font-size: 0.9rem;
-  color: #e2e8f0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: var(--space-1);
 }
 
 .ai-desc {
   font-size: 0.85rem;
-  color: #94a3b8;
-  margin-top: 0.3rem;
-  line-height: 1.3;
+  color: var(--text-muted);
+  margin: var(--space-2) 0 0;
+  line-height: 1.4;
 }
 
-/* === RESPONSIVO === */
 @media (max-width: 960px) {
   .auth-wrapper {
     flex-direction: column;
-    height: auto;
-    padding: 2rem 1rem;
+    gap: var(--space-5);
   }
 
-  /* IA pasa debajo del login */
   .ai-panel {
     order: 2;
-    margin: 2rem 0 0 0;
     align-items: center;
     text-align: center;
+    padding: var(--space-2);
   }
 
-  /* IA cards apiladas debajo del login */
-  .ai-team {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .ai-card {
+  .ai-pillars {
+    grid-template-columns: 1fr;
     width: 100%;
-    max-width: 320px;
-  }
-
-  /* Título “KRONLEARN” sobre login */
-  .ai-header {
-    order: -1;
-    margin-bottom: 1.5rem;
-  }
-
-  .ai-title,
-  .ai-subtitle,
-  .ai-description {
-    text-align: center;
-  }
-}
-
-/* === ANIMACIÓN === */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-15px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    max-width: 430px;
   }
 }

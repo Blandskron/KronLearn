@@ -47,8 +47,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      KRONLEARN_ADMIN_USER: ${KRONLEARN_ADMIN_USER:-admin_kron}
-      KRONLEARN_ADMIN_EMAIL: ${KRONLEARN_ADMIN_EMAIL:-admin@kronlearn.local}
+      NOTIFICATIONS_URL: http://notifications:8005
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      IA_AUTH_TOKEN: ${IA_AUTH_TOKEN:-}
+      KRONLEARN_ADMIN_USER: ${KRONLEARN_ADMIN_USER:-}
+      KRONLEARN_ADMIN_EMAIL: ${KRONLEARN_ADMIN_EMAIL:-}
       KRONLEARN_ADMIN_PASSWORD: ${KRONLEARN_ADMIN_PASSWORD:-}
     depends_on:
       postgres: { condition: service_healthy }
@@ -76,6 +79,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   gamification:
     build:
@@ -95,6 +99,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   levels:
     build:
@@ -114,6 +119,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   activities:
     build:
@@ -131,6 +137,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   notifications:
     build:
@@ -146,9 +153,13 @@ services:
       POSTGRES_HOST: postgres
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      IA_AUTH_TOKEN: ${IA_AUTH_TOKEN:-}
+      IA_CHALLENGES_TOKEN: ${IA_CHALLENGES_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   evaluation:
     build:
@@ -171,6 +182,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   curriculum:
     build:
@@ -190,10 +202,12 @@ services:
       LLM_FALLBACK_CHAIN: ${LLM_FALLBACK_CHAIN:-groq,ollama,deterministic}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
       IA_CURRICULUM_TOKEN: ${IA_CURRICULUM_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   certificates:
     build:
@@ -213,6 +227,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   coaching:
     build:
@@ -235,6 +250,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   challenges:
     build:
@@ -247,10 +263,12 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
       IA_CHALLENGES_TOKEN: ${IA_CHALLENGES_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
 
   frontend:
     build: ../frontend/kronlearn-app

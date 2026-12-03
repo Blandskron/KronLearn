@@ -6,7 +6,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, inspect, text
 from sqlalchemy.orm import Session
 
 DB_ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +35,20 @@ def purge_expired_records(
     traces_cutoff = ref_now - timedelta(days=traces_days)
     outbox_cutoff = ref_now - timedelta(days=outbox_days)
 
+    has_outstanding = inspect(session.get_bind()).has_table("token_blacklist_outstandingtoken")
+
     if dry_run:
+        expired_tokens = 0
+        if has_outstanding:
+            expired_tokens = (
+                session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM token_blacklist_outstandingtoken WHERE expires_at < :cutoff"
+                    ),
+                    {"cutoff": ref_now},
+                ).scalar()
+                or 0
+            )
         return {
             "coaching_turns_deleted": session.query(CoachingConversationTurnRecord)
             .filter(CoachingConversationTurnRecord.created_at < coaching_cutoff)
@@ -49,6 +62,7 @@ def purge_expired_records(
             "outbox_events_deleted": session.query(OutboxEventRecord)
             .filter(OutboxEventRecord.status == "processed", OutboxEventRecord.created_at < outbox_cutoff)
             .count(),
+            "expired_refresh_tokens_deleted": expired_tokens,
         }
 
     turns_res = session.execute(
@@ -66,12 +80,28 @@ def purge_expired_records(
             OutboxEventRecord.created_at < outbox_cutoff,
         )
     )
+    expired_tokens_deleted = 0
+    if has_outstanding:
+        if inspect(session.get_bind()).has_table("token_blacklist_blacklistedtoken"):
+            session.execute(
+                text(
+                    "DELETE FROM token_blacklist_blacklistedtoken WHERE token_id IN "
+                    "(SELECT id FROM token_blacklist_outstandingtoken WHERE expires_at < :cutoff)"
+                ),
+                {"cutoff": ref_now},
+            )
+        tok_res = session.execute(
+            text("DELETE FROM token_blacklist_outstandingtoken WHERE expires_at < :cutoff"),
+            {"cutoff": ref_now},
+        )
+        expired_tokens_deleted = tok_res.rowcount or 0
     session.commit()
     return {
         "coaching_turns_deleted": turns_res.rowcount or 0,
         "coaching_interactions_deleted": inter_res.rowcount or 0,
         "ai_traces_deleted": traces_res.rowcount or 0,
         "outbox_events_deleted": outbox_res.rowcount or 0,
+        "expired_refresh_tokens_deleted": expired_tokens_deleted,
     }
 
 

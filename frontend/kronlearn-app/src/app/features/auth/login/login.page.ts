@@ -1,103 +1,85 @@
-import { ChangeDetectionStrategy, Component, inject, signal, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
-import { AuthApi } from '../auth.api';
-import { UserStore } from '../../../core/state/user.store';
-import { LoginDto, LoginResponse } from '../models';
-import { tokenStore } from '../../../core/auth/token.store';
-import { ToastService } from '../../../shared/services/toast.service';
 import { HttpErrorResponse } from '@angular/common/http';
-import { StorageUtil } from '../../../utils/storage';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterModule } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
 import { KlAuthLayoutComponent } from '../../../design-system';
+import { ToastService } from '../../../shared/services/toast.service';
+import { LoginDto, LoginResponse } from '../models';
 
 @Component({
   standalone: true,
   selector: 'app-login',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.page.html',
-  styleUrls: [
-    './login-layout.css',
-    './login-ai-panel.css'
-  ],
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, KlAuthLayoutComponent],
-  providers: [AuthApi],
+  styleUrls: ['./login-layout.css', './login-ai-panel.css'],
+  imports: [ReactiveFormsModule, RouterModule, KlAuthLayoutComponent],
 })
-export class LoginPage implements OnInit {
-  private fb = inject(FormBuilder);
-  private api = inject(AuthApi);
-  private router = inject(Router);
-  private userStore = inject(UserStore);
-  private toast = inject(ToastService);
+export class LoginPage {
+  private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  loading = signal(false);
-  showPassword = false;
+  readonly loading = signal(false);
+  readonly showPassword = signal(false);
+  readonly formError = signal<string | null>(null);
 
-  form = this.fb.group({
-    username: ['', Validators.required],
-    password: ['', Validators.required],
+  readonly form = this.fb.group({
+    username: ['', [Validators.required]],
+    password: ['', [Validators.required]],
   });
 
-  ngOnInit() {
-    // 🚫 Limpieza forzada de sesión en cada carga de Login
-    const store = tokenStore();
-    store.clear();
-    this.userStore.clear();
-    StorageUtil.clearSession();
-    StorageUtil.clearLocal();
-
-    console.log('🧹 Sesión limpiada → esperando login');
+  togglePassword(): void {
+    this.showPassword.update((v) => !v);
   }
 
-  togglePassword() {
-    this.showPassword = !this.showPassword;
-  }
+  submit(): void {
+    this.formError.set(null);
 
-  submit() {
     if (this.form.invalid) {
-      this.toast.info('Por favor completa todos los campos.');
+      this.form.markAllAsTouched();
+      this.formError.set('Completa tu usuario y contraseña para continuar.');
       return;
     }
 
     this.loading.set(true);
 
     const dto: LoginDto = {
-      username: this.form.value.username ?? '',
+      username: (this.form.value.username ?? '').trim(),
       password: this.form.value.password ?? '',
     };
 
-    this.api.login(dto).subscribe({
-      next: (resp: LoginResponse) => {
-        const store = tokenStore();
+    this.authService
+      .login(dto)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resp: LoginResponse) => {
+          const username = resp.user?.username || resp.user?.email || 'Usuario';
+          this.toast.success(`Bienvenido ${username}`);
+          this.loading.set(false);
+          void this.router.navigateByUrl('/dashboard');
+        },
+        error: (err: HttpErrorResponse) => {
+          let msg = 'Error desconocido en el inicio de sesión.';
+          if (err.status === 401 || err.status === 403) {
+            msg = 'Credenciales inválidas. Verifica tu usuario y contraseña.';
+          } else if (err.status === 429) {
+            msg = 'Demasiados intentos fallidos. Espera un momento e inténtalo nuevamente.';
+          } else if (err.status === 0) {
+            msg = 'No se pudo conectar con el servidor.';
+          } else if (typeof err.error?.detail === 'string') {
+            msg = err.error.detail;
+          } else if (typeof err.error?.message === 'string') {
+            msg = err.error.message;
+          }
 
-        this.userStore.setUser(resp.user);
-        store.set({
-          accessToken: resp.access_token,
-          refreshToken: resp.refresh_token,
-        });
-
-        const username = resp.user?.username || resp.user?.email || 'Usuario';
-        this.toast.success(`Bienvenido ${username}`);
-        this.router.navigateByUrl('/dashboard');
-      },
-      error: (err: HttpErrorResponse) => {
-        console.error('❌ Error en login:', err);
-
-        if (err.status === 401 || err.status === 403) {
-          this.toast.error('Credenciales inválidas. Inténtalo nuevamente.');
-        } else if (err.status === 0) {
-          this.toast.error('No se pudo conectar con el servidor.');
-        } else {
-          const msg =
-            err.error?.detail ||
-            err.error?.message ||
-            'Error desconocido en el inicio de sesión.';
+          this.formError.set(msg);
           this.toast.error(msg);
-        }
-
-        this.loading.set(false);
-      },
-      complete: () => this.loading.set(false),
-    });
+          this.loading.set(false);
+        },
+      });
   }
 }

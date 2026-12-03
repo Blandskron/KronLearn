@@ -1,10 +1,46 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
-import { AuthApi } from '../auth.api';
-import { RegisterDto, RegisterResponse } from '../models';
+import { AuthService } from '../../../core/auth/auth.service';
 import { KlAuthLayoutComponent } from '../../../design-system';
+import { RegisterDto } from '../models';
+
+function passwordsMatchValidator(group: AbstractControl): ValidationErrors | null {
+  const pass = group.get('password')?.value ?? '';
+  const confirm = group.get('confirmPassword')?.value ?? '';
+  if (confirm && pass !== confirm) {
+    return { passwordMismatch: true };
+  }
+  return null;
+}
+
+function extractRegisterError(err: HttpErrorResponse): string {
+  if (err.status === 0) {
+    return 'No se pudo conectar con el servidor.';
+  }
+  if (err.status === 429) {
+    return 'Demasiados intentos de registro. Intenta nuevamente en unos minutos.';
+  }
+  const body = err.error;
+  if (body && typeof body === 'object') {
+    if (typeof body.detail === 'string') return body.detail;
+    const fieldMessages: string[] = [];
+    for (const key of ['username', 'email', 'password', 'non_field_errors']) {
+      const val = body[key];
+      if (Array.isArray(val) && val.length > 0) {
+        fieldMessages.push(String(val[0]));
+      } else if (typeof val === 'string') {
+        fieldMessages.push(val);
+      }
+    }
+    if (fieldMessages.length > 0) {
+      return fieldMessages.join(' ');
+    }
+  }
+  return 'No pudimos completar el registro. Verifica los datos ingresados.';
+}
 
 @Component({
   standalone: true,
@@ -12,57 +48,88 @@ import { KlAuthLayoutComponent } from '../../../design-system';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './register.page.html',
   styleUrls: ['./register.page.css'],
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, KlAuthLayoutComponent],
-  providers: [AuthApi],
+  imports: [ReactiveFormsModule, RouterModule, KlAuthLayoutComponent],
 })
 export class RegisterPage {
-  private fb = inject(FormBuilder);
-  private api = inject(AuthApi);
-  private router = inject(Router);
+  private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
-  loading = signal(false);
-  error = signal<string | null>(null);
-  success = signal<string | null>(null);
-  showPassword = signal(false); // 👈 para alternar visibilidad
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly success = signal<string | null>(null);
+  readonly showPassword = signal(false);
 
-  form = this.fb.group({
-    username: ['', Validators.required],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(6)]],
-  });
+  readonly form = this.fb.group(
+    {
+      username: ['', [Validators.required, Validators.minLength(3)]],
+      email: ['', [Validators.required, Validators.email]],
+      password: ['', [Validators.required, Validators.minLength(8)]],
+      confirmPassword: ['', [Validators.required]],
+      acceptPrivacy: [false, [Validators.requiredTrue]],
+    },
+    { validators: passwordsMatchValidator }
+  );
 
-  togglePassword() {
-    this.showPassword.set(!this.showPassword());
+  private redirectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.redirectTimer) {
+        clearTimeout(this.redirectTimer);
+      }
+    });
   }
 
-  submit() {
+  get passwordValue(): string {
+    return this.form.get('password')?.value ?? '';
+  }
+
+  get hasMinLength(): boolean {
+    return this.passwordValue.length >= 8;
+  }
+
+  get isNotAllNumeric(): boolean {
+    return this.passwordValue.length > 0 && !/^\d+$/.test(this.passwordValue);
+  }
+
+  togglePassword(): void {
+    this.showPassword.update((v) => !v);
+  }
+
+  submit(): void {
+    this.error.set(null);
+    this.success.set(null);
+
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
 
     this.loading.set(true);
-    this.error.set(null);
-    this.success.set(null);
 
     const dto: RegisterDto = {
-      username: this.form.value.username ?? '',
-      email: this.form.value.email ?? '',
+      username: (this.form.value.username ?? '').trim(),
+      email: (this.form.value.email ?? '').trim().toLowerCase(),
       password: this.form.value.password ?? '',
     };
 
-    this.api.register(dto).subscribe({
-      next: (resp: RegisterResponse) => {
-        console.log('✅ Usuario registrado:', resp);
-        this.success.set('Cuenta creada con éxito. Redirigiendo...');
-        setTimeout(() => this.router.navigate(['/login']), 2000);
-      },
-      error: (err) => {
-        console.error('❌ Error en register:', err);
-        this.error.set(err.error?.detail || 'Error al registrar usuario');
-        this.loading.set(false);
-      },
-      complete: () => this.loading.set(false),
-    });
+    this.authService
+      .register(dto)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.loading.set(false);
+          this.success.set('Cuenta creada con éxito. Redirigiendo al inicio de sesión...');
+          this.redirectTimer = setTimeout(() => {
+            void this.router.navigate(['/login']);
+          }, 1500);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.error.set(extractRegisterError(err));
+          this.loading.set(false);
+        },
+      });
   }
 }

@@ -6,23 +6,38 @@ RefreshView: permite obtener un nuevo access token a partir de un refresh token 
 Endpoint: POST /auth/refresh/
 """
 
-from django.conf import settings
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from ..cookies import get_cookie_settings, set_auth_cookies
+from ..tokens import KronLearnTokenRefreshSerializer
+
 
 class RefreshView(TokenRefreshView):
     """
     Devuelve un nuevo access token leyendo refresh desde el body o la cookie HttpOnly,
-    y actualiza las cookies HttpOnly si corresponde.
+    actualizando claims RBAC y configurando la cookie HttpOnly de forma consistente.
     """
 
+    serializer_class = KronLearnTokenRefreshSerializer
+    throttle_scope = "refresh"
+
     def post(self, request, *args, **kwargs):
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "El cuerpo de la solicitud debe ser un objeto JSON"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
+        if not data.get("refresh") and data.get("refresh_token"):
+            data["refresh"] = data["refresh_token"]
+
         if not data.get("refresh"):
-            cookie_refresh = request.COOKIES.get("refresh_token")
+            cookie_name = get_cookie_settings()["refresh_name"]
+            cookie_refresh = request.COOKIES.get(cookie_name)
             if cookie_refresh:
                 data["refresh"] = cookie_refresh
 
@@ -32,23 +47,12 @@ class RefreshView(TokenRefreshView):
         except TokenError as exc:
             raise InvalidToken(exc.args[0]) from exc
 
-        validated = serializer.validated_data
-        response = Response(validated, status=status.HTTP_200_OK)
-        secure_cookie = not settings.DEBUG
+        validated = dict(serializer.validated_data)
         if "access" in validated:
-            response.set_cookie(
-                key="access_token",
-                value=validated["access"],
-                httponly=True,
-                secure=secure_cookie,
-                samesite="Lax",
-            )
+            validated["access_token"] = validated["access"]
         if "refresh" in validated:
-            response.set_cookie(
-                key="refresh_token",
-                value=validated["refresh"],
-                httponly=True,
-                secure=secure_cookie,
-                samesite="Lax",
-            )
+            validated["refresh_token"] = validated["refresh"]
+
+        response = Response(validated, status=status.HTTP_200_OK)
+        set_auth_cookies(response, refresh_token=validated.get("refresh"))
         return response

@@ -1,20 +1,13 @@
-import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
+import { CanActivateFn, Router, UrlTree } from '@angular/router';
 import { UserStore } from '../state/user.store';
-import { tokenStore } from './token.store';
-import { StorageUtil } from '../../utils/storage';
 
-export const AdminGuard: CanActivateFn = () => {
+export const AdminGuard: CanActivateFn = (): boolean | UrlTree => {
   const router = inject(Router);
   const userStore = inject(UserStore);
 
-  const isAdmin =
-    userStore.groups().includes('admin') ||
-    userStore.groups().includes('curriculum:admin');
-
-  if (!isAdmin) {
-    router.navigateByUrl('/forbidden');
-    return false;
+  if (!userStore.isAdmin()) {
+    return router.parseUrl('/forbidden');
   }
 
   return true;

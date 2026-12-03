@@ -285,8 +285,10 @@ class CurriculumAIService:
 
         if req.decision == "approved" and settings.LEVELS_URL:
             headers = {}
-            if settings.IA_CURRICULUM_TOKEN:
-                headers["x-api-key"] = settings.IA_CURRICULUM_TOKEN
+            internal_keys = [k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()]
+            api_key = internal_keys[0] if internal_keys else settings.IA_CURRICULUM_TOKEN
+            if api_key:
+                headers["X-API-KEY"] = api_key
             trace_id = get_trace_id()
             if trace_id:
                 headers["X-Trace-ID"] = trace_id
@@ -299,7 +301,7 @@ class CurriculumAIService:
                         f"{settings.LEVELS_URL}/api/v1/levels/{safe_ref}/generate-next",
                         headers=headers,
                     )
-                    triggered = r.status_code in (200, 201)
+                    triggered = r.status_code in (200, 201, 202)
             except Exception as exc:
                 logger.warning("No se pudo notificar siguiente nivel a LEVELS: %s", exc)
 

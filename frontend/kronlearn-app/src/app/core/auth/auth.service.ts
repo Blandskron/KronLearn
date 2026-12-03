@@ -1,30 +1,31 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { ENV_SERVICES } from '../config/environment.token';
-import { tokenStore } from './token.store';
-import { UserStore } from '../state/user.store';
-import {
-  LoginDto,
-  RegisterDto,
-  LoginResponse,
-  RegisterResponse,
-  MeResponse,
-  RefreshResponse,
-  LogoutResponse,
-} from '../../features/auth/models';
-import { AuthApi } from '../../features/auth/auth.api';
-import { tap } from 'rxjs';
 import { Router } from '@angular/router';
+import { finalize, Observable, shareReplay, tap } from 'rxjs';
+import { AuthApi } from '../../features/auth/auth.api';
+import {
+  ChangePasswordDto,
+  ChangePasswordResponse,
+  LoginDto,
+  LoginResponse,
+  LogoutResponse,
+  MeResponse,
+  PasswordResetConfirmDto,
+  PasswordResetRequestDto,
+  RefreshResponse,
+  RegisterDto,
+  UpdateProfileDto,
+} from '../../features/auth/models';
 import { StorageUtil } from '../../utils/storage';
+import { UserStore } from '../state/user.store';
+import { tokenStore } from './token.store';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private http = inject(HttpClient);
-  private endpoints = inject(ENV_SERVICES);
-  private store = tokenStore();
-  private userStore = inject(UserStore);
-  private api = inject(AuthApi);
-  private router = inject(Router);
+  private readonly store = tokenStore();
+  private readonly userStore = inject(UserStore);
+  private readonly api = inject(AuthApi);
+  private readonly router = inject(Router);
+  private refreshInFlight$: Observable<RefreshResponse> | null = null;
 
   login(dto: LoginDto) {
     return this.api.login(dto).pipe(
@@ -39,17 +40,7 @@ export class AuthService {
   }
 
   register(dto: RegisterDto) {
-    return this.api.register(dto).pipe(
-      tap((resp: RegisterResponse) => {
-        this.userStore.setUser({
-          id: resp.id,
-          username: resp.username,
-          email: resp.email,
-          is_active: resp.is_active,
-          groups: resp.groups,
-        });
-      })
-    );
+    return this.api.register(dto);
   }
 
   me() {
@@ -60,21 +51,58 @@ export class AuthService {
     );
   }
 
-  refresh() {
-    const refresh = this.store.refreshToken();
-    if (!refresh) return this.api.refresh('');
-    return this.api.refresh(refresh).pipe(
-      tap((resp: RefreshResponse) => {
+  updateProfile(dto: UpdateProfileDto) {
+    return this.api.updateProfile(dto).pipe(
+      tap((resp: MeResponse) => {
+        this.userStore.setUser(resp);
+      })
+    );
+  }
+
+  changePassword(dto: ChangePasswordDto) {
+    return this.api.changePassword(dto).pipe(
+      tap((resp: ChangePasswordResponse) => {
         this.store.set({
-          accessToken: resp.access,
-          refreshToken: resp.refresh,
+          accessToken: resp.access_token,
+          refreshToken: resp.refresh_token,
         });
       })
     );
   }
 
+  requestPasswordReset(dto: PasswordResetRequestDto) {
+    return this.api.requestPasswordReset(dto);
+  }
+
+  confirmPasswordReset(dto: PasswordResetConfirmDto) {
+    return this.api.confirmPasswordReset(dto);
+  }
+
+  refresh(): Observable<RefreshResponse> {
+    if (this.refreshInFlight$) {
+      return this.refreshInFlight$;
+    }
+
+    const currentRefresh = this.store.refreshToken();
+    this.refreshInFlight$ = this.api.refresh(currentRefresh).pipe(
+      tap((resp: RefreshResponse) => {
+        this.store.set({
+          accessToken: resp.access,
+          refreshToken: resp.refresh ?? currentRefresh,
+        });
+      }),
+      finalize(() => {
+        this.refreshInFlight$ = null;
+      }),
+      shareReplay(1)
+    );
+
+    return this.refreshInFlight$;
+  }
+
   logout() {
-    return this.api.logout().pipe(
+    const currentRefresh = this.store.refreshToken();
+    return this.api.logout(currentRefresh).pipe(
       tap((_resp: LogoutResponse) => {
         this.clearSession();
         this.router.navigateByUrl('/login');
@@ -90,7 +118,7 @@ export class AuthService {
   }
 
   /** Limpia completamente la sesión local */
-  private clearSession() {
+  clearSession() {
     this.store.clear();
     this.userStore.clear();
     StorageUtil.clearSession();

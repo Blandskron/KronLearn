@@ -66,7 +66,7 @@ def add_points(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    if "admin" not in user.scopes:
+    if not user.has_any_role({"admin"}):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo administradores o servicios autorizados pueden otorgar puntos",
@@ -95,7 +95,7 @@ def get_ranking_admin(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    if "admin" not in user.scopes:
+    if not user.has_any_role({"admin"}):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo administradores pueden acceder al ranking administrativo",

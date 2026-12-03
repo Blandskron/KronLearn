@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
@@ -6,6 +6,18 @@ import { AuthService } from '../auth/auth.service';
 import { tokenStore } from '../auth/token.store';
 import { StorageUtil } from '../../utils/storage';
 import { UserStore } from '../state/user.store';
+
+export const RETRIED_AFTER_REFRESH = new HttpContextToken<boolean>(() => false);
+
+function isPublicRoute(url: string): boolean {
+  return (
+    url === '/' ||
+    url.startsWith('/login') ||
+    url.startsWith('/register') ||
+    url.startsWith('/verify') ||
+    url.startsWith('/u/')
+  );
+}
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
@@ -15,7 +27,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(
     catchError((err: HttpErrorResponse) => {
       const isAuthEndpoint =
-        req.url.includes('/auth/login') || req.url.includes('/auth/refresh') || req.url.includes('/auth/logout');
+        req.url.includes('/auth/login') ||
+        req.url.includes('/auth/register') ||
+        req.url.includes('/auth/refresh') ||
+        req.url.includes('/auth/logout');
+
+      const alreadyRetried = req.context.get(RETRIED_AFTER_REFRESH);
 
       const unauth =
         err.status === 401 ||
@@ -23,11 +40,16 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           typeof err.error?.detail === 'string' &&
           err.error.detail.toLowerCase().includes('not authenticated'));
 
-      if (unauth && !isAuthEndpoint) {
+      if (unauth && !isAuthEndpoint && !alreadyRetried) {
+        if (!tokenStore().accessToken() && isPublicRoute(router.url)) {
+          return throwError(() => err);
+        }
+
         return authService.refresh().pipe(
           switchMap((resp) => {
             const retried = req.clone({
               withCredentials: true,
+              context: req.context.set(RETRIED_AFTER_REFRESH, true),
               setHeaders: { Authorization: `Bearer ${resp.access}` },
             });
             return next(retried);
@@ -38,7 +60,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             userStore.clear();
             StorageUtil.clearSession();
             StorageUtil.clearLocal();
-            router.navigateByUrl('/login');
+            if (!isPublicRoute(router.url)) {
+              router.navigateByUrl('/login');
+            }
             return throwError(() => refreshErr);
           })
         );

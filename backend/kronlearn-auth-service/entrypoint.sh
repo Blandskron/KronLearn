@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 # ===========================================
 # Entrypoint del microservicio Auth
@@ -39,6 +39,7 @@ priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 open('/app/keys/jwt_private.pem', 'wb').write(priv.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
 open('/app/keys/jwt_public.pem', 'wb').write(priv.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
 "
+  chmod 600 /app/keys/jwt_private.pem
   chmod 644 /app/keys/jwt_public.pem
 fi
 

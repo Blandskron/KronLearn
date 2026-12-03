@@ -1,3 +1,10 @@
-<div *ngIf="toast.message()" class="toast" [ngClass]="toast.type()">
-  {{ toast.message() }}
-</div>
+@if (toast.message()) {
+  <div
+    class="toast"
+    [class]="toast.type()"
+    [attr.role]="toast.type() === 'error' ? 'alert' : 'status'"
+    [attr.aria-live]="toast.type() === 'error' ? 'assertive' : 'polite'"
+  >
+    {{ toast.message() }}
+  </div>
+}
