@@ -33,4 +33,5 @@ app.add_middleware(CorrelationIdMiddleware)
 app.include_router(create_health_router(settings.PROJECT_NAME, version="2.0.0", db_check_fn=check_db_connection))
 app.include_router(evaluation_router, prefix=settings.API_V1_PREFIX)
 app.include_router(forum_router, prefix=settings.API_V1_PREFIX)
-app.include_router(forum_router)
+# Alias legacy oculto de OpenAPI para compatibilidad hacia atrás
+app.include_router(forum_router, include_in_schema=False)

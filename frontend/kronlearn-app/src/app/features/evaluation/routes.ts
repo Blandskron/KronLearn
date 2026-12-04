@@ -8,7 +8,7 @@ export const EVALUATION_ROUTES: Routes = [
     path: 'evaluate',
     loadComponent: () =>
       import('./evaluate/evaluate.page').then(m => m.EvaluatePage),
-    title: 'Evaluar con EVALUATION',
+    title: 'Evaluación Formativa',
     data: { breadcrumb: 'Evaluar' }
   },
   {

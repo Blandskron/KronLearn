@@ -196,9 +196,9 @@
   </main>
 </div>
 
-<!-- ===== Modal Progreso EVALUATION ===== -->
-<div class="modal-backdrop" *ngIf="showEvaluationModal()">
-  <div class="modal modal-evaluation" role="dialog" aria-modal="true" aria-label="Resumen de Progreso">
+<!-- ===== Modal Resumen de Progreso ===== -->
+<div class="modal-backdrop" *ngIf="showEvaluationModal()" (click)="closeEvaluationModal()">
+  <div class="modal modal-evaluation" role="dialog" aria-modal="true" aria-label="Resumen de Progreso" (click)="$event.stopPropagation()">
     <div class="modal-header-evaluation">
       <div class="evaluation-header-top">
         <div class="evaluation-avatar-modal">
@@ -271,62 +271,25 @@
 
       <!-- Competencies -->
       <div class="competencies-modal-section">
-        <h4 class="section-title-modal">Fortalezas Identificadas</h4>
-        <div class="competency-modal-list">
+        <h4 class="section-title-modal">Competencias Evaluadas</h4>
+        <div class="competency-modal-list" *ngIf="evaluationStrengths().length > 0; else noEvalCompetencies">
           <div class="competency-modal-item" *ngFor="let strength of evaluationStrengths()">
             <div class="competency-modal-header">
               <span class="competency-modal-name">{{ strength.name }}</span>
               <span class="competency-modal-score">{{ strength.score }}%</span>
             </div>
-            <div class="progress-bar-modal-container">
+            <div class="progress-bar-modal-container" role="progressbar" [attr.aria-valuenow]="strength.score" aria-valuemin="0" aria-valuemax="100">
               <div class="progress-bar-modal" [style.width.%]="strength.score"></div>
             </div>
           </div>
         </div>
-
-        <h4 class="section-title-modal">Áreas de Crecimiento</h4>
-        <div class="competency-modal-list">
-          <div class="competency-modal-item">
-            <div class="competency-modal-header">
-              <span class="competency-modal-name">Resolución de Problemas</span>
-              <span class="competency-modal-score">65%</span>
-            </div>
-            <div class="progress-bar-modal-container">
-              <div class="progress-bar-modal" style="width: 65%"></div>
-            </div>
-          </div>
-          <div class="competency-modal-item">
-            <div class="competency-modal-header">
-              <span class="competency-modal-name">Análisis de Datos</span>
-              <span class="competency-modal-score">58%</span>
-            </div>
-            <div class="progress-bar-modal-container">
-              <div class="progress-bar-modal" style="width: 58%"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Feedback Cards -->
-      <div class="feedback-modal-cards">
-        <div class="feedback-modal-item">
-          <span class="feedback-modal-badge fortaleza">FORTALEZA</span>
-          <p class="feedback-modal-text">Tu respuesta demuestra una comprensión profunda del tema. La estructura lógica y la claridad en la presentación son excelentes.</p>
-        </div>
-        <div class="feedback-modal-item">
-          <span class="feedback-modal-badge oportunidad">OPORTUNIDAD</span>
-          <p class="feedback-modal-text">Considera explorar perspectivas alternativas en tu análisis. Incluir diferentes puntos de vista enriquecerá tu respuesta.</p>
-        </div>
-      </div>
-
-      <!-- Bias Indicator -->
-      <div class="bias-indicator-modal">
-        <span class="bias-label-modal">Nivel de Sesgo</span>
-        <span class="bias-value-modal">0.18 ✓</span>
+        <ng-template #noEvalCompetencies>
+          <p class="empty-eval-note">Aún no tienes evaluaciones por rúbrica registradas. Completa una evaluación para ver tu desglose real de competencias.</p>
+        </ng-template>
       </div>
     </div>
 
-    <button class="close-btn-evaluation" (click)="closeEvaluationModal()">Cerrar</button>
+    <button type="button" class="close-btn-evaluation" (click)="closeEvaluationModal()">Cerrar</button>
   </div>
 </div>
 

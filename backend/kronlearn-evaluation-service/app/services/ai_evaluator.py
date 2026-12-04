@@ -1,10 +1,9 @@
 """Motor asíncrono de Motor de Evaluación (Evaluación por Rúbricas y Seguimiento)."""
 
-from datetime import datetime, timezone
 import json
 import logging
 
-from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
+from kronlearn_shared.ai import LLMGateway, get_llm_gateway
 from kronlearn_shared.contracts import (
     CriterionScore,
     EvaluationAndAdaptationSignal,
@@ -13,8 +12,8 @@ from kronlearn_shared.contracts import (
 )
 from kronlearn_shared.observability import get_trace_id
 from pydantic import BaseModel
-from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.repositories.evaluation_repo import EvaluationRepository
@@ -47,7 +46,7 @@ class EvaluationAIService:
     @staticmethod
     def _gateway() -> LLMGateway:
         settings = get_settings()
-        routing = AIRoutingConfig.from_env(
+        return get_llm_gateway(
             primary_provider=settings.LLM_PROVIDER or None,
             primary_model=settings.LLM_MODEL or None,
             primary_base_url=settings.LLM_BASE_URL or None,
@@ -56,7 +55,6 @@ class EvaluationAIService:
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=settings.LLM_MAX_TOKENS,
         )
-        return LLMGateway(routing=routing)
 
     @staticmethod
     def _deterministic_eval(
@@ -203,23 +201,8 @@ class EvaluationAIService:
             adaptations=env.adaptations,
         )
 
-        if inspect(db.get_bind()).has_table("rubrics"):
-            db.execute(
-                text(
-                    "INSERT INTO rubrics (id, title, passing_threshold, evaluation_methodology, created_at) "
-                    "VALUES (:id, :title, :passing_threshold, :evaluation_methodology, :created_at) "
-                    "ON CONFLICT (id) DO NOTHING"
-                ),
-                {
-                    "id": rubric.rubric_id,
-                    "title": rubric.title,
-                    "passing_threshold": rubric.passing_threshold,
-                    "evaluation_methodology": rubric.evaluation_methodology,
-                    "created_at": datetime.now(timezone.utc),
-                },
-            )
-
-        EvaluationRepository.save_evaluation(
+        await run_in_threadpool(
+            EvaluationRepository.save_evaluation,
             db=db,
             user_ref=user_ref,
             course_id=signal.course_id,
@@ -229,28 +212,37 @@ class EvaluationAIService:
             overall_score=signal.overall_score,
             objective_met=signal.objective_met,
             signal_payload=signal.model_dump(mode="json"),
+            evaluation_id=signal.evaluation_id,
         )
         return signal
 
     @classmethod
     async def generate_questions(cls, req: GenerateLevelRequest) -> GenerateLevelResponse:
         def _fallback() -> _QuestionsEnvelope:
-            return _QuestionsEnvelope(
-                questions=[
+            stems = [
+                "¿Cuál es la mejor práctica para aplicar '{obj}' en {topic}?",
+                "Al evaluar un caso real de {topic}, ¿cómo se evidencia el dominio de '{obj}'?",
+                "¿Qué enfoque permite diagnosticar errores frecuentes al trabajar '{obj}' en {topic}?",
+                "¿Qué criterio distingue una solución avanzada de '{obj}' en {topic}?",
+            ]
+            questions: list[GeneratedQuestionOut] = []
+            for idx in range(req.question_count):
+                obj = req.learning_objectives[idx % len(req.learning_objectives)]
+                stem = stems[idx % len(stems)].format(obj=obj, topic=req.topic)
+                questions.append(
                     GeneratedQuestionOut(
-                        question=f"¿Cuál es la mejor práctica para aplicar '{obj}' en {req.topic}?",
+                        question=stem,
                         options=[
-                            "Aplicar el principio con validación iterativa",
+                            "Aplicar el principio con validación iterativa y evidencia contextual",
                             "Ignorar el contexto del problema",
                             "Evitar la verificación de resultados",
-                            "Memorizar sin comprender",
+                            "Memorizar definiciones sin aplicarlas",
                         ],
                         correct_index=0,
-                        explanation=f"La práctica reflexiva consolida el objetivo: {obj}.",
+                        explanation=f"La práctica reflexiva y verificable consolida el objetivo: {obj}.",
                     )
-                    for obj in req.learning_objectives[: req.question_count]
-                ]
-            )
+                )
+            return _QuestionsEnvelope(questions=questions)
 
         messages = [
             {
@@ -272,9 +264,9 @@ class EvaluationAIService:
 
     @classmethod
     async def get_or_create_debate(cls, db: Session, topic: str | None = None):
-        debate = EvaluationRepository.get_active_debate(db, topic)
+        debate = await run_in_threadpool(EvaluationRepository.get_active_debate, db, topic)
         if debate:
             return debate
         chosen_topic = topic or "Aprendizaje Universal"
         question = f"¿Cómo aplicarías un concepto clave de {chosen_topic} a un reto real de tu día a día?"
-        return EvaluationRepository.create_debate(db, chosen_topic, question)
+        return await run_in_threadpool(EvaluationRepository.create_debate, db, chosen_topic, question)

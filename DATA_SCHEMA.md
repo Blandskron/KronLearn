@@ -33,7 +33,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `course_blueprints`, `curriculum_reviews`, `quick_training` | `kronlearn-curriculum-service` |
 | `level_questions`, `user_level_progress`, `user_course_completions` | `kronlearn-learning-paths-service` |
 | `user_course_progress`, `user_activity_progress` | `kronlearn-activities-service` / progreso |
-| `evaluations`, `debate_prompts`, `debate_answers` | `kronlearn-evaluation-service` |
+| `evaluations`, `evaluation_appeals`, `peer_reviews`, `debate_prompts`, `debate_answers` | `kronlearn-evaluation-service` |
 | `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `kronlearn-coaching-service` |
 | `challenges`, `challenge_duel_scores` | `kronlearn-challenges-service` |
 | `user_points` | `kronlearn-gamification-service` |

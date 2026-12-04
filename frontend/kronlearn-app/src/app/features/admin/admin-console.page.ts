@@ -8,7 +8,7 @@ import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent, StateVi
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { CertificatesApi } from '../certificates/certificates.api';
 import { CurriculumApi } from '../curriculum/curriculum.api';
-import { EvaluationApi } from '../evaluation/evaluation.api';
+import { AppealRecordOut, EvaluationApi } from '../evaluation/evaluation.api';
 import { ToastService } from '../../shared/services/toast.service';
 import { CourseAuthoringStudioComponent } from './course-authoring-studio.component';
 
@@ -37,7 +37,7 @@ interface ServiceHealthStatus {
     StateViewComponent,
     CourseAuthoringStudioComponent,
   ],
-  providers: [EvaluationApi],
+  providers: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="kl-admin-wrap" aria-labelledby="admin-title">
@@ -204,6 +204,52 @@ interface ServiceHealthStatus {
               state="empty"
               message="Presiona 'Consultar política IA' para verificar el estado real desde evaluation-service."
             />
+          }
+        </kl-bento-card>
+
+        <!-- Cola de Apelaciones Humanas (GDPR Art. 22) -->
+        <kl-bento-card
+          title="Apelaciones de Revisión Humana"
+          subtitle="Gestiona solicitudes de revisión humana sobre evaluaciones (GDPR Art. 22)"
+          [glass]="true"
+        >
+          <div class="kl-admin-actions">
+            <button type="button" class="kl-btn kl-btn--primary" (click)="loadPendingAppeals()" [disabled]="loadingAppeals()">
+              <span>Cargar apelaciones</span>
+            </button>
+          </div>
+
+          @if (loadingAppeals()) {
+            <kl-state-view state="loading" />
+          } @else if (appeals().length === 0) {
+            <kl-state-view
+              state="empty"
+              message="Sin apelaciones pendientes cargadas."
+            />
+          } @else {
+            <ul class="kl-health-list">
+              @for (ap of appeals(); track ap.id) {
+                <li class="kl-health-item">
+                  <div>
+                    <strong>{{ ap.evaluation_id }}</strong> · <span>{{ ap.reason }}</span>
+                  </div>
+                  <div class="kl-admin-actions">
+                    <kl-badge [tone]="ap.status === 'resolved' || ap.status === 'approved' ? 'emerald' : 'gold'">
+                      {{ ap.status }}
+                    </kl-badge>
+                    @if (ap.status === 'queued_for_human_review') {
+                      <button
+                        type="button"
+                        class="kl-btn kl-btn--ghost"
+                        (click)="resolveHumanAppeal(ap.id)"
+                      >
+                        Resolver
+                      </button>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
           }
         </kl-bento-card>
 
@@ -426,6 +472,9 @@ export class AdminConsolePage {
   aiError = signal<string | null>(null);
   aiInfo = signal<AiTransparencyInfo | null>(null);
 
+  loadingAppeals = signal(false);
+  appeals = signal<AppealRecordOut[]>([]);
+
   checkingHealth = signal(false);
   servicesHealth = signal<ServiceHealthStatus[]>([
     { name: 'Auth Service', url: this.services.auth, status: 'unknown' },
@@ -499,6 +548,33 @@ export class AdminConsolePage {
       this.aiError.set('No se pudo consultar la política de transparencia IA en este momento.');
     } finally {
       this.loadingAi.set(false);
+    }
+  }
+
+  async loadPendingAppeals(): Promise<void> {
+    this.loadingAppeals.set(true);
+    try {
+      const items = await firstValueFrom(this.evaluationApi.getAppeals({ limit: 20, offset: 0 }));
+      this.appeals.set(items);
+    } catch {
+      this.toast.error('No se pudieron cargar las apelaciones humanas.');
+    } finally {
+      this.loadingAppeals.set(false);
+    }
+  }
+
+  async resolveHumanAppeal(appealId: string): Promise<void> {
+    try {
+      const updated = await firstValueFrom(
+        this.evaluationApi.resolveAppeal(appealId, {
+          status: 'resolved',
+          resolution_note: 'Revisado y resuelto desde consola administrativa.',
+        })
+      );
+      this.appeals.update((list) => list.map((a) => (a.id === appealId ? updated : a)));
+      this.toast.success('Apelación marcada como resuelta.');
+    } catch {
+      this.toast.error('No se pudo resolver la apelación.');
     }
   }
 

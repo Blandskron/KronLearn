@@ -557,6 +557,11 @@ class LevelsService:
         total_questions: int,
     ) -> tuple[bool, str]:
         """Solicita aprobación final de rúbrica al servicio de evaluación antes de emitir certificado."""
+        if avg_score < 70.0:
+            return (
+                False,
+                f"El promedio global del curso ({avg_score:.1f}%) no alcanza el umbral mínimo de certificación (70.0%).",
+            )
         settings = get_settings()
         submission_summary = (
             f"Cierre de curso '{course.title}' sobre {course.topic}. "

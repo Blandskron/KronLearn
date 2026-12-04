@@ -18,6 +18,8 @@ from models.unified_schema import (  # noqa: E402
     CoachingConversationTurnRecord,
     CoachingInteractionRecord,
     CurriculumReviewRecord,
+    DebateAnswerRecord,
+    EvaluationAppealRecord,
     OutboxEventRecord,
 )
 
@@ -28,6 +30,8 @@ def purge_expired_records(
     traces_days: int = 180,
     outbox_days: int = 30,
     curriculum_reviews_days: int = 365,
+    evaluation_appeals_days: int = 365,
+    debate_answers_days: int = 365,
     now: datetime | None = None,
     dry_run: bool = False,
 ) -> dict[str, int]:
@@ -37,6 +41,8 @@ def purge_expired_records(
     traces_cutoff = ref_now - timedelta(days=traces_days)
     outbox_cutoff = ref_now - timedelta(days=outbox_days)
     reviews_cutoff = ref_now - timedelta(days=curriculum_reviews_days)
+    appeals_cutoff = ref_now - timedelta(days=evaluation_appeals_days)
+    debate_cutoff = ref_now - timedelta(days=debate_answers_days)
 
     has_outstanding = inspect(session.get_bind()).has_table("token_blacklist_outstandingtoken")
 
@@ -68,6 +74,15 @@ def purge_expired_records(
             "curriculum_reviews_deleted": session.query(CurriculumReviewRecord)
             .filter(CurriculumReviewRecord.created_at < reviews_cutoff)
             .count(),
+            "evaluation_appeals_deleted": session.query(EvaluationAppealRecord)
+            .filter(
+                EvaluationAppealRecord.status != "queued_for_human_review",
+                EvaluationAppealRecord.created_at < appeals_cutoff,
+            )
+            .count(),
+            "debate_answers_deleted": session.query(DebateAnswerRecord)
+            .filter(DebateAnswerRecord.created_at < debate_cutoff)
+            .count(),
             "expired_refresh_tokens_deleted": expired_tokens,
         }
 
@@ -88,6 +103,15 @@ def purge_expired_records(
     )
     reviews_res = session.execute(
         delete(CurriculumReviewRecord).where(CurriculumReviewRecord.created_at < reviews_cutoff)
+    )
+    appeals_res = session.execute(
+        delete(EvaluationAppealRecord).where(
+            EvaluationAppealRecord.status != "queued_for_human_review",
+            EvaluationAppealRecord.created_at < appeals_cutoff,
+        )
+    )
+    debates_res = session.execute(
+        delete(DebateAnswerRecord).where(DebateAnswerRecord.created_at < debate_cutoff)
     )
     expired_tokens_deleted = 0
     if has_outstanding:
@@ -111,6 +135,8 @@ def purge_expired_records(
         "ai_traces_deleted": traces_res.rowcount or 0,
         "outbox_events_deleted": outbox_res.rowcount or 0,
         "curriculum_reviews_deleted": reviews_res.rowcount or 0,
+        "evaluation_appeals_deleted": appeals_res.rowcount or 0,
+        "debate_answers_deleted": debates_res.rowcount or 0,
         "expired_refresh_tokens_deleted": expired_tokens_deleted,
     }
 

@@ -1,37 +1,59 @@
-<div class="discusion-container" *ngIf="!cargando(); else loading">
-  <div class="pregunta">
-    <h2>💭 {{ pregunta()?.text }}</h2>
-    <p class="fecha">{{ pregunta()?.created_at | date: 'mediumDate':'':'es' }}</p>
-  </div>
-
-  <div class="respuestas">
-    <h3>Respuestas de la comunidad</h3>
-
-    <div
-      class="respuesta"
-      *ngFor="let r of respuestas(); trackBy: trackById"
-      [class.fade-in]="animando()"
-    >
-      <div class="avatar">
-        <span>{{ r.user_ref.charAt(0).toUpperCase() }}</span>
+<main class="discusion-container">
+  @if (cargando()) {
+    <p class="loading" role="status">Cargando debate comunitario...</p>
+  } @else {
+    @if (errorMsg()) {
+      <div class="error-banner" role="alert">
+        <p>{{ errorMsg() }}</p>
+        <button type="button" (click)="cargarPregunta()">Reintentar</button>
       </div>
-      <div class="contenido">
-        <p class="username">{{ r.user_ref }}</p>
-        <p>{{ r.content }}</p>
-      </div>
-    </div>
-  </div>
+    }
 
-  <div class="input-zone">
-    <textarea
-      [ngModel]="nuevaRespuesta()"
-      (ngModelChange)="nuevaRespuesta.set($event)"
-      placeholder="Escribe tu opinión..."
-    ></textarea>
-    <button (click)="enviarRespuesta()">Responder 🚀</button>
-  </div>
-</div>
+    @if (pregunta(); as p) {
+      <section class="pregunta">
+        <span class="topic-pill">{{ p.topic }}</span>
+        <h1>{{ p.question_text }}</h1>
+        <p class="fecha">{{ p.created_at | date: 'mediumDate':'':'es' }}</p>
+      </section>
+    }
 
-<ng-template #loading>
-  <p class="loading">Cargando pregunta del día...</p>
-</ng-template>
+    <section class="respuestas">
+      <h2>Respuestas de la comunidad</h2>
+
+      @if (respuestas().length === 0) {
+        <p class="empty-msg">Aún no hay respuestas. Sé la primera persona en compartir tu perspectiva.</p>
+      } @else {
+        @for (r of respuestas(); track r.id) {
+          <article class="respuesta">
+            <div class="avatar" aria-hidden="true">
+              <span>{{ (r.author_name || r.user_ref).charAt(0).toUpperCase() }}</span>
+            </div>
+            <div class="contenido">
+              <p class="username">{{ r.author_name || r.user_ref }}</p>
+              <p>{{ r.content }}</p>
+            </div>
+          </article>
+        }
+      }
+    </section>
+
+    <form class="input-zone" (ngSubmit)="enviarRespuesta()">
+      <label class="sr-only" for="debate-answer-input">Tu respuesta al debate</label>
+      <textarea
+        id="debate-answer-input"
+        name="nuevaRespuesta"
+        [ngModel]="nuevaRespuesta()"
+        (ngModelChange)="nuevaRespuesta.set($event)"
+        minlength="2"
+        maxlength="2000"
+        placeholder="Comparte tu análisis (mínimo 2 caracteres)..."
+      ></textarea>
+      <button
+        type="submit"
+        [disabled]="enviando() || nuevaRespuesta().trim().length < 2"
+      >
+        {{ enviando() ? 'Publicando...' : 'Publicar respuesta' }}
+      </button>
+    </form>
+  }
+</main>

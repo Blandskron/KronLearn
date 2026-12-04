@@ -1,22 +1,22 @@
-import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { ENV_SERVICES } from '../../../core/config/environment.token';
-import { BadgeComponent, BentoCardComponent } from '../../../design-system';
+import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent } from '../../../design-system';
+import { EvaluationApi, EvaluationSignalResponse } from '../../evaluation/evaluation.api';
 
 @Component({
   selector: 'kl-interactive-sandbox',
   standalone: true,
-  imports: [FormsModule, BentoCardComponent, BadgeComponent],
+  imports: [FormsModule, BentoCardComponent, BadgeComponent, AiDisclosureBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <kl-bento-card
       title="Laboratorio Práctico"
-      [subtitle]="'Aplica lo aprendido en: ' + (topic || 'este nivel')"
+      [subtitle]="'Aplica lo aprendido en: ' + (topic() || 'este nivel')"
       [glass]="true"
     >
-      <div card-actions>
+      <div card-actions class="kl-sandbox-badges">
+        <kl-ai-badge />
         <kl-badge tone="cyan">Evaluación Formativa</kl-badge>
       </div>
 
@@ -43,7 +43,7 @@ import { BadgeComponent, BentoCardComponent } from '../../../design-system';
         }
 
         @if (feedback(); as fb) {
-          <div class="kl-sandbox-result" role="status">
+          <div class="kl-sandbox-result" role="status" aria-live="polite">
             <div class="kl-sandbox-score">
               <kl-badge [tone]="fb.objective_met ? 'emerald' : 'cyan'">
                 Puntaje: {{ fb.overall_score }}% · {{ fb.objective_met ? 'Logrado' : 'En progreso' }}
@@ -56,29 +56,37 @@ import { BadgeComponent, BentoCardComponent } from '../../../design-system';
     </kl-bento-card>
   `,
   styles: [`
-    .kl-sandbox-body { display: grid; gap: 12px; }
+    .kl-sandbox-badges { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+    .kl-sandbox-body { display: grid; gap: var(--space-3); }
     .kl-sandbox-body textarea {
-      width: 100%; border-radius: 10px; padding: 10px 12px;
-      border: 1px solid var(--border-subtle, #334155);
-      background: var(--surface-elevated, #0f172a); color: inherit; font-family: inherit;
+      width: 100%; border-radius: var(--radius-md); padding: var(--space-3);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-elevated); color: var(--text-primary); font-family: inherit;
     }
-    .kl-sandbox-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-    .kl-sandbox-err { color: #f87171; margin: 0; }
-    .kl-sandbox-result { padding: 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.08); display: grid; gap: 8px; }
+    .kl-sandbox-body textarea:focus-visible {
+      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline-offset: 2px;
+    }
+    .kl-sandbox-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+    .kl-sandbox-err { color: var(--status-danger-text, #dc2626); margin: 0; font-weight: 600; }
+    .kl-sandbox-result {
+      padding: var(--space-3); border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas); color: var(--text-primary); display: grid; gap: var(--space-2);
+    }
   `],
 })
 export class InteractiveSandboxComponent {
-  @Input() courseId = 'general';
-  @Input() levelId = 'general-level';
-  @Input() topic = 'Aprendizaje General';
+  readonly courseId = input<string>('general');
+  readonly levelId = input<string>('general-level');
+  readonly topic = input<string>('Aprendizaje General');
 
-  private readonly http = inject(HttpClient);
-  private readonly endpoints = inject(ENV_SERVICES);
+  private readonly evaluationApi = inject(EvaluationApi);
 
   submission = '';
   readonly running = signal(false);
   readonly errorMsg = signal('');
-  readonly feedback = signal<{ overall_score: number; objective_met: boolean; personalized_feedback: string } | null>(null);
+  readonly feedback = signal<EvaluationSignalResponse | null>(null);
 
   async runEvaluation(): Promise<void> {
     const text = this.submission.trim();
@@ -87,16 +95,13 @@ export class InteractiveSandboxComponent {
     this.errorMsg.set('');
     try {
       const res = await firstValueFrom(
-        this.http.post<{ overall_score: number; objective_met: boolean; personalized_feedback: string }>(
-          `${this.endpoints.evaluation}/api/v1/evaluation/evaluate-rubric`,
-          {
-            course_id: String(this.courseId),
-            module_id: 'workspace-sandbox',
-            level_id: String(this.levelId),
-            topic: this.topic || 'Aprendizaje General',
-            submission_text: text,
-          }
-        )
+        this.evaluationApi.evaluateRubric({
+          course_id: String(this.courseId()),
+          module_id: 'workspace-sandbox',
+          level_id: String(this.levelId()),
+          topic: this.topic() || 'Aprendizaje General',
+          submission_text: text,
+        })
       );
       this.feedback.set(res);
     } catch {

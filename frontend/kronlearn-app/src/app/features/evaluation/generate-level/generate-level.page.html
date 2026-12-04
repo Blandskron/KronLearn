@@ -1,61 +1,99 @@
-<div class="evaluation-wrapper">
-  <!-- Background elements -->
-  <div class="bg-elements">
-    <div class="logo-echo"></div>
-    <div class="logo-echo"></div>
-  </div>
-
-  <!-- Header -->
-  <header class="evaluation-header">
-    <div class="header-content">
-      <div class="evaluation-avatar-header">
-        <div class="orbit-ring"></div>
-        <div class="orbit-ring"></div>
-        📊
-      </div>
-      <div class="header-info">
-        <h1>EVALUATION - Generar Nivel</h1>
-        <p>Sistema de generación inteligente • Sin sesgos</p>
-      </div>
+<main class="kl-gen-page">
+  <header class="kl-gen-header">
+    <div>
+      <h1>Generador de Preguntas Formativas</h1>
+      <p>Crea reactivos diagnósticos y formativos alineados a tus objetivos de aprendizaje.</p>
     </div>
+    <kl-ai-badge />
   </header>
 
-  <!-- Main Content -->
-  <main class="main-content">
-    <section *ngIf="loading(); else ready" class="loading-section">
+  @if (loading()) {
+    <section class="kl-gen-loading" aria-busy="true">
       <app-loader />
     </section>
+  } @else {
+    <kl-bento-card
+      title="Configuración de Reactivos"
+      subtitle="Define la temática, objetivos y cantidad de preguntas (1 a 20)."
+    >
+      <form (ngSubmit)="generate()" class="kl-gen-form">
+        <div class="kl-field">
+          <label class="kl-label" for="gen-topic">Temática</label>
+          <input
+            id="gen-topic"
+            name="topic"
+            [(ngModel)]="topic"
+            minlength="2"
+            required
+            class="kl-input"
+            placeholder="Ej: Estadística Aplicada, Seguridad Web..."
+          />
+        </div>
 
-    <ng-template #ready>
-      <div class="generate-section">
-        <div class="info-card">
-          <div class="info-icon">🎯</div>
-          <div class="info-content">
-            <h3>Generación de Nivel Personalizado</h3>
-            <p>EVALUATION creará un nivel de evaluación adaptado al perfil del estudiante, garantizando:</p>
-            <ul>
-              <li>Evaluación sin sesgos (nivel < 0.2)</li>
-              <li>Feedback constructivo balanceado (70% positivo / 30% mejora)</li>
-              <li>Competencias medidas con precisión del 94%</li>
-            </ul>
+        <div class="kl-field">
+          <label class="kl-label" for="gen-objectives">Objetivos de aprendizaje (uno por línea)</label>
+          <textarea
+            id="gen-objectives"
+            name="objectivesText"
+            [(ngModel)]="objectivesText"
+            rows="3"
+            class="kl-input"
+          ></textarea>
+        </div>
+
+        <div class="kl-form-row">
+          <div class="kl-field">
+            <label class="kl-label" for="gen-level">Nivel previo</label>
+            <select id="gen-level" name="priorKnowledgeLevel" [(ngModel)]="priorKnowledgeLevel" class="kl-input">
+              <option value="none">Sin experiencia</option>
+              <option value="beginner">Principiante</option>
+              <option value="intermediate">Intermedio</option>
+              <option value="advanced">Avanzado</option>
+            </select>
+          </div>
+
+          <div class="kl-field">
+            <label class="kl-label" for="gen-count">Cantidad de preguntas (1-20)</label>
+            <input
+              id="gen-count"
+              name="questionCount"
+              type="number"
+              min="1"
+              max="20"
+              [(ngModel)]="questionCount"
+              class="kl-input"
+            />
           </div>
         </div>
 
-        <button (click)="generate()" class="evaluation-generate-btn">
-          <span class="btn-icon">✨</span>
-          Generar Nivel de Evaluación
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="loading() || topic.trim().length < 2"
+        >
+          Generar Preguntas Formativas
         </button>
+      </form>
 
-        <div *ngIf="result()" class="result-card">
-          <div class="result-header">
-            <span class="result-icon">✓</span>
-            <h3>Nivel Generado Exitosamente</h3>
-          </div>
-          <div class="result-content">
-            <pre>{{ result() | json }}</pre>
-          </div>
+      @if (errorMsg()) {
+        <div class="kl-gen-alert kl-gen-alert--error" role="alert">
+          {{ errorMsg() }}
         </div>
-      </div>
-    </ng-template>
-  </main>
-</div>
+      }
+
+      @if (result(); as res) {
+        <div class="kl-gen-results" role="status" aria-live="polite">
+          <h2>Preguntas generadas para "{{ res.topic }}" ({{ res.questions.length }})</h2>
+          <ol class="kl-question-list">
+            @for (q of res.questions; track q.question) {
+              <li class="kl-question-item">
+                <p class="kl-question-title">{{ q.question }}</p>
+                <p class="kl-question-exp">{{ q.explanation }}</p>
+              </li>
+            }
+          </ol>
+        </div>
+      }
+    </kl-bento-card>
+  }
+</main>

@@ -277,20 +277,45 @@ class EvaluationRecord(UnifiedBase):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    course_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
-    )
+    course_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     module_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    level_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False
-    )
-    rubric_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("rubrics.id", ondelete="SET NULL"), nullable=True
-    )
+    level_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    rubric_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     overall_score: Mapped[float] = mapped_column(Float, nullable=False)
     objective_met: Mapped[bool] = mapped_column(Boolean, nullable=False)
     signal_payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class EvaluationAppealRecord(UnifiedBase):
+    """Solicitudes de revisión humana sobre evaluaciones automatizadas (GDPR Art. 22)."""
+
+    __tablename__ = "evaluation_appeals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    evaluation_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="queued_for_human_review", nullable=False)
+    reviewer_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class PeerReviewRecord(UnifiedBase):
+    """Revisión entre pares guiada por rúbrica asociada a una evaluación."""
+
+    __tablename__ = "peer_reviews"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    evaluation_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    reviewer_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    clarity_score: Mapped[float] = mapped_column(Float, nullable=False)
+    depth_score: Mapped[float] = mapped_column(Float, nullable=False)
+    overall_score: Mapped[float] = mapped_column(Float, nullable=False)
+    feedback: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
 
 class AITraceRecord(UnifiedBase):

@@ -11,11 +11,12 @@ export interface RubricCriterionView {
   score?: number;
 }
 
+let nextRubricViewerId = 0;
+
 @Component({
   selector: 'kl-rubric-viewer',
   standalone: true,
   imports: [FormsModule, BentoCardComponent, BadgeComponent, AiDisclosureBadgeComponent],
-  providers: [EvaluationApi],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <kl-bento-card [title]="title() || 'Rúbrica de Evaluación'" [subtitle]="'Umbral de aprobación: ' + passingThreshold() + '%'">
@@ -50,20 +51,30 @@ export interface RubricCriterionView {
           </button>
           @if (showAppeal()) {
             <form class="kl-appeal-form" (ngSubmit)="submitAppeal()">
-              <label for="appeal-reason">Motivo de la solicitud</label>
+              <label [attr.for]="appealInputId">Motivo de la solicitud</label>
               <textarea
-                id="appeal-reason"
+                [id]="appealInputId"
                 name="reason"
                 rows="2"
                 [(ngModel)]="appealReason"
+                minlength="5"
                 placeholder="Explica brevemente qué criterio deseas que revise un evaluador humano..."
                 required
               ></textarea>
-              <button type="submit" class="btn btn-primary" [disabled]="submitting()">Enviar apelación</button>
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="submitting() || appealReason.trim().length < 5"
+              >
+                {{ submitting() ? 'Enviando...' : 'Enviar apelación' }}
+              </button>
             </form>
           }
+          @if (appealError()) {
+            <p class="kl-status-error" role="alert">{{ appealError() }}</p>
+          }
           @if (appealStatus()) {
-            <p class="kl-status" role="status">{{ appealStatus() }}</p>
+            <p class="kl-status" role="status" aria-live="polite">{{ appealStatus() }}</p>
           }
         </div>
       }
@@ -95,11 +106,17 @@ export interface RubricCriterionView {
       background: var(--bg-canvas);
       color: var(--text-primary);
     }
+    .kl-appeal-form textarea:focus-visible {
+      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline-offset: 2px;
+    }
     .kl-status { margin: 0; color: var(--mastery-emerald); font-weight: 600; }
+    .kl-status-error { margin: 0; color: var(--status-danger-text, #dc2626); font-weight: 600; }
   `],
 })
 export class RubricViewerComponent {
   private readonly api = inject(EvaluationApi);
+  readonly appealInputId = `kl-appeal-reason-${++nextRubricViewerId}`;
 
   readonly title = input<string>('');
   readonly passingThreshold = input<number>(70);
@@ -111,19 +128,23 @@ export class RubricViewerComponent {
   readonly showAppeal = signal(false);
   readonly submitting = signal(false);
   readonly appealStatus = signal('');
+  readonly appealError = signal('');
   appealReason = '';
 
   async submitAppeal(): Promise<void> {
     const id = this.evaluationId().trim();
     const reason = this.appealReason.trim();
-    if (!id || reason.length < 5) return;
+    if (!id || reason.length < 5 || this.submitting()) return;
     this.submitting.set(true);
+    this.appealError.set('');
+    this.appealStatus.set('');
     try {
       await firstValueFrom(this.api.requestHumanReview(id, reason));
       this.appealStatus.set('Solicitud enviada a revisión humana.');
+      this.appealReason = '';
       this.showAppeal.set(false);
     } catch {
-      this.appealStatus.set('No se pudo enviar la solicitud en este momento.');
+      this.appealError.set('No se pudo enviar la solicitud en este momento.');
     } finally {
       this.submitting.set(false);
     }

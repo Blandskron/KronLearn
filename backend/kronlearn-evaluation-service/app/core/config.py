@@ -25,6 +25,8 @@ class Settings(BaseSettings):
 
     PROFILE_URL: str = "http://profile:8001"
     CURRICULUM_URL: str = "http://curriculum:8007"
+    INTERNAL_API_KEYS: str = ""
+    IA_EVALUATION_TOKEN: str = ""
 
 
 @lru_cache

@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 10
-    assert revs[0].revision == "0010_curriculum_reviews_user_ref"
+    assert len(revs) == 11
+    assert revs[0].revision == "0011_eval_appeals_peer_reviews"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -54,14 +54,16 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "notifications" in tables_after_up
     assert "user_points" in tables_after_up
 
-    # Verificar índice de 0010, rollback -1 y regreso a head, luego rollback total a base
+    # Verificar tablas 0011, rollback -1 y regreso a head, luego rollback total a base
+    assert "evaluation_appeals" in tables_after_up
+    assert "peer_reviews" in tables_after_up
     review_indexes_up = {idx["name"] for idx in inspect(engine).get_indexes("curriculum_reviews")}
     assert "ix_curriculum_reviews_user_ref" in review_indexes_up
 
     command.downgrade(cfg, "-1")
-    review_indexes_down1 = {idx["name"] for idx in inspect(engine).get_indexes("curriculum_reviews")}
-    assert "ix_curriculum_reviews_user_ref" not in review_indexes_down1
     tables_after_down1 = set(inspect(engine).get_table_names())
+    assert "evaluation_appeals" not in tables_after_down1
+    assert "peer_reviews" not in tables_after_down1
     assert "challenge_duel_scores" in tables_after_down1
     assert "certificate_credentials" in tables_after_down1
     assert "certificate_audit_events" in tables_after_down1

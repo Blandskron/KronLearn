@@ -1,13 +1,19 @@
-export interface LeadershipAnswer {
-  id: number;
+export interface DebateAnswer {
+  id: string;
   user_ref: string;
-  user_name?: string;
+  author_name: string;
   content: string;
+  created_at: string;
 }
 
-export interface LeadershipQuestion {
-  id: number;
-  text: string;
+export interface DebateQuestion {
+  id: string;
+  topic: string;
+  question_text: string;
   created_at: string;
-  answers: LeadershipAnswer[];
+  answers: DebateAnswer[];
 }
+
+/** Alias de compatibilidad hacia atrás */
+export type LeadershipAnswer = DebateAnswer;
+export type LeadershipQuestion = DebateQuestion;

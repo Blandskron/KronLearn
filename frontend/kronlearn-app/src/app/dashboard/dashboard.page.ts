@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, i
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../shared/services/toast.service';
 import { EvaluationApi } from '../features/evaluation/evaluation.api';
 import { CurriculumApi, CurriculumRecommendation } from '../features/curriculum/curriculum.api';
@@ -22,7 +23,7 @@ import { AiDisclosureBadgeComponent } from '../design-system';
   imports: [CommonModule, RouterModule, AiCourseGeneratorComponent, AiDisclosureBadgeComponent],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.css'],
-  providers: [EvaluationApi, NotificationsApi, GamificationApi, EntrenamientoApi],
+  providers: [NotificationsApi, GamificationApi, EntrenamientoApi],
 })
 export class DashboardPage implements OnInit {
   private evaluationApi = inject(EvaluationApi);
@@ -176,65 +177,25 @@ export class DashboardPage implements OnInit {
     await this.loadEvaluationDynamicData();
   }
 
-  /** 📊 Carga datos dinámicos de EVALUATION desde localStorage o backend */
-  private async loadEvaluationDynamicData() {
+  /** Carga analítica real de competencias desde evaluación */
+  private async loadEvaluationDynamicData(): Promise<void> {
     try {
-      // 1. Intentar obtener último feedback de evaluación desde localStorage
-      const lastEvaluation = localStorage.getItem('last_evaluation');
-      if (lastEvaluation) {
-        try {
-          const evalData = JSON.parse(lastEvaluation);
-          this.evaluationLastScore.set(evalData.score || 0);
-
-          // Convertir strengths a formato para el modal
-          if (evalData.strengths && Array.isArray(evalData.strengths)) {
-            const strengthsFormatted = evalData.strengths.map((s: any) => ({
-              name: typeof s === 'string' ? s : s.area,
-              score: typeof s === 'object' && typeof s.score === 'number' ? s.score : (evalData.score ?? 0)
-            }));
-            this.evaluationStrengths.set(strengthsFormatted);
-          }
-        } catch (e) {
-          console.warn('Error parseando last_evaluation:', e);
-        }
+      const analytics = await firstValueFrom(this.evaluationApi.getCompetencyAnalytics());
+      this.evaluationLastScore.set(Math.round(analytics.average_score ?? 0));
+      this.evaluationStrengths.set(
+        (analytics.competencies ?? []).map((c) => ({
+          name: c.name,
+          score: Math.round(c.average_score),
+        }))
+      );
+      if (typeof window !== 'undefined') {
+        const currentDone = this.stats().done;
+        const previousDone = parseInt(localStorage.getItem('previous_done') || '0', 10);
+        this.evaluationWeeklyProgress.set(Math.max(0, currentDone - previousDone));
+        localStorage.setItem('previous_done', currentDone.toString());
       }
-
-      // 2. Calcular progreso semanal basado en stats actuales
-      const currentDone = this.stats().done;
-      const previousDone = parseInt(localStorage.getItem('previous_done') || '0');
-      const weeklyDelta = currentDone - previousDone;
-      this.evaluationWeeklyProgress.set(weeklyDelta >= 0 ? weeklyDelta : 0);
-
-      // Guardar done actual para próxima comparación
-      localStorage.setItem('previous_done', currentDone.toString());
-
-      // 3. Si no hay datos, usar valores por defecto calculados
-      if (this.evaluationStrengths().length === 0) {
-        // Generar fortalezas basadas en cursos completados
-        const completedCourses = this.cursos().filter(c => c.superado);
-        if (completedCourses.length > 0) {
-          const mockStrengths = completedCourses.slice(0, 3).map((curso, i) => ({
-            name: curso.nombre,
-            score: 85 + (i * 3) // Scores decrecientes 85, 88, 91
-          }));
-          this.evaluationStrengths.set(mockStrengths);
-        } else {
-          // Fallback con datos genéricos
-          this.evaluationStrengths.set([
-            { name: 'Comunicación', score: 88 },
-            { name: 'Análisis', score: 82 },
-            { name: 'Estrategia', score: 79 }
-          ]);
-        }
-      }
-
-    } catch (err) {
-      console.error('Error cargando datos dinámicos de EVALUATION:', err);
-      // Usar valores por defecto en caso de error
-      this.evaluationStrengths.set([
-        { name: 'Comunicación', score: 88 },
-        { name: 'Análisis', score: 82 }
-      ]);
+    } catch {
+      this.evaluationStrengths.set([]);
     }
   }
 
@@ -247,6 +208,9 @@ export class DashboardPage implements OnInit {
   // ===========================================================
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.showEvaluationModal()) {
+      this.closeEvaluationModal();
+    }
     if (this.showCurriculumModal()) {
       this.closeCurriculumModal();
     }

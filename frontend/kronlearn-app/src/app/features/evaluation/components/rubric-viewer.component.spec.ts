@@ -19,10 +19,10 @@ describe('RubricViewerComponent', () => {
             auth: 'http://localhost:8000',
             profile: 'http://localhost:8001',
             curriculum: 'http://localhost:8007',
-            evaluation: 'http://localhost:8003',
-            certificates: 'http://localhost:8004',
-            gamification: 'http://localhost:8005',
-            notifications: 'http://localhost:8006',
+            evaluation: 'http://localhost:8006',
+            certificates: 'http://localhost:8008',
+            gamification: 'http://localhost:8002',
+            notifications: 'http://localhost:8005',
           },
         },
       ],
@@ -40,17 +40,18 @@ describe('RubricViewerComponent', () => {
     fixture.componentRef.setInput('objectiveMet', false);
     fixture.componentRef.setInput('overallScore', 62);
     fixture.componentRef.setInput('criteria', [
-      { name: 'Claridad', description: 'Explica con precisión.', weight: 100, score: 62 },
+      { name: 'Claridad', description: 'Explica con precisión.', weight: 1.0, score: 62 },
     ]);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Claridad');
+    expect(el.textContent).toContain('Peso 100%');
 
     fixture.componentInstance.appealReason = 'Solicito revisión por un tutor humano.';
     const appealPromise = fixture.componentInstance.submitAppeal();
 
-    const req = httpMock.expectOne('http://localhost:8003/api/v1/evaluation/appeal');
+    const req = httpMock.expectOne('http://localhost:8006/api/v1/evaluation/appeal');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({
       evaluation_id: 'eval-101',
