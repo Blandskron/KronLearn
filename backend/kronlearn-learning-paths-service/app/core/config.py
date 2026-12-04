@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     EVALUATION_URL: str = "http://evaluation:8006"
     ACTIVITIES_URL: str = "http://activities:8004"
     IA_LEVELS_TOKEN: str = ""
+    IA_CURRICULUM_TOKEN: str = ""
 
     POINTS_PER_LEVEL: int = 50
     POINTS_COURSE_BONUS: int = 200

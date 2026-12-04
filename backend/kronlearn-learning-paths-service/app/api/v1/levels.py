@@ -102,11 +102,59 @@ async def evaluate_level(
     return await LevelsService.evaluate_level(db, user, payload)
 
 
+from pydantic import BaseModel
+
+
+class GenerateNextLevelIn(BaseModel):
+    level_id: str | None = None
+
+
 @router.post("/levels/{user_ref}/generate-next", status_code=status.HTTP_202_ACCEPTED)
 def trigger_next_level(
     user_ref: str,
+    payload: GenerateNextLevelIn | None = None,
     db: Session = Depends(get_db),
     _api_key: str = Depends(get_internal_api_key_dep()),
 ):
     courses = LevelsRepository.list_courses_for_user(db, user_ref)
-    return {"status": "accepted", "user_ref": user_ref, "courses_count": len(courses)}
+    progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
+    approved_level_id = payload.level_id if payload else None
+    unlocked_level_id: str | None = None
+
+    if approved_level_id:
+        for course in courses:
+            ordered_levels = sorted(course.levels, key=lambda lv: lv.order_index)
+            for idx, lvl in enumerate(ordered_levels):
+                if lvl.id == approved_level_id:
+                    LevelsRepository.upsert_level_progress(
+                        db=db,
+                        user_ref=user_ref,
+                        course_id=course.id,
+                        level_id=lvl.id,
+                        score=100.0,
+                        passed=True,
+                        feedback="Nivel aprobado por revisión pedagógica.",
+                    )
+                    if idx + 1 < len(ordered_levels):
+                        unlocked_level_id = ordered_levels[idx + 1].id
+                    break
+            if unlocked_level_id:
+                break
+
+    if not unlocked_level_id:
+        for course in courses:
+            ordered_levels = sorted(course.levels, key=lambda lv: lv.order_index)
+            for lvl in ordered_levels:
+                prog = progress_map.get(lvl.id)
+                if not (prog and prog.passed):
+                    unlocked_level_id = lvl.id
+                    break
+            if unlocked_level_id:
+                break
+
+    return {
+        "status": "accepted",
+        "user_ref": user_ref,
+        "courses_count": len(courses),
+        "unlocked_level_id": unlocked_level_id,
+    }

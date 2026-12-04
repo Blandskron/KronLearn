@@ -1,12 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { environment } from '../../../environments/environment';
-import { tokenStore } from '../../core/auth/token.store';
 
 export interface Training {
-  id: string | number;
+  id: string;
   topic?: string;
   title: string;
   question: string;
@@ -14,6 +13,8 @@ export interface Training {
   option_b: string;
   option_c: string;
   option_d: string;
+  active?: boolean;
+  created_at?: string;
   correct_option?: string;
 }
 
@@ -25,36 +26,35 @@ export interface TrainingAnswerResult {
 
 @Injectable({ providedIn: 'root' })
 export class ActividadApi {
-  private http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
   private readonly services =
     inject(ENV_SERVICES, { optional: true }) ?? environment.services;
 
   private readonly BASE = `${this.services.training}/api/v1/training`;
 
-  private headers(): HttpHeaders {
-    const token =
-      tokenStore().accessToken() ||
-      (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
-    let headers = new HttpHeaders({
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    });
-    if (token) headers = headers.set('Authorization', `Bearer ${token}`);
-    return headers;
+  async getAll(options?: { topic?: string; limit?: number; offset?: number }): Promise<Training[]> {
+    let params = new HttpParams();
+    if (options?.topic) params = params.set('topic', options.topic);
+    if (options?.limit !== undefined) params = params.set('limit', options.limit);
+    if (options?.offset !== undefined) params = params.set('offset', options.offset);
+    return await firstValueFrom(
+      this.http.get<Training[]>(`${this.BASE}/`, { params })
+    );
   }
 
-  async getAll(): Promise<Training[]> {
+  async getRandom(topic?: string): Promise<Training> {
+    let params = new HttpParams();
+    if (topic) params = params.set('topic', topic);
     return await firstValueFrom(
-      this.http.get<Training[]>(`${this.BASE}/`, { headers: this.headers(), withCredentials: true })
+      this.http.get<Training>(`${this.BASE}/random`, { params })
     );
   }
 
   async checkAnswer(trainingId: string | number, selectedOption: string): Promise<TrainingAnswerResult> {
     return await firstValueFrom(
       this.http.post<TrainingAnswerResult>(
-        `${this.BASE}/${trainingId}/answer`,
-        { selected_option: selectedOption.toUpperCase() },
-        { headers: this.headers(), withCredentials: true }
+        `${this.BASE}/${encodeURIComponent(String(trainingId))}/answer`,
+        { selected_option: selectedOption.toUpperCase() }
       )
     );
   }

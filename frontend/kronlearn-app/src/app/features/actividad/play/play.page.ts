@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   CdkDragDrop,
   DragDropModule,
@@ -44,6 +44,7 @@ interface Option {
 })
 export class ActividadPlayPage implements OnInit {
   private readonly api = inject(ActividadApi);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -81,7 +82,12 @@ export class ActividadPlayPage implements OnInit {
     this.loading.set(true);
     this.errorMsg.set('');
     try {
-      const data = await this.api.getAll();
+      const mode = this.route.snapshot.queryParamMap.get('mode');
+      const topic = this.route.snapshot.queryParamMap.get('topic') ?? undefined;
+      const data =
+        mode === 'random'
+          ? [await this.api.getRandom(topic)]
+          : await this.api.getAll({ topic });
       this.activities.set(data);
       if (data.length > 0) {
         this.resetForCurrent();
@@ -152,14 +158,19 @@ export class ActividadPlayPage implements OnInit {
     if (!curr) return;
     this.checking.set(true);
     let isCorrect = false;
+    let correctOption = curr.correct_option ?? '';
     try {
       if (curr.correct_option) {
         isCorrect = picked.key.toUpperCase() === curr.correct_option.toUpperCase();
       } else {
         const res = await this.api.checkAnswer(curr.id, picked.key);
         isCorrect = res.correct;
+        correctOption = res.correct_option;
       }
     } catch {
+      if (this.answer.length > 0) {
+        transferArrayItem(this.answer, this.options, 0, this.options.length);
+      }
       this.feedbackTone.set('wrong');
       this.feedback.set('No se pudo validar tu respuesta. Intenta nuevamente.');
       this.checking.set(false);
@@ -175,7 +186,8 @@ export class ActividadPlayPage implements OnInit {
       }, 900);
     } else {
       this.feedbackTone.set('wrong');
-      this.feedback.set('Respuesta incorrecta. Inténtalo otra vez.');
+      const hint = correctOption ? ` La opción correcta es ${correctOption}.` : '';
+      this.feedback.set(`Respuesta incorrecta.${hint} Inténtalo otra vez.`);
       this.schedule(() => {
         if (this.answer.length > 0) {
           transferArrayItem(this.answer, this.options, 0, this.options.length);

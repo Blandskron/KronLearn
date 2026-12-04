@@ -47,4 +47,8 @@ export class ActividadListPage implements OnInit {
   start(): void {
     void this.router.navigate(['/actividad/play']);
   }
+
+  startRandom(): void {
+    void this.router.navigate(['/actividad/play'], { queryParams: { mode: 'random' } });
+  }
 }

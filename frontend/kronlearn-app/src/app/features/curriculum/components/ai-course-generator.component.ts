@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { ENV_SERVICES } from '../../../core/config/environment.token';
 import { AiDisclosureBadgeComponent, BadgeComponent, BentoCardComponent } from '../../../design-system';
 import { ToastService } from '../../../shared/services/toast.service';
+import { CourseBlueprint, CurriculumApi, GenerateRouteRequest } from '../curriculum.api';
 
 @Component({
   selector: 'kl-ai-course-generator',
@@ -28,10 +29,18 @@ import { ToastService } from '../../../shared/services/toast.service';
           id="kl-topic-input"
           name="topic"
           type="text"
+          minlength="2"
           [(ngModel)]="topic"
           placeholder="¿Qué quieres dominar hoy? Ej: Rust asíncrono, Cálculo, Inglés técnico..."
           required
         />
+
+        <select name="priorKnowledgeLevel" [(ngModel)]="priorKnowledgeLevel" aria-label="Nivel de conocimiento previo">
+          <option value="none">Sin experiencia</option>
+          <option value="beginner">Principiante</option>
+          <option value="intermediate">Intermedio</option>
+          <option value="advanced">Avanzado</option>
+        </select>
 
         <select name="pace" [(ngModel)]="pace" aria-label="Ritmo de aprendizaje">
           <option value="relaxed">Ritmo pausado</option>
@@ -45,10 +54,23 @@ import { ToastService } from '../../../shared/services/toast.service';
           }
         </select>
 
-        <button type="submit" class="btn btn-primary" [disabled]="generating()">
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="generating() || topic.trim().length < 2"
+        >
           {{ generating() ? 'Diseñando curso...' : 'Diseñar ruta adaptativa' }}
         </button>
       </form>
+
+      @if (pendingBlueprint(); as bp) {
+        <div class="kl-retry-bar" role="status" aria-live="polite">
+          <span>La ruta "{{ bp.title }}" se diseñó, pero falló su activación.</span>
+          <button type="button" class="btn btn-secondary" (click)="retryMaterialize()" [disabled]="generating()">
+            Reintentar activación
+          </button>
+        </div>
+      }
 
       <div class="kl-topic-chips" aria-label="Temáticas sugeridas">
         @for (preset of presets; track preset) {
@@ -75,9 +97,28 @@ import { ToastService } from '../../../shared/services/toast.service';
       color: var(--text-primary);
       font-family: var(--font-sans);
     }
+    .kl-gen-form input:focus-visible,
+    .kl-gen-form select:focus-visible {
+      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline-offset: 2px;
+    }
     .kl-gen-form input {
       flex: 1;
       min-width: 240px;
+    }
+    .kl-retry-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      margin-bottom: var(--space-4);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 0.9rem;
     }
     .kl-topic-chips {
       display: flex;
@@ -88,6 +129,12 @@ import { ToastService } from '../../../shared/services/toast.service';
       background: transparent;
       border: none;
       padding: 0;
+      cursor: pointer;
+      border-radius: var(--radius-full, 999px);
+    }
+    .kl-chip:focus-visible {
+      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline-offset: 2px;
     }
     .kl-sr-only {
       position: absolute;
@@ -96,17 +143,28 @@ import { ToastService } from '../../../shared/services/toast.service';
       overflow: hidden;
       clip: rect(0, 0, 0, 0);
     }
+    @media (max-width: 420px) {
+      .kl-gen-form input,
+      .kl-gen-form select,
+      .kl-gen-form button {
+        width: 100%;
+        min-width: 0;
+      }
+    }
   `],
 })
 export class AiCourseGeneratorComponent {
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
   private readonly endpoints = inject(ENV_SERVICES);
+  private readonly curriculumApi = inject(CurriculumApi);
   private readonly toast = inject(ToastService);
 
   readonly generating = signal(false);
+  readonly pendingBlueprint = signal<CourseBlueprint | null>(null);
   topic = '';
-  pace: 'relaxed' | 'moderate' | 'intensive' = 'moderate';
+  priorKnowledgeLevel: GenerateRouteRequest['prior_knowledge_level'] = 'beginner';
+  pace: GenerateRouteRequest['pace'] = 'moderate';
   language = 'es';
   readonly languages = [
     { code: 'es', label: 'Español' },
@@ -130,25 +188,48 @@ export class AiCourseGeneratorComponent {
 
   async launchCourse(): Promise<void> {
     const clean = this.topic.trim();
-    if (!clean || this.generating()) return;
+    if (clean.length < 2 || this.generating()) return;
     this.generating.set(true);
+    this.pendingBlueprint.set(null);
+
+    let blueprint: CourseBlueprint;
     try {
-      const blueprint = await firstValueFrom(
-        this.http.post(`${this.endpoints.curriculum}/api/v1/curriculum/routes/generate`, {
+      blueprint = await firstValueFrom(
+        this.curriculumApi.generateRoute({
           topic: clean,
           learning_goals: [`Dominar ${clean}`],
-          prior_knowledge_level: 'beginner',
+          prior_knowledge_level: this.priorKnowledgeLevel,
           pace: this.pace,
           language: this.language,
         })
       );
+    } catch {
+      this.toast.error('No se pudo diseñar el curso en este momento. Intenta nuevamente.');
+      this.generating.set(false);
+      return;
+    }
+
+    await this.materializeBlueprint(blueprint, clean);
+  }
+
+  async retryMaterialize(): Promise<void> {
+    const blueprint = this.pendingBlueprint();
+    if (!blueprint || this.generating()) return;
+    this.generating.set(true);
+    await this.materializeBlueprint(blueprint, blueprint.topic);
+  }
+
+  private async materializeBlueprint(blueprint: CourseBlueprint, topicLabel: string): Promise<void> {
+    try {
       await firstValueFrom(
         this.http.post(`${this.endpoints.levels}/api/v1/levels/courses/materialize`, blueprint)
       );
-      this.toast.success(`Curso "${clean}" creado y listo para comenzar`);
+      this.pendingBlueprint.set(null);
+      this.toast.success(`Curso "${topicLabel}" creado y listo para comenzar`);
       void this.router.navigate(['/cursos/list']);
     } catch {
-      this.toast.error('No se pudo generar el curso en este momento. Intenta nuevamente.');
+      this.pendingBlueprint.set(blueprint);
+      this.toast.error('El diseño se guardó, pero no se pudo activar el curso. Puedes reintentar.');
     } finally {
       this.generating.set(false);
     }

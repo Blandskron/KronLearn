@@ -1,9 +1,9 @@
 """Motor de Motor Curricular (Diseño de Ruta Personalizada y Rúbricas Dinámicas)."""
 
 import logging
+from urllib.parse import quote
 
-import httpx
-from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
+from kronlearn_shared.ai import LLMGateway, get_llm_gateway
 from kronlearn_shared.contracts import (
     ActivitySpec,
     CourseBlueprint,
@@ -15,8 +15,12 @@ from kronlearn_shared.contracts import (
     RubricLevel,
     RubricSpec,
 )
+from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.observability import get_trace_id
+from kronlearn_shared.orchestration import MIN_LESSONS_FOR_CERTIFICATE, validate_pedagogical_coherence
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.repositories.curriculum_repo import CurriculumRepository
@@ -25,15 +29,33 @@ from app.schemas.curriculum import ApproveLevelRequest, ApproveLevelResponse
 logger = logging.getLogger(__name__)
 
 
+class PedagogicalReviewFeedback(BaseModel):
+    summary: str = Field(..., min_length=1)
+    suggestions: list[str] = Field(default_factory=list, min_length=1)
+
+
 class CurriculumAIService:
     """Diseñador Curricular Adaptativo: transforma LearnerProfile en CourseBlueprint con rúbricas."""
 
-    MIN_LESSONS_PER_COURSE = 10
+    MIN_LESSONS_PER_COURSE = MIN_LESSONS_FOR_CERTIFICATE
+    _http_client: InternalServiceClient | None = None
+
+    @classmethod
+    def _get_http_client(cls) -> InternalServiceClient:
+        if cls._http_client is None:
+            cls._http_client = InternalServiceClient(timeout_seconds=6.0)
+        return cls._http_client
+
+    @classmethod
+    async def aclose_http_client(cls) -> None:
+        if cls._http_client is not None:
+            await cls._http_client.aclose()
+            cls._http_client = None
 
     @staticmethod
     def _gateway() -> LLMGateway:
         settings = get_settings()
-        routing = AIRoutingConfig.from_env(
+        return get_llm_gateway(
             primary_provider=settings.LLM_PROVIDER or None,
             primary_model=settings.LLM_MODEL or None,
             primary_base_url=settings.LLM_BASE_URL or None,
@@ -42,7 +64,6 @@ class CurriculumAIService:
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=settings.LLM_MAX_TOKENS,
         )
-        return LLMGateway(routing=routing)
 
     @staticmethod
     def _deterministic_blueprint(profile: LearnerProfile, trace_id: str | None) -> CourseBlueprint:
@@ -240,18 +261,29 @@ class CurriculumAIService:
         )
         blueprint.user_ref = profile.user_ref
         blueprint.target_profile_id = profile.profile_id
+        blueprint.topic = profile.target_topic
         blueprint.trace_id = trace_id
         blueprint = cls._ensure_min_lessons(blueprint, profile, trace_id)
 
+        coherence_issues = validate_pedagogical_coherence(blueprint)
+        if coherence_issues:
+            logger.warning(
+                "CourseBlueprint no superó validate_pedagogical_coherence (%s); usando fallback determinista.",
+                "; ".join(coherence_issues),
+            )
+            blueprint = cls._deterministic_blueprint(profile, trace_id)
+
         if title_override:
             blueprint.title = title_override
-        CurriculumRepository.save_blueprint(
+        await run_in_threadpool(
+            CurriculumRepository.save_blueprint,
             db=db,
             user_ref=blueprint.user_ref,
             profile_id=blueprint.target_profile_id,
             topic=blueprint.topic,
             title=blueprint.title,
             payload=blueprint.model_dump(mode="json"),
+            course_id=blueprint.course_id,
         )
         return blueprint
 
@@ -262,10 +294,16 @@ class CurriculumAIService:
         """Recalibra dinámicamente la ruta de aprendizaje a partir de una señal de Motor de Evaluación."""
         updated_profile = profile.model_copy(deep=True)
         actions = {a.action for a in signal.adaptations}
+        remedial_applied = False
         if "remedial_content" in actions and signal.knowledge_gaps:
             updated_profile.learning_goals = list(dict.fromkeys(signal.knowledge_gaps + updated_profile.learning_goals))
             updated_profile.pace = "relaxed"
-        if "accelerate" in actions:
+            remedial_applied = True
+        if "change_modality" in actions and "interactive" not in updated_profile.preferred_modalities:
+            updated_profile.preferred_modalities = ["interactive", *updated_profile.preferred_modalities]
+        if "adjust_pace" in actions and not remedial_applied and updated_profile.pace == "intensive":
+            updated_profile.pace = "moderate"
+        if "accelerate" in actions and not remedial_applied:
             next_level = {"none": "beginner", "beginner": "intermediate", "intermediate": "advanced", "advanced": "advanced"}
             updated_profile.prior_knowledge_level = next_level[updated_profile.prior_knowledge_level]  # type: ignore[assignment]
             updated_profile.pace = "intensive"
@@ -279,33 +317,59 @@ class CurriculumAIService:
     @classmethod
     async def review_level(cls, db: Session, level_id: str, req: ApproveLevelRequest) -> ApproveLevelResponse:
         settings = get_settings()
-        ai_summary = f"Revisión pedagógica completada para '{req.title}' ({req.decision})."
-        suggestions = ["Mantener alineación entre objetivos, actividades y rúbrica."]
+        fallback_feedback = PedagogicalReviewFeedback(
+            summary=f"Revisión pedagógica completada para '{req.title}' ({req.decision}).",
+            suggestions=[
+                "Mantener alineación entre objetivos, actividades y rúbrica.",
+                "Verificar progresión gradual de dificultad en el siguiente nivel.",
+            ],
+        )
+        feedback = await cls._gateway().generate_structured(
+            schema=PedagogicalReviewFeedback,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Eres un revisor pedagógico de KronLearn. Genera un resumen breve y 2 sugerencias "
+                        "accionables en JSON (`summary`, `suggestions`) para el dictamen de un nivel."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"Nivel: {req.title}\nDescripción: {req.description}\n"
+                        f"Decisión: {req.decision}\nNota del revisor: {req.reviewer_note or 'Sin nota'}"
+                    ),
+                },
+            ],
+            fallback_fn=lambda: fallback_feedback,
+            capability="pedagogical_review",
+            user_ref=req.user_ref,
+        )
+        ai_summary = feedback.summary
+        suggestions = feedback.suggestions
         triggered = False
 
         if req.decision == "approved" and settings.LEVELS_URL:
-            headers = {}
             internal_keys = [k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()]
             api_key = internal_keys[0] if internal_keys else settings.IA_CURRICULUM_TOKEN
-            if api_key:
-                headers["X-API-KEY"] = api_key
-            trace_id = get_trace_id()
-            if trace_id:
-                headers["X-Trace-ID"] = trace_id
-            try:
-                from urllib.parse import quote
+            safe_ref = quote(req.user_ref, safe="")
+            result = await cls._get_http_client().post_json(
+                f"{settings.LEVELS_URL}/api/v1/levels/{safe_ref}/generate-next",
+                payload={"level_id": level_id},
+                api_key=api_key or None,
+                default={},
+            )
+            triggered = result.ok
+            if not result.ok:
+                logger.warning(
+                    "No se pudo notificar siguiente nivel a LEVELS (status=%s, error=%s)",
+                    result.status_code,
+                    result.error,
+                )
 
-                safe_ref = quote(req.user_ref, safe="")
-                async with httpx.AsyncClient(timeout=6.0) as client:
-                    r = await client.post(
-                        f"{settings.LEVELS_URL}/api/v1/levels/{safe_ref}/generate-next",
-                        headers=headers,
-                    )
-                    triggered = r.status_code in (200, 201, 202)
-            except Exception as exc:
-                logger.warning("No se pudo notificar siguiente nivel a LEVELS: %s", exc)
-
-        CurriculumRepository.save_review(
+        await run_in_threadpool(
+            CurriculumRepository.save_review,
             db=db,
             level_id=level_id,
             user_ref=req.user_ref,

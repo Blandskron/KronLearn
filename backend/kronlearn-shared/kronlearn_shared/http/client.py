@@ -82,20 +82,20 @@ class InternalServiceClient:
     async def post_json(
         self,
         url: str,
-        payload: dict[str, Any],
+        payload: dict[str, Any] | None = None,
         *,
         token: str | None = None,
         api_key: str | None = None,
         default: T,
     ) -> ServiceResult[T]:
         try:
-            resp = await self._get_client().post(
-                url,
-                json=payload,
-                headers=self.build_headers(token=token, api_key=api_key),
-            )
-            if resp.status_code in (200, 201):
-                return ServiceResult(ok=True, data=resp.json(), status_code=resp.status_code, degraded=False)
+            kwargs: dict[str, Any] = {"headers": self.build_headers(token=token, api_key=api_key)}
+            if payload is not None:
+                kwargs["json"] = payload
+            resp = await self._get_client().post(url, **kwargs)
+            if resp.status_code in (200, 201, 202):
+                data = resp.json() if resp.content else default
+                return ServiceResult(ok=True, data=data, status_code=resp.status_code, degraded=False)
             logger.warning("POST %s respondió HTTP %s: %s", url, resp.status_code, resp.text[:200])
             return ServiceResult(
                 ok=False,

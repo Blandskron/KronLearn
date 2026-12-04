@@ -1,5 +1,9 @@
 """Punto de entrada de KRONLEARN-CURRICULUM-SERVICE (Motor Curricular)."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from kronlearn_shared.cors import build_cors_config
@@ -12,13 +16,32 @@ from kronlearn_shared.observability import (
 from app.api.v1.curriculum import router as curriculum_router
 from app.api.v1.training import router as training_router
 from app.core.config import get_settings
+from app.db import session as db_session
 from app.db.session import check_db_connection
+from app.repositories.curriculum_repo import QuickTrainingRepository
+from app.services.curriculum_service import CurriculumAIService
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 configure_json_logging(settings.PROJECT_NAME)
 
 
-app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    db = db_session.SessionLocal()
+    try:
+        QuickTrainingRepository.ensure_default_seeded(db)
+    except Exception as exc:
+        logger.warning("Omitiendo seeding inicial de QuickTraining en arranque: %s", exc)
+    finally:
+        db.close()
+    try:
+        yield
+    finally:
+        await CurriculumAIService.aclose_http_client()
+
+
+app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0", lifespan=lifespan)
 
 cors_cfg = build_cors_config(settings.CORS_ALLOW_ORIGINS, allow_credentials=True)
 app.add_middleware(

@@ -17,6 +17,7 @@ from models.unified_schema import (  # noqa: E402
     AITraceRecord,
     CoachingConversationTurnRecord,
     CoachingInteractionRecord,
+    CurriculumReviewRecord,
     OutboxEventRecord,
 )
 
@@ -26,6 +27,7 @@ def purge_expired_records(
     coaching_days: int = 90,
     traces_days: int = 180,
     outbox_days: int = 30,
+    curriculum_reviews_days: int = 365,
     now: datetime | None = None,
     dry_run: bool = False,
 ) -> dict[str, int]:
@@ -34,6 +36,7 @@ def purge_expired_records(
     coaching_cutoff = ref_now - timedelta(days=coaching_days)
     traces_cutoff = ref_now - timedelta(days=traces_days)
     outbox_cutoff = ref_now - timedelta(days=outbox_days)
+    reviews_cutoff = ref_now - timedelta(days=curriculum_reviews_days)
 
     has_outstanding = inspect(session.get_bind()).has_table("token_blacklist_outstandingtoken")
 
@@ -62,6 +65,9 @@ def purge_expired_records(
             "outbox_events_deleted": session.query(OutboxEventRecord)
             .filter(OutboxEventRecord.status == "processed", OutboxEventRecord.created_at < outbox_cutoff)
             .count(),
+            "curriculum_reviews_deleted": session.query(CurriculumReviewRecord)
+            .filter(CurriculumReviewRecord.created_at < reviews_cutoff)
+            .count(),
             "expired_refresh_tokens_deleted": expired_tokens,
         }
 
@@ -79,6 +85,9 @@ def purge_expired_records(
             OutboxEventRecord.status == "processed",
             OutboxEventRecord.created_at < outbox_cutoff,
         )
+    )
+    reviews_res = session.execute(
+        delete(CurriculumReviewRecord).where(CurriculumReviewRecord.created_at < reviews_cutoff)
     )
     expired_tokens_deleted = 0
     if has_outstanding:
@@ -101,6 +110,7 @@ def purge_expired_records(
         "coaching_interactions_deleted": inter_res.rowcount or 0,
         "ai_traces_deleted": traces_res.rowcount or 0,
         "outbox_events_deleted": outbox_res.rowcount or 0,
+        "curriculum_reviews_deleted": reviews_res.rowcount or 0,
         "expired_refresh_tokens_deleted": expired_tokens_deleted,
     }
 

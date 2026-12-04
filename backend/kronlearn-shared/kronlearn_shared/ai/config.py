@@ -56,7 +56,8 @@ class AIRoutingConfig:
         temperature: float = 0.4,
         max_tokens: int = 1200,
     ) -> "AIRoutingConfig":
-        raw_primary = (primary_provider or os.getenv("LLM_PROVIDER") or "").strip().lower()
+        explicit_primary = (primary_provider or os.getenv("LLM_PROVIDER") or "").strip().lower()
+        raw_primary = explicit_primary
         if not raw_primary:
             if os.getenv("GROQ_API_KEY"):
                 raw_primary = "groq"
@@ -69,6 +70,8 @@ class AIRoutingConfig:
 
         chain_str = fallback_chain or os.getenv("LLM_FALLBACK_CHAIN") or f"{raw_primary},deterministic"
         chain = [p.strip().lower() for p in chain_str.split(",") if p.strip()]
+        if explicit_primary:
+            chain = [explicit_primary] + [p for p in chain if p != explicit_primary]
         if "deterministic" not in chain:
             chain.append("deterministic")
 

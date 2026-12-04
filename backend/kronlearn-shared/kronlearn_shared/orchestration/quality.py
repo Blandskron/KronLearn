@@ -2,6 +2,8 @@
 
 from kronlearn_shared.contracts import CourseBlueprint, RubricSpec
 
+MIN_LESSONS_FOR_CERTIFICATE = 10
+
 
 def validate_pedagogical_coherence(blueprint: CourseBlueprint) -> list[str]:
     """Verifica que el curso tenga objetivos, rúbricas válidas y alineación tema-contenido."""

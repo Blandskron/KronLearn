@@ -37,7 +37,7 @@ interface ServiceHealthStatus {
     StateViewComponent,
     CourseAuthoringStudioComponent,
   ],
-  providers: [CurriculumApi, EvaluationApi],
+  providers: [EvaluationApi],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="kl-admin-wrap" aria-labelledby="admin-title">
@@ -82,17 +82,86 @@ interface ServiceHealthStatus {
               placeholder="Ej: 42 o UUID de nivel"
               required
             />
+            <label for="level-user-ref">Referencia del estudiante</label>
+            <input
+              id="level-user-ref"
+              name="levelUserRef"
+              [(ngModel)]="levelUserRef"
+              placeholder="Ej: user-55 o UUID del estudiante"
+              required
+            />
             <label for="level-decision">Decisión</label>
             <select id="level-decision" name="decision" [(ngModel)]="decision">
               <option value="approved">Aprobar nivel</option>
-              <option value="changes_requested">Solicitar cambios</option>
+              <option value="needs_revision">Solicitar revisión</option>
               <option value="rejected">Rechazar nivel</option>
             </select>
-            <button type="submit" class="kl-btn kl-btn--primary" [disabled]="submittingDecision() || !levelId.trim()">
+            <label for="level-reviewer-note">Nota del revisor (opcional)</label>
+            <input
+              id="level-reviewer-note"
+              name="reviewerNote"
+              [(ngModel)]="reviewerNote"
+              placeholder="Observaciones pedagógicas..."
+            />
+            <button
+              type="submit"
+              class="kl-btn kl-btn--primary"
+              [disabled]="submittingDecision() || !levelId.trim() || !levelUserRef.trim()"
+            >
               @if (submittingDecision()) {
                 <span>Aplicando…</span>
               } @else {
                 <span>Registrar dictamen</span>
+              }
+            </button>
+          </form>
+        </kl-bento-card>
+
+        <!-- Autoría de Práctica Rápida -->
+        <kl-bento-card
+          title="Crear Práctica Rápida"
+          subtitle="Publica ejercicios de opción múltiple en el banco activo de entrenamiento"
+          [glass]="true"
+        >
+          <form class="kl-admin-form" (ngSubmit)="submitQuickTraining()">
+            <label for="qt-topic">Temática</label>
+            <input id="qt-topic" name="qtTopic" [(ngModel)]="qtTopic" placeholder="Ej: Inteligencia Artificial" required />
+
+            <label for="qt-title">Título</label>
+            <input id="qt-title" name="qtTitle" [(ngModel)]="qtTitle" placeholder="Ej: Regresión Logística" required />
+
+            <label for="qt-question">Pregunta</label>
+            <input id="qt-question" name="qtQuestion" [(ngModel)]="qtQuestion" placeholder="Enunciado del ejercicio..." required />
+
+            <label for="qt-a">Opción A</label>
+            <input id="qt-a" name="qtOptionA" [(ngModel)]="qtOptionA" required />
+
+            <label for="qt-b">Opción B</label>
+            <input id="qt-b" name="qtOptionB" [(ngModel)]="qtOptionB" required />
+
+            <label for="qt-c">Opción C</label>
+            <input id="qt-c" name="qtOptionC" [(ngModel)]="qtOptionC" required />
+
+            <label for="qt-d">Opción D</label>
+            <input id="qt-d" name="qtOptionD" [(ngModel)]="qtOptionD" required />
+
+            <label for="qt-correct">Opción correcta</label>
+            <select id="qt-correct" name="qtCorrect" [(ngModel)]="qtCorrect">
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+            </select>
+
+            <button
+              type="submit"
+              class="kl-btn kl-btn--primary"
+              [disabled]="creatingTraining() || !qtTitle.trim() || !qtQuestion.trim() || !qtOptionA.trim() || !qtOptionB.trim() || !qtOptionC.trim() || !qtOptionD.trim()"
+            >
+              @if (creatingTraining()) {
+                <span>Publicando…</span>
+              } @else {
+                <span>Publicar ejercicio</span>
               }
             </button>
           </form>
@@ -334,8 +403,20 @@ export class AdminConsolePage {
   private readonly certificatesApi = inject(CertificatesApi);
 
   levelId = '';
-  decision: 'approved' | 'rejected' | 'changes_requested' = 'approved';
+  levelUserRef = '';
+  reviewerNote = '';
+  decision: 'approved' | 'rejected' | 'needs_revision' = 'approved';
   submittingDecision = signal(false);
+
+  qtTopic = 'General';
+  qtTitle = '';
+  qtQuestion = '';
+  qtOptionA = '';
+  qtOptionB = '';
+  qtOptionC = '';
+  qtOptionD = '';
+  qtCorrect: 'A' | 'B' | 'C' | 'D' = 'A';
+  creatingTraining = signal(false);
 
   revokeCode = '';
   revokeReason = '';
@@ -355,16 +436,56 @@ export class AdminConsolePage {
 
   async submitLevelDecision(): Promise<void> {
     const id = this.levelId.trim();
-    if (!id) return;
+    const userRef = this.levelUserRef.trim();
+    if (!id || !userRef) return;
     this.submittingDecision.set(true);
     try {
-      await firstValueFrom(this.curriculumApi.approveLevel(id, this.decision));
+      await firstValueFrom(
+        this.curriculumApi.approveLevel(id, {
+          user_ref: userRef,
+          decision: this.decision,
+          reviewer_note: this.reviewerNote.trim() || null,
+        })
+      );
       this.toast.success(`Dictamen "${this.decision}" registrado para el nivel ${id}.`);
       this.levelId = '';
+      this.levelUserRef = '';
+      this.reviewerNote = '';
     } catch {
       this.toast.error('No se pudo registrar el dictamen curricular.');
     } finally {
       this.submittingDecision.set(false);
+    }
+  }
+
+  async submitQuickTraining(): Promise<void> {
+    if (!this.qtTitle.trim() || !this.qtQuestion.trim() || this.creatingTraining()) return;
+    this.creatingTraining.set(true);
+    try {
+      await firstValueFrom(
+        this.curriculumApi.createTraining({
+          topic: this.qtTopic.trim() || 'General',
+          title: this.qtTitle.trim(),
+          question: this.qtQuestion.trim(),
+          option_a: this.qtOptionA.trim(),
+          option_b: this.qtOptionB.trim(),
+          option_c: this.qtOptionC.trim(),
+          option_d: this.qtOptionD.trim(),
+          correct_option: this.qtCorrect,
+        })
+      );
+      this.toast.success(`Práctica "${this.qtTitle.trim()}" publicada en el banco activo.`);
+      this.qtTitle = '';
+      this.qtQuestion = '';
+      this.qtOptionA = '';
+      this.qtOptionB = '';
+      this.qtOptionC = '';
+      this.qtOptionD = '';
+      this.qtCorrect = 'A';
+    } catch {
+      this.toast.error('No se pudo publicar la práctica rápida.');
+    } finally {
+      this.creatingTraining.set(false);
     }
   }
 

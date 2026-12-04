@@ -1,16 +1,30 @@
 """Repositorio de Cursos Diseñados, Revisiones y QuickTraining."""
 
+import threading
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.curriculum import CourseBlueprintRecord, CurriculumReviewRecord, QuickTrainingRecord
-from app.schemas.curriculum import QuickTrainingCreate
+from app.schemas.curriculum import QuickTrainingCreate, QuickTrainingUpdate
+
+_SEED_LOCK = threading.Lock()
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class CurriculumRepository:
     @staticmethod
     def save_blueprint(
-        db: Session, user_ref: str, profile_id: str, topic: str, title: str, payload: dict
+        db: Session,
+        user_ref: str,
+        profile_id: str,
+        topic: str,
+        title: str,
+        payload: dict,
+        course_id: str | None = None,
     ) -> CourseBlueprintRecord:
         row = CourseBlueprintRecord(
             user_ref=user_ref,
@@ -19,6 +33,8 @@ class CurriculumRepository:
             title=title,
             blueprint_payload=payload,
         )
+        if course_id:
+            row.id = course_id
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -34,6 +50,23 @@ class CurriculumRepository:
             .limit(limit)
             .all()
         )
+
+    @staticmethod
+    def get_blueprint_by_id(db: Session, course_id: str, user_ref: str) -> CourseBlueprintRecord | None:
+        return (
+            db.query(CourseBlueprintRecord)
+            .filter(CourseBlueprintRecord.id == course_id, CourseBlueprintRecord.user_ref == user_ref)
+            .first()
+        )
+
+    @staticmethod
+    def delete_blueprint(db: Session, course_id: str, user_ref: str) -> bool:
+        row = CurriculumRepository.get_blueprint_by_id(db, course_id, user_ref)
+        if not row:
+            return False
+        db.delete(row)
+        db.commit()
+        return True
 
     @staticmethod
     def save_review(
@@ -55,6 +88,80 @@ class CurriculumRepository:
         db.commit()
         db.refresh(row)
         return row
+
+    @staticmethod
+    def list_reviews(
+        db: Session,
+        *,
+        level_id: str | None = None,
+        user_ref: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[CurriculumReviewRecord]:
+        q = db.query(CurriculumReviewRecord)
+        if level_id:
+            q = q.filter(CurriculumReviewRecord.level_id == level_id)
+        if user_ref:
+            q = q.filter(CurriculumReviewRecord.user_ref == user_ref)
+        return q.order_by(CurriculumReviewRecord.created_at.desc()).offset(offset).limit(limit).all()
+
+    @staticmethod
+    def export_user_data(db: Session, user_ref: str) -> dict:
+        blueprints = (
+            db.query(CourseBlueprintRecord)
+            .filter(CourseBlueprintRecord.user_ref == user_ref)
+            .order_by(CourseBlueprintRecord.created_at.desc())
+            .all()
+        )
+        reviews = (
+            db.query(CurriculumReviewRecord)
+            .filter(CurriculumReviewRecord.user_ref == user_ref)
+            .order_by(CurriculumReviewRecord.created_at.desc())
+            .all()
+        )
+        return {
+            "user_ref": user_ref,
+            "course_blueprints": [
+                {
+                    "id": b.id,
+                    "profile_id": b.profile_id,
+                    "topic": b.topic,
+                    "title": b.title,
+                    "blueprint_payload": b.blueprint_payload,
+                    "created_at": b.created_at.isoformat(),
+                }
+                for b in blueprints
+            ],
+            "curriculum_reviews": [
+                {
+                    "id": r.id,
+                    "level_id": r.level_id,
+                    "decision": r.decision,
+                    "reviewer_note": r.reviewer_note,
+                    "ai_feedback": r.ai_feedback,
+                    "created_at": r.created_at.isoformat(),
+                }
+                for r in reviews
+            ],
+        }
+
+    @staticmethod
+    def erase_user_data(db: Session, user_ref: str) -> dict[str, int]:
+        deleted_blueprints = (
+            db.query(CourseBlueprintRecord)
+            .filter(CourseBlueprintRecord.user_ref == user_ref)
+            .delete(synchronize_session=False)
+        )
+        deleted_reviews = (
+            db.query(CurriculumReviewRecord)
+            .filter(CurriculumReviewRecord.user_ref == user_ref)
+            .delete(synchronize_session=False)
+        )
+        db.commit()
+        return {
+            "course_blueprints_deleted": int(deleted_blueprints or 0),
+            "curriculum_reviews_deleted": int(deleted_reviews or 0),
+        }
 
 
 DEFAULT_QUICK_TRAININGS: list[dict[str, str]] = [
@@ -148,11 +255,12 @@ class QuickTrainingRepository:
 
     @classmethod
     def ensure_default_seeded(cls, db: Session) -> None:
-        if cls.count_active(db) > 0:
-            return
-        for item in DEFAULT_QUICK_TRAININGS:
-            db.add(QuickTrainingRecord(**item, active=True))
-        db.commit()
+        with _SEED_LOCK:
+            if cls.count_active(db) > 0:
+                return
+            for item in DEFAULT_QUICK_TRAININGS:
+                db.add(QuickTrainingRecord(**item, active=True))
+            db.commit()
 
     @staticmethod
     def list_active(
@@ -160,23 +268,22 @@ class QuickTrainingRepository:
     ) -> list[QuickTrainingRecord]:
         q = db.query(QuickTrainingRecord).filter(QuickTrainingRecord.active.is_(True))
         if topic:
-            q = q.filter(QuickTrainingRecord.topic.ilike(f"%{topic}%"))
+            q = q.filter(QuickTrainingRecord.topic.ilike(f"%{_escape_like(topic)}%", escape="\\"))
         return q.order_by(QuickTrainingRecord.created_at.desc()).offset(offset).limit(limit).all()
 
     @staticmethod
     def get_random_active(db: Session, topic: str | None = None) -> QuickTrainingRecord | None:
         q = db.query(QuickTrainingRecord).filter(QuickTrainingRecord.active.is_(True))
         if topic:
-            q = q.filter(QuickTrainingRecord.topic.ilike(f"%{topic}%"))
+            q = q.filter(QuickTrainingRecord.topic.ilike(f"%{_escape_like(topic)}%", escape="\\"))
         return q.order_by(func.random()).first()
 
     @staticmethod
-    def get_by_id(db: Session, training_id: str) -> QuickTrainingRecord | None:
-        return (
-            db.query(QuickTrainingRecord)
-            .filter(QuickTrainingRecord.id == training_id, QuickTrainingRecord.active.is_(True))
-            .first()
-        )
+    def get_by_id(db: Session, training_id: str, *, include_inactive: bool = False) -> QuickTrainingRecord | None:
+        q = db.query(QuickTrainingRecord).filter(QuickTrainingRecord.id == training_id)
+        if not include_inactive:
+            q = q.filter(QuickTrainingRecord.active.is_(True))
+        return q.first()
 
     @staticmethod
     def create(db: Session, data: QuickTrainingCreate) -> QuickTrainingRecord:
@@ -195,3 +302,24 @@ class QuickTrainingRepository:
         db.commit()
         db.refresh(row)
         return row
+
+    @staticmethod
+    def update(db: Session, training_id: str, data: QuickTrainingUpdate) -> QuickTrainingRecord | None:
+        row = QuickTrainingRepository.get_by_id(db, training_id, include_inactive=True)
+        if not row:
+            return None
+        updates = data.model_dump(exclude_unset=True)
+        for field, value in updates.items():
+            setattr(row, field, value)
+        db.commit()
+        db.refresh(row)
+        return row
+
+    @staticmethod
+    def deactivate(db: Session, training_id: str) -> bool:
+        row = QuickTrainingRepository.get_by_id(db, training_id, include_inactive=False)
+        if not row:
+            return False
+        row.active = False
+        db.commit()
+        return True

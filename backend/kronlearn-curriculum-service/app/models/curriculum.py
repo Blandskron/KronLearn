@@ -38,7 +38,7 @@ class CurriculumReviewRecord(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     level_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     decision: Mapped[str] = mapped_column(String(32), nullable=False)
     reviewer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_feedback: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

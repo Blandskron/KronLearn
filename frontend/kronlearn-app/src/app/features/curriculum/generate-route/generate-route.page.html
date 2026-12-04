@@ -1,61 +1,112 @@
-<div class="curriculum-wrapper">
-  <!-- Background elements -->
-  <div class="bg-elements">
-    <div class="logo-echo"></div>
-    <div class="logo-echo"></div>
-  </div>
-
-  <!-- Header -->
-  <header class="curriculum-header">
-    <div class="header-content">
-      <div class="curriculum-avatar-header">
-        <div class="neural-line"></div>
-        <div class="neural-line"></div>
-        <div class="neural-line"></div>
-        🧠
-      </div>
-      <div class="header-info">
-        <h1>CURRICULUM - Generar Ruta</h1>
-        <p>Optimización estratégica • 78% integración</p>
-      </div>
+<main class="kl-cur-page">
+  <header class="kl-cur-header">
+    <div>
+      <h1>Diseñador de Rutas de Aprendizaje</h1>
+      <p>Configura el tema, nivel previo, ritmo y objetivos para diseñar un plan de estudio con módulos y rúbricas.</p>
     </div>
+    <kl-ai-badge />
   </header>
 
-  <!-- Main Content -->
-  <main class="main-content">
-    <div class="route-section">
-      <div class="info-card">
-        <div class="info-icon">🎯</div>
-        <div class="info-content">
-          <h3>Ruta de Aprendizaje Personalizada</h3>
-          <p>CURRICULUM generará una ruta óptima basada en tu perfil cognitivo, competencias actuales y objetivos de desarrollo.</p>
+  <kl-bento-card
+    title="Parámetros de Diseño Curricular"
+    subtitle="Genera un CourseBlueprint estructurado listo para materializar."
+  >
+    <form (ngSubmit)="go()" class="kl-cur-form">
+      <div class="kl-field">
+        <label class="kl-label" for="route-topic">Tema objetivo</label>
+        <input
+          id="route-topic"
+          [(ngModel)]="topic"
+          name="topic"
+          minlength="2"
+          required
+          class="kl-input"
+          placeholder="Ej: Arquitectura Cloud, Finanzas Personales..."
+        />
+      </div>
+
+      <div class="kl-form-row">
+        <div class="kl-field">
+          <label class="kl-label" for="route-level">Nivel previo</label>
+          <select id="route-level" [(ngModel)]="priorKnowledgeLevel" name="priorKnowledgeLevel" class="kl-input">
+            <option value="none">Sin experiencia previa</option>
+            <option value="beginner">Principiante</option>
+            <option value="intermediate">Intermedio</option>
+            <option value="advanced">Avanzado</option>
+          </select>
+        </div>
+
+        <div class="kl-field">
+          <label class="kl-label" for="route-pace">Ritmo</label>
+          <select id="route-pace" [(ngModel)]="pace" name="pace" class="kl-input">
+            <option value="relaxed">Relajado</option>
+            <option value="moderate">Moderado</option>
+            <option value="intensive">Intensivo</option>
+          </select>
         </div>
       </div>
 
-      <form (ngSubmit)="go()" class="route-form">
-        <label class="form-label">Payload de Configuración</label>
+      <div class="kl-field">
+        <label class="kl-label" for="route-goals">Objetivos de aprendizaje (uno por línea)</label>
         <textarea
-          [(ngModel)]="payload"
-          name="payload"
-          rows="8"
-          class="curriculum-textarea"
-          placeholder="Ingresa los datos de configuración..."
+          id="route-goals"
+          [(ngModel)]="learningGoalsText"
+          name="learningGoalsText"
+          rows="4"
+          class="kl-input"
+          placeholder="Dominar fundamentos y práctica"
         ></textarea>
-        <button type="submit" class="curriculum-submit-btn">
-          <span class="btn-icon">✨</span>
-          Generar Ruta Estratégica
-        </button>
-      </form>
-
-      <div *ngIf="resp()" class="result-card">
-        <div class="result-header">
-          <span class="result-icon">✓</span>
-          <h3>Ruta Generada Exitosamente</h3>
-        </div>
-        <div class="result-content">
-          <pre>{{ resp() | json }}</pre>
-        </div>
       </div>
-    </div>
-  </main>
-</div>
+
+      <button
+        type="submit"
+        class="btn btn-primary"
+        [disabled]="loading() || topic.trim().length < 2"
+      >
+        {{ loading() ? 'Generando ruta...' : 'Generar Ruta Estratégica' }}
+      </button>
+    </form>
+
+    @if (error()) {
+      <div class="kl-cur-alert kl-cur-alert--error" role="alert">
+        <strong>Error al generar ruta:</strong> {{ error() }}
+      </div>
+    }
+
+    @if (resp(); as blueprint) {
+      <div class="kl-cur-alert kl-cur-alert--success" role="status" aria-live="polite">
+        <p><strong>{{ blueprint.title }}</strong> ({{ blueprint.modules.length }} módulos)</p>
+        <p>{{ blueprint.description }}</p>
+      </div>
+    }
+  </kl-bento-card>
+
+  <kl-bento-card
+    title="Mis Rutas Diseñadas"
+    subtitle="Historial de diseños curriculares guardados en tu cuenta."
+  >
+    @if (loadingCourses()) {
+      <p class="kl-muted">Cargando rutas guardadas...</p>
+    } @else if (myCourses().length === 0) {
+      <p class="kl-muted">Aún no tienes rutas diseñadas. Crea tu primera ruta arriba.</p>
+    } @else {
+      <ul class="kl-saved-list">
+        @for (course of myCourses(); track course.course_id) {
+          <li class="kl-saved-item">
+            <div>
+              <strong>{{ course.title }}</strong>
+              <p class="kl-muted">{{ course.topic }} · {{ course.modules.length }} módulos</p>
+            </div>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              (click)="deleteSavedCourse(course.course_id)"
+            >
+              Eliminar
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </kl-bento-card>
+</main>

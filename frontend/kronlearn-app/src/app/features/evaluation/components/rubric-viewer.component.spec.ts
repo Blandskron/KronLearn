@@ -18,7 +18,7 @@ describe('RubricViewerComponent', () => {
           useValue: {
             auth: 'http://localhost:8000',
             profile: 'http://localhost:8001',
-            curriculum: 'http://localhost:8002',
+            curriculum: 'http://localhost:8007',
             evaluation: 'http://localhost:8003',
             certificates: 'http://localhost:8004',
             gamification: 'http://localhost:8005',

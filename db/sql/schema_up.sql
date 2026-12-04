@@ -299,6 +299,8 @@ CREATE TABLE curriculum_reviews (
 
 CREATE INDEX ix_curriculum_reviews_level_id ON curriculum_reviews (level_id);
 
+CREATE INDEX ix_curriculum_reviews_user_ref ON curriculum_reviews (user_ref);
+
 CREATE TABLE quick_training (
     id VARCHAR(36) NOT NULL, 
     topic VARCHAR(255) NOT NULL, 

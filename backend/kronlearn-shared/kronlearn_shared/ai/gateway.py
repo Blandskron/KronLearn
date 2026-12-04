@@ -138,3 +138,44 @@ class LLMGateway:
             )
         )
         return fallback_fn()
+
+
+_GATEWAY_CACHE: dict[tuple[object, ...], LLMGateway] = {}
+
+
+def get_llm_gateway(
+    *,
+    primary_provider: str | None = None,
+    primary_model: str | None = None,
+    primary_base_url: str | None = None,
+    primary_api_key: str | None = None,
+    fallback_chain: str | None = None,
+    temperature: float = 0.4,
+    max_tokens: int = 1200,
+) -> LLMGateway:
+    """Retorna una instancia reutilizable de LLMGateway por configuración para preservar trazas."""
+    routing = AIRoutingConfig.from_env(
+        primary_provider=primary_provider,
+        primary_model=primary_model,
+        primary_base_url=primary_base_url,
+        primary_api_key=primary_api_key,
+        fallback_chain=fallback_chain,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+    cache_key: tuple[object, ...] = (
+        routing.privacy_mode,
+        tuple(routing.providers),
+        routing.max_retries,
+        routing.retry_base_delay,
+    )
+    gw = _GATEWAY_CACHE.get(cache_key)
+    if gw is None:
+        gw = LLMGateway(routing=routing)
+        _GATEWAY_CACHE[cache_key] = gw
+    return gw
+
+
+def clear_llm_gateway_cache() -> None:
+    """Limpia la caché de instancias LLMGateway (útil en pruebas)."""
+    _GATEWAY_CACHE.clear()

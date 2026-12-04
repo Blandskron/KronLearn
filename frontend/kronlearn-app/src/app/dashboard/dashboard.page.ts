@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
@@ -22,7 +22,7 @@ import { AiDisclosureBadgeComponent } from '../design-system';
   imports: [CommonModule, RouterModule, AiCourseGeneratorComponent, AiDisclosureBadgeComponent],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.css'],
-  providers: [EvaluationApi, CurriculumApi, NotificationsApi, GamificationApi, EntrenamientoApi],
+  providers: [EvaluationApi, NotificationsApi, GamificationApi, EntrenamientoApi],
 })
 export class DashboardPage implements OnInit {
   private evaluationApi = inject(EvaluationApi);
@@ -245,6 +245,13 @@ export class DashboardPage implements OnInit {
   // ===========================================================
   // 🧭 INTEGRACIÓN DE CURRICULUM — Modal con plan de entrenamiento
   // ===========================================================
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showCurriculumModal()) {
+      this.closeCurriculumModal();
+    }
+  }
+
   async openCurriculumModal() {
     try {
       this.showCurriculumModal.set(true);
@@ -253,7 +260,8 @@ export class DashboardPage implements OnInit {
       const userId = user?.username || 'demo-user';
 
       // Obtener cursos disponibles para mapear recomendaciones
-      const segmento = localStorage.getItem('perfil_segmento')?.toLowerCase() || 'alfa';
+      const segmento =
+        (typeof window !== 'undefined' ? localStorage.getItem('perfil_segmento') : null)?.toLowerCase() || 'alfa';
       const cursosDisponibles = this.cursos().length > 0
         ? this.cursos()
         : await this.cursosApi.getCursos(segmento);
@@ -274,23 +282,11 @@ export class DashboardPage implements OnInit {
           this.recommendations.set(this.getMockRecommendations(cursosDisponibles));
         }
       } catch (apiErr) {
-        console.warn('⚠️ API de CURRICULUM no disponible, usando datos mock:', apiErr);
-        // Fallback a datos mock con cursos reales
+        console.warn('⚠️ Recomendaciones curriculares no disponibles, usando fallback local:', apiErr);
         this.recommendations.set(this.getMockRecommendations(cursosDisponibles));
       }
-
-      // Cargar competencias/temas para el plan de entrenamiento
-      const data = await this.entrenamientoApi.getCompetencias();
-      const seleccionadas = [...data]
-        .sort((a, b) => a.competencia.localeCompare(b.competencia))
-        .slice(0, 7);
-      this.competencias.set(seleccionadas);
-
-      // Generar plan con nombres reales
-      const plan = this.generarPlanEntrenamiento(seleccionadas);
-      this.planEntrenamiento.set(plan);
     } catch (err) {
-      console.error('❌ Error al cargar competencias (Curriculum):', err);
+      console.error('❌ Error al cargar recomendaciones curriculares:', err);
       this.toast.error('No se pudieron cargar las recomendaciones.');
     }
   }
@@ -405,10 +401,8 @@ export class DashboardPage implements OnInit {
       return [
         {
           title: `${rec1.curso.nombre} - ${rec1.nivel.nombre}`,
-          description: rec1.nivel.descripcion || 'Basado en tu perfil y análisis de EVALUATION, este módulo fortalecerá tu competencia más crítica para tu próximo nivel.',
+          description: rec1.nivel.descripcion || 'Basado en tu perfil y progreso reciente, este módulo fortalecerá tu competencia clave para el siguiente nivel.',
           priority: 'high',
-          duration_minutes: 45,
-          match_percentage: 94,
           impact_level: 'Alto',
           resource_id: rec1.nivel.id,
           resource_type: 'level',
@@ -416,10 +410,8 @@ export class DashboardPage implements OnInit {
         },
         {
           title: `${rec2.curso.nombre} - ${rec2.nivel.nombre}`,
-          description: rec2.nivel.descripcion || 'Complementa tu fortaleza con técnicas avanzadas en esta área.',
+          description: rec2.nivel.descripcion || 'Complementa tu aprendizaje con práctica enfocada en esta área.',
           priority: 'medium',
-          duration_minutes: 30,
-          match_percentage: 87,
           impact_level: 'Medio',
           resource_id: rec2.nivel.id,
           resource_type: 'level',
@@ -432,18 +424,14 @@ export class DashboardPage implements OnInit {
     return [
       {
         title: 'Toma de Decisiones bajo Presión',
-        description: 'Basado en tu perfil y análisis de EVALUATION, este módulo fortalecerá tu competencia más crítica para tu próximo nivel.',
+        description: 'Basado en tu perfil y progreso reciente, este módulo fortalecerá tu competencia clave para el siguiente nivel.',
         priority: 'high',
-        duration_minutes: 45,
-        match_percentage: 94,
         impact_level: 'Alto'
       },
       {
         title: 'Gestión de Conflictos en Equipos',
-        description: 'Complementa tu fortaleza en trabajo en equipo con técnicas avanzadas de mediación.',
+        description: 'Complementa tu aprendizaje en trabajo en equipo con técnicas prácticas de mediación.',
         priority: 'medium',
-        duration_minutes: 30,
-        match_percentage: 87,
         impact_level: 'Medio'
       }
     ];

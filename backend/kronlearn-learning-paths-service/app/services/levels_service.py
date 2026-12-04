@@ -7,6 +7,7 @@ import httpx
 from fastapi import HTTPException, status
 from kronlearn_shared.contracts import CourseBlueprint
 from kronlearn_shared.observability import get_trace_id
+from kronlearn_shared.orchestration import MIN_LESSONS_FOR_CERTIFICATE
 from kronlearn_shared.security import AuthUser
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 class LevelsService:
     MIN_QUESTIONS_PER_LEVEL = 10
-    MIN_LEVELS_FOR_CERTIFICATE = 10
+    MIN_LEVELS_FOR_CERTIFICATE = MIN_LESSONS_FOR_CERTIFICATE
 
     _LESSON_EXPANSION_TEMPLATES: tuple[tuple[str, str], ...] = (
         ("Fundamentos", "Conceptos y terminología clave"),

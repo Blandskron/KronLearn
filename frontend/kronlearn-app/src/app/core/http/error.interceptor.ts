@@ -67,7 +67,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           })
         );
       } else if (err.status === 403 && !isAuthEndpoint) {
-        router.navigateByUrl('/forbidden');
+        if (req.method === 'GET') {
+          router.navigateByUrl('/forbidden');
+        }
       } else if (err.status === 404) {
         if (!req.url.includes('/profile/me')) {
           console.info('ℹ️ Recurso no encontrado (404):', req.url);

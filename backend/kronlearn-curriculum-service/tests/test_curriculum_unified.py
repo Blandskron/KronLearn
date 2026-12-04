@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 
-def _make_rsa_and_token(user_ref: str = "user-55") -> tuple[str, str]:
+def _make_rsa_pair() -> tuple[str, str]:
     priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     priv_pem = priv.private_bytes(
         encoding=serialization.Encoding.PEM,
@@ -24,21 +24,31 @@ def _make_rsa_and_token(user_ref: str = "user-55") -> tuple[str, str]:
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     ).decode("utf-8")
-    token = jwt.encode(
+    return priv_pem, pub_pem
+
+
+def _sign_token(priv_pem: str, user_ref: str = "user-55", groups: list[str] | None = None) -> str:
+    return jwt.encode(
         {
             "sub": user_ref,
-            "groups": ["admin"],
+            "groups": groups if groups is not None else ["admin"],
             "token_type": "access",
             "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
         },
         priv_pem,
         algorithm="RS256",
     )
-    return pub_pem, token
 
 
-def _build_test_app(tmp_path, monkeypatch):
-    pub_pem, token = _make_rsa_and_token()
+def _make_rsa_and_token(user_ref: str = "user-55") -> tuple[str, str]:
+    priv_pem, pub_pem = _make_rsa_pair()
+    return pub_pem, _sign_token(priv_pem, user_ref=user_ref, groups=["admin"])
+
+
+def _build_test_app(tmp_path, monkeypatch, priv_pem: str | None = None, pub_pem: str | None = None):
+    if priv_pem is None or pub_pem is None:
+        priv_pem, pub_pem = _make_rsa_pair()
+    token = _sign_token(priv_pem, user_ref="user-55", groups=["admin"])
     pem_file = tmp_path / "jwt_public.pem"
     pem_file.write_text(pub_pem, encoding="utf-8")
 
@@ -150,16 +160,7 @@ def test_curriculum_course_design_review_and_training(tmp_path, monkeypatch):
 
 
 def test_training_auto_seeds_when_empty(tmp_path, monkeypatch):
-    import importlib
-    import app.core.security as sec_mod
-    import app.api.v1.training as training_mod
-    import app.main as main_mod
-
     app, token = _build_test_app(tmp_path, monkeypatch)
-    importlib.reload(sec_mod)
-    importlib.reload(training_mod)
-    importlib.reload(main_mod)
-    app = main_mod.app
     headers = {"Authorization": f"Bearer {token}"}
 
     with TestClient(app) as client:
@@ -176,3 +177,297 @@ def test_training_auto_seeds_when_empty(tmp_path, monkeypatch):
         )
         assert ans.status_code == 200
         assert "correct" in ans.json()
+
+
+def test_rbac_and_route_generate_contract_validation(tmp_path, monkeypatch):
+    priv_pem, pub_pem = _make_rsa_pair()
+    app, _ = _build_test_app(tmp_path, monkeypatch, priv_pem=priv_pem, pub_pem=pub_pem)
+
+    student_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='student-1', groups=['student'])}"}
+    reviewer_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='rev-1', groups=['Reviewer'])}"}
+
+    with TestClient(app) as client:
+        # Estudiante no puede auto-aprobar su nivel
+        r_self_approve = client.patch(
+            "/api/v1/curriculum/levels/lvl-99/approve",
+            headers=student_headers,
+            json={"user_ref": "student-1", "decision": "approved"},
+        )
+        assert r_self_approve.status_code == 403
+
+        # Revisor (case-insensitive) puede registrar needs_revision
+        r_rev = client.patch(
+            "/api/v1/curriculum/levels/lvl-99/approve",
+            headers=reviewer_headers,
+            json={"user_ref": "student-1", "decision": "needs_revision", "reviewer_note": "Reforzar ejemplos"},
+        )
+        assert r_rev.status_code == 200
+        assert r_rev.json()["decision"] == "needs_revision"
+        assert r_rev.json()["next_level_triggered"] is False
+
+        # Estudiante no puede crear QuickTraining global
+        r_qt_forbidden = client.post(
+            "/api/v1/training/",
+            headers=student_headers,
+            json={
+                "topic": "Seguridad",
+                "title": "RBAC",
+                "question": "¿Qué valida RBAC?",
+                "option_a": "Roles",
+                "option_b": "Colores",
+                "option_c": "Fuentes",
+                "option_d": "Puertos",
+                "correct_option": "A",
+            },
+        )
+        assert r_qt_forbidden.status_code == 403
+
+        # language > 10 chars debe devolver 422 (no 500)
+        r_bad_lang = client.post(
+            "/api/v1/curriculum/routes/generate",
+            headers=student_headers,
+            json={"topic": "Arquitectura Cloud", "language": "es-419-extended"},
+        )
+        assert r_bad_lang.status_code == 422
+
+        # Generación de ruta válida retorna 201
+        r_ok_route = client.post(
+            "/api/v1/curriculum/routes/generate",
+            headers=student_headers,
+            json={"topic": "Arquitectura Cloud", "language": "es-CL"},
+        )
+        assert r_ok_route.status_code == 201
+        created_course = r_ok_route.json()
+        assert created_course["topic"] == "Arquitectura Cloud"
+        course_id = created_course["course_id"]
+
+        # GET /courses/{course_id} y DELETE /courses/{course_id}
+        r_get_course = client.get(f"/api/v1/curriculum/courses/{course_id}", headers=student_headers)
+        assert r_get_course.status_code == 200
+        assert r_get_course.json()["course_id"] == course_id
+
+        # Revisor no puede ver curso privado de otro usuario
+        assert client.get(f"/api/v1/curriculum/courses/{course_id}", headers=reviewer_headers).status_code == 404
+
+        # GET /reviews devuelve revisión del estudiante
+        r_reviews = client.get("/api/v1/curriculum/reviews?level_id=lvl-99", headers=student_headers)
+        assert r_reviews.status_code == 200
+        assert len(r_reviews.json()) == 1
+        assert r_reviews.json()[0]["decision"] == "needs_revision"
+
+        # Recalibración: remedial_content tiene prioridad sobre accelerate
+        recal_payload = {
+            "learner_profile": LearnerProfile(
+                user_ref="student-1",
+                target_topic="Arquitectura Cloud",
+                learning_goals=["Diseñar VPCs"],
+                prior_knowledge_level="beginner",
+                pace="moderate",
+            ).model_dump(mode="json"),
+            "evaluation_signal": {
+                "user_ref": "student-1",
+                "course_id": course_id,
+                "module_id": "mod-1",
+                "level_id": "lvl-99",
+                "rubric_id": "rub-1",
+                "overall_score": 45.0,
+                "objective_met": False,
+                "criterion_scores": [
+                    {
+                        "criterion_id": "crit-1",
+                        "criterion_name": "Comprensión",
+                        "score": 45.0,
+                        "achieved_level": "Inicial",
+                        "justification": "Requiere refuerzo en redes",
+                    }
+                ],
+                "knowledge_gaps": ["Subredes CIDR"],
+                "personalized_feedback": "Refuerza el cálculo de subredes antes de avanzar.",
+                "adaptations": [
+                    {"action": "remedial_content", "reason": "Brecha en redes", "target_agent": "curriculum_engine"},
+                    {"action": "accelerate", "reason": "Conflicto de señal", "target_agent": "curriculum_engine"},
+                ],
+            },
+        }
+        r_recal = client.post("/api/v1/curriculum/courses/recalibrate", headers=student_headers, json=recal_payload)
+        assert r_recal.status_code == 201, r_recal.text
+        recal_course = r_recal.json()
+        assert recal_course["title"].startswith("Ruta Recalibrada:")
+        assert "Subredes CIDR" in recal_course["learning_outcomes"]
+        assert "ritmo relaxed" in recal_course["description"]
+
+        # DELETE /courses/{course_id}
+        assert client.delete(f"/api/v1/curriculum/courses/{course_id}", headers=student_headers).status_code == 204
+        assert client.get(f"/api/v1/curriculum/courses/{course_id}", headers=student_headers).status_code == 404
+
+        # PATCH y DELETE (soft-delete) de QuickTraining
+        r_new_qt = client.post(
+            "/api/v1/training/",
+            headers=reviewer_headers,
+            json={
+                "topic": "100% Cloud_Ops",
+                "title": "Observabilidad",
+                "question": "¿Qué cabecera correlaciona trazas?",
+                "option_a": "X-Trace-ID",
+                "option_b": "X-Foo",
+                "option_c": "X-Bar",
+                "option_d": "X-Baz",
+                "correct_option": "A",
+            },
+        )
+        assert r_new_qt.status_code == 201
+        qt_id = r_new_qt.json()["id"]
+        # Wildcards % y _ escapados
+        assert len(client.get("/api/v1/training/?topic=100%25%20Cloud_Ops", headers=student_headers).json()) == 1
+        r_patch_qt = client.patch(
+            f"/api/v1/training/{qt_id}",
+            headers=reviewer_headers,
+            json={"title": "Observabilidad Distribuida"},
+        )
+        assert r_patch_qt.status_code == 200
+        assert r_patch_qt.json()["title"] == "Observabilidad Distribuida"
+        assert client.delete(f"/api/v1/training/{qt_id}", headers=reviewer_headers).status_code == 204
+        assert len(client.get("/api/v1/training/?topic=100%25%20Cloud_Ops", headers=student_headers).json()) == 0
+
+        # Endpoints internos DSAR (exportación y supresión) protegidos por X-API-KEY
+        assert client.get("/api/v1/curriculum/internal/privacy/export/student-1").status_code == 401
+        r_export = client.get(
+            "/api/v1/curriculum/internal/privacy/export/student-1",
+            headers={"X-API-KEY": "curriculum-secret"},
+        )
+        assert r_export.status_code == 200
+        exported = r_export.json()
+        assert exported["user_ref"] == "student-1"
+        assert len(exported["course_blueprints"]) >= 1
+        assert len(exported["curriculum_reviews"]) >= 1
+
+        r_erase = client.delete(
+            "/api/v1/curriculum/internal/privacy/erasure/student-1",
+            headers={"X-API-KEY": "curriculum-secret"},
+        )
+        assert r_erase.status_code == 200
+        assert r_erase.json()["course_blueprints_deleted"] >= 1
+        assert r_erase.json()["curriculum_reviews_deleted"] >= 1
+
+        r_export_after = client.get(
+            "/api/v1/curriculum/internal/privacy/export/student-1",
+            headers={"X-API-KEY": "curriculum-secret"},
+        )
+        assert r_export_after.json()["course_blueprints"] == []
+        assert r_export_after.json()["curriculum_reviews"] == []
+
+
+def test_pedagogical_coherence_fallback_and_recalibrate_accelerate(tmp_path, monkeypatch):
+    from kronlearn_shared.ai import clear_llm_gateway_cache
+    from kronlearn_shared.contracts import CourseBlueprint
+    from kronlearn_shared.orchestration import validate_pedagogical_coherence
+
+    clear_llm_gateway_cache()
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Simula un CourseBlueprint incoherente (sin learning_outcomes ni módulos)
+    incoherent = CourseBlueprint.model_construct(
+        course_id="bad-course",
+        user_ref="user-55",
+        topic="Tema Incoherente",
+        title="Curso Vacío",
+        description="Inválido",
+        target_profile_id="prof-1",
+        learning_outcomes=[],
+        modules=[],
+        glossary_terms={},
+    )
+
+    with TestClient(app) as client:
+        with patch(
+            "kronlearn_shared.ai.LLMGateway.generate_structured",
+            new=AsyncMock(return_value=incoherent),
+        ):
+            r = client.post(
+                "/api/v1/curriculum/routes/generate",
+                headers=headers,
+                json={"topic": "Seguridad Cloud", "language": "es"},
+            )
+            assert r.status_code == 201
+            bp = CourseBlueprint.model_validate(r.json())
+            assert bp.topic == "Seguridad Cloud"
+            assert validate_pedagogical_coherence(bp) == []
+            assert sum(len(m.levels) for m in bp.modules) >= 10
+
+        # Recalibración solo accelerate (beginner -> intermediate, ritmo intensive)
+        recal_acc = {
+            "learner_profile": LearnerProfile(
+                user_ref="user-55",
+                target_topic="Seguridad Cloud",
+                learning_goals=["Implementar IAM"],
+                prior_knowledge_level="beginner",
+                pace="moderate",
+            ).model_dump(mode="json"),
+            "evaluation_signal": {
+                "user_ref": "user-55",
+                "course_id": bp.course_id,
+                "module_id": "mod-1",
+                "level_id": "lvl-1",
+                "rubric_id": "rub-1",
+                "overall_score": 96.0,
+                "objective_met": True,
+                "criterion_scores": [
+                    {
+                        "criterion_id": "c1",
+                        "criterion_name": "Dominio",
+                        "score": 96.0,
+                        "achieved_level": "Avanzado",
+                        "justification": "Excelente",
+                    }
+                ],
+                "personalized_feedback": "Sobresaliente, listo para acelerar.",
+                "adaptations": [
+                    {"action": "accelerate", "reason": "Dominio superior", "target_agent": "curriculum_engine"},
+                    {"action": "change_modality", "reason": "Mayor práctica", "target_agent": "curriculum_engine"},
+                ],
+            },
+        }
+        r_acc = client.post("/api/v1/curriculum/courses/recalibrate", headers=headers, json=recal_acc)
+        assert r_acc.status_code == 201
+        assert "nivel intermediate" in r_acc.json()["description"]
+        assert "ritmo intensive" in r_acc.json()["description"]
+
+
+def test_review_levels_failure_and_training_edge_cases(tmp_path, monkeypatch):
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with TestClient(app) as client:
+        # LEVELS_URL falla con 503 -> next_level_triggered=False pero revisión persiste
+        mock_503 = MagicMock(status_code=503, text="Service Unavailable", content=b"Service Unavailable")
+        with patch("httpx.AsyncClient.post", new=AsyncMock(return_value=mock_503)):
+            r_app = client.patch(
+                "/api/v1/curriculum/levels/lvl-503/approve",
+                headers=headers,
+                json={"user_ref": "user-55", "decision": "approved", "title": "Nivel 503"},
+            )
+            assert r_app.status_code == 200
+            assert r_app.json()["next_level_triggered"] is False
+
+        r_rev_list = client.get("/api/v1/curriculum/reviews?level_id=lvl-503", headers=headers)
+        assert r_rev_list.status_code == 200
+        assert len(r_rev_list.json()) == 1
+
+        # Training edge cases: 404 en IDs inexistentes, random sin coincidencias y paginación
+        assert client.get("/api/v1/training/random?topic=TemaInexistenteXYZ", headers=headers).status_code == 404
+        assert client.post(
+            "/api/v1/training/non-existent-id/answer",
+            headers=headers,
+            json={"selected_option": "A"},
+        ).status_code == 404
+        assert client.patch(
+            "/api/v1/training/non-existent-id",
+            headers=headers,
+            json={"title": "Nuevo"},
+        ).status_code == 404
+        assert client.delete("/api/v1/training/non-existent-id", headers=headers).status_code == 404
+
+        page = client.get("/api/v1/training/?limit=2&offset=1", headers=headers)
+        assert page.status_code == 200
+        assert len(page.json()) == 2

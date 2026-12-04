@@ -23,12 +23,24 @@ class ApproveLevelResponse(BaseModel):
     suggestions: list[str]
 
 
+class CurriculumReviewOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    level_id: str
+    user_ref: str
+    decision: str
+    reviewer_note: str | None = None
+    ai_feedback: dict
+    created_at: datetime
+
+
 class GenerateRouteRequest(BaseModel):
     topic: str = Field(..., min_length=2)
     learning_goals: list[str] = Field(default_factory=lambda: ["Dominar fundamentos y práctica"])
     prior_knowledge_level: Literal["none", "beginner", "intermediate", "advanced"] = "beginner"
     pace: Literal["relaxed", "moderate", "intensive"] = "moderate"
-    language: str = Field(default="es", min_length=2, max_length=16)
+    language: str = Field(default="es", min_length=2, max_length=10)
 
 
 class QuickTrainingCreate(BaseModel):
@@ -57,6 +69,18 @@ class QuickTrainingOut(BaseModel):
     created_at: datetime
 
 
+class QuickTrainingUpdate(BaseModel):
+    topic: str | None = Field(default=None, min_length=1, max_length=255)
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    question: str | None = Field(default=None, min_length=1)
+    option_a: str | None = Field(default=None, min_length=1, max_length=500)
+    option_b: str | None = Field(default=None, min_length=1, max_length=500)
+    option_c: str | None = Field(default=None, min_length=1, max_length=500)
+    option_d: str | None = Field(default=None, min_length=1, max_length=500)
+    correct_option: Literal["A", "B", "C", "D"] | None = None
+    active: bool | None = None
+
+
 class QuickTrainingAnswerIn(BaseModel):
     selected_option: Literal["A", "B", "C", "D"]
 
@@ -71,8 +95,12 @@ __all__ = [
     "ApproveLevelRequest",
     "ApproveLevelResponse",
     "CourseBlueprint",
+    "CurriculumReviewOut",
     "GenerateRouteRequest",
     "LearnerProfile",
+    "QuickTrainingAnswerIn",
+    "QuickTrainingAnswerOut",
     "QuickTrainingCreate",
     "QuickTrainingOut",
+    "QuickTrainingUpdate",
 ]
