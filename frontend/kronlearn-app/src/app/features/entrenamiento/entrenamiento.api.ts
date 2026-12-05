@@ -4,7 +4,6 @@ import { firstValueFrom } from 'rxjs';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { environment } from '../../../environments/environment';
 import { tokenStore } from '../../core/auth/token.store';
-import { SafeStorageService } from '../../core/platform/safe-storage.service';
 
 export interface Palabra {
   id?: string;
@@ -33,14 +32,13 @@ export interface ServerFlashcard {
 @Injectable({ providedIn: 'root' })
 export class EntrenamientoApi {
   private readonly http = inject(HttpClient);
-  private readonly storage = inject(SafeStorageService);
   private readonly services =
     inject(ENV_SERVICES, { optional: true }) ?? environment.services;
 
   private readonly BASE = `${this.services.activities}/api/v1/glossary`;
 
   private headers(): HttpHeaders {
-    const token = tokenStore().accessToken() || this.storage.getLocal('token');
+    const token = tokenStore().accessToken();
     let headers = new HttpHeaders({
       'Content-Type': 'application/json',
       Accept: 'application/json',

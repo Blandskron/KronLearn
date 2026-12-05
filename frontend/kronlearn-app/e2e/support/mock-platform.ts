@@ -105,7 +105,7 @@ export async function mockPlatform(page: Page, game: FakeGamification, opts: { r
     }
 
     // Auth: sesión restaurada por cookie (refresh) y perfil del usuario.
-    if (path === '/auth/refresh/') return json(route, { access: fakeJwt(USER), refresh: 'r' });
+    if (path === '/auth/refresh/') return json(route, { access: fakeJwt(USER), access_token: fakeJwt(USER) });
     if (path === '/auth/me/') return json(route, { id: 1, username: 'ana', email: 'ana@example.com', is_active: true, groups: ['student'] });
 
     // Gamificación (contratos de kronlearn_shared.contracts.gamification).

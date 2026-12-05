@@ -79,7 +79,6 @@ class ChangePasswordView(APIView):
             {
                 "detail": "Contraseña actualizada correctamente.",
                 "access_token": access,
-                "refresh_token": str(refresh),
             },
             status=status.HTTP_200_OK,
         )

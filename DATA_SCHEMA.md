@@ -20,7 +20,6 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `course_levels` | Niveles de aprendizaje asociados a curso/módulo y rúbrica. |
 | `course_activities` | Actividades adaptativas vinculadas a niveles y temáticas. |
 | `glossary_terms` | Glosario contextual por tema o curso. |
-| `ai_traces` | Trazabilidad técnica de latencia, tokens, modelo y validez de esquema. |
 | `outbox_events` | Eventos de privacidad (`privacy.user_erasure_requested`) con los servicios pendientes de una supresión. Los eventos `profile.*` se eliminaron en `0015` (no tenían consumidor). |
 | `ai_provider_configs` | Configuración dinámica de proveedores LLM (referenciando credenciales solo por nombre de variable de entorno). |
 | `consent_records` | Registro granular de consentimientos y revocaciones (ISO/IEC TS 27560:2023). |
@@ -32,7 +31,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | --- | --- |
 | `course_blueprints`, `curriculum_reviews`, `quick_training` | `kronlearn-curriculum-service` |
 | `level_questions`, `user_level_progress`, `user_course_completions` | `kronlearn-learning-paths-service` |
-| `user_course_progress`, `user_activity_progress` | `kronlearn-activities-service` / progreso |
+| `user_activity_progress` | `kronlearn-activities-service` / progreso (el progreso por nivel vive en `user_level_progress`, learning-paths; `user_course_progress` y `ai_traces` se retiraron en `0016`) |
 | `evaluations`, `evaluation_appeals`, `peer_reviews`, `debate_prompts`, `debate_answers` | `kronlearn-evaluation-service` |
 | `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `kronlearn-coaching-service` |
 | `challenges`, `challenge_duel_scores` | `kronlearn-challenges-service` |

@@ -5,7 +5,7 @@ Guía operativa para provisión, diagnóstico, rollback y recuperación del ecos
 ---
 
 ## 1. Provisión Independiente de Base de Datos (`db/`)
-La base de datos `kronlearn_db` (44 tablas) se crea y migra **antes** de iniciar los microservicios:
+La base de datos `kronlearn_db` (42 tablas del esquema unificado) se crea y migra **antes** de iniciar los microservicios:
 
 ```bash
 # Instalar esquema completo (Alembic head)
@@ -18,6 +18,10 @@ PYTHONPATH=db python db/scripts/db_manager.py status
 PYTHONPATH=db python db/scripts/db_manager.py export-sql
 # Salidas: db/sql/schema_up.sql y db/sql/schema_down.sql
 ```
+
+### Migraciones destructivas (aprobación humana)
+- `0015_profile_status_outbox`: borra los eventos `profile.*` del outbox (no se recuperan con el downgrade).
+- `0016_drop_orphan_tables`: elimina `user_course_progress` y `ai_traces`; el downgrade las recrea vacías. Antes de aplicarla en producción, respaldar ambas tablas (`pg_dump -t user_course_progress -t ai_traces`).
 
 ### Rollback de Migraciones
 ```bash

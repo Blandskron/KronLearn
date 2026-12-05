@@ -9,7 +9,7 @@ evitando su uso posterior para generar nuevos tokens de acceso.
 
 Detalles:
     - Solo usuarios autenticados (`IsAuthenticated`) pueden cerrar sesión.
-    - Acepta el token refresh desde el body o desde las cookies.
+    - Lee el refresh token solo de la cookie HttpOnly (el cuerpo se ignora).
     - Usa la funcionalidad de `blacklist` de SimpleJWT para invalidar el token.
 """
 
@@ -25,7 +25,7 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 
-from ..cookies import clear_auth_cookies, get_cookie_settings
+from ..cookies import clear_auth_cookies, read_refresh_cookie
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
 
     @extend_schema(
-        request={"type": "object", "properties": {"refresh": {"type": "string"}}},
+        request=None,
         responses={
             200: OpenApiResponse(description="Sesión cerrada"),
             400: OpenApiResponse(description="Token ausente o inválido"),
@@ -43,7 +43,7 @@ class LogoutView(APIView):
             403: OpenApiResponse(description="Token pertenece a otro usuario"),
         },
         summary="Cerrar sesión",
-        description="Invalida el token refresh proporcionado (en body o cookie HttpOnly).",
+        description="Invalida el refresh token de la cookie HttpOnly y borra la cookie.",
     )
     def post(self, request):
         """
@@ -59,12 +59,7 @@ class LogoutView(APIView):
             except (AuthenticationFailed, InvalidToken, TokenError):
                 auth_user = None
 
-        cookie_name = get_cookie_settings()["refresh_name"]
-        body_refresh = None
-        if isinstance(request.data, dict):
-            body_refresh = request.data.get("refresh") or request.data.get("refresh_token")
-        cookie_refresh = request.COOKIES.get(cookie_name)
-        refresh_token = body_refresh or cookie_refresh
+        refresh_token = read_refresh_cookie(request)
 
         if not refresh_token:
             if auth_user is None:

@@ -23,7 +23,7 @@ describe('GuestGuard, AdminGuard y authInterceptor (Ciclo 3)', () => {
       providers: [{ provide: Router, useValue: routerSpy }],
     });
 
-    tokenStore().set({ accessToken: 'active-jwt', refreshToken: 'ref' });
+    tokenStore().set({ accessToken: 'active-jwt' });
     const res = TestBed.runInInjectionContext(() =>
       GuestGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)
     );
@@ -64,7 +64,7 @@ describe('GuestGuard, AdminGuard y authInterceptor (Ciclo 3)', () => {
       ],
     });
 
-    tokenStore().set({ accessToken: 'secret-jwt', refreshToken: null });
+    tokenStore().set({ accessToken: 'secret-jwt' });
     const http = TestBed.inject(HttpClient);
     const httpMock = TestBed.inject(HttpTestingController);
 

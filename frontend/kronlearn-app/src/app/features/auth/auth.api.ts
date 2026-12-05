@@ -24,12 +24,13 @@ export class AuthApi {
   private endpoints = inject(ENV_SERVICES);
 
   login(dto: LoginDto): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.endpoints.auth}/auth/login/`, dto);
+    // withCredentials: el navegador debe guardar la cookie HttpOnly de refresh que emite el login.
+    return this.http.post<LoginResponse>(`${this.endpoints.auth}/auth/login/`, dto, { withCredentials: true });
   }
 
-  logout(refresh?: string | null): Observable<LogoutResponse> {
-    const body = refresh ? { refresh } : {};
-    return this.http.post<LogoutResponse>(`${this.endpoints.auth}/auth/logout/`, body, {
+  /** Revoca la sesión de la cookie HttpOnly; el refresh token nunca pasa por JavaScript. */
+  logout(): Observable<LogoutResponse> {
+    return this.http.post<LogoutResponse>(`${this.endpoints.auth}/auth/logout/`, {}, {
       withCredentials: true,
     });
   }
@@ -40,9 +41,9 @@ export class AuthApi {
     });
   }
 
-  refresh(token?: string | null): Observable<RefreshResponse> {
-    const body = token ? { refresh: token } : {};
-    return this.http.post<RefreshResponse>(`${this.endpoints.auth}/auth/refresh/`, body, {
+  /** Renueva el access token con la cookie HttpOnly de refresh. */
+  refresh(): Observable<RefreshResponse> {
+    return this.http.post<RefreshResponse>(`${this.endpoints.auth}/auth/refresh/`, {}, {
       withCredentials: true,
     });
   }

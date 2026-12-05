@@ -37,7 +37,7 @@ Retirados en 3.0.0 (sin consumidores): `PATCH /profile/update-from-ia`, `GET /pr
 ## Orquestación de privacidad (`app/services/privacy_orchestrator.py`)
 - Destinos: gamification, curriculum, evaluation, coaching, activities, learning-paths y notifications (export + supresión), y challenges y certificates (supresión), en paralelo con la clave `profile:…`.
 - Un destino que falla no bloquea a los demás; el evento `privacy.user_erasure_requested` guarda `pending_services` para el reintento.
-- `ai_traces` y `user_course_progress` no tienen servicio dueño; `ai_traces` se purga por antigüedad.
+- Toda tabla con `user_ref` tiene un servicio dueño en la cascada (las huérfanas `ai_traces` y `user_course_progress` se retiraron en `0016`).
 
 ## Configuración
 `APP_ENV` (acepta `ENV` una versión), `INTERNAL_API_KEYS`, `PII_ENCRYPTION_KEY`, `PII_PSEUDONYM_SALT` (las tres obligatorias en producción), `MIN_AGE`, `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL`, `CONSENT_STATUS_ALLOWED_SERVICES`, `ERASURE_RETRY_ALLOWED_SERVICES`, `RATE_LIMIT_PROFILE_INIT_PER_HOUR` (5), `RATE_LIMIT_PROFILE_WRITES_PER_MINUTE` (30), `RATE_LIMIT_EXPORT_PER_HOUR` (3), `METRICS_TOKEN`, URLs de la cascada y `LLM_*`.

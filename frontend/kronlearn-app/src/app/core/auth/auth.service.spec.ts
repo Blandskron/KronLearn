@@ -42,15 +42,15 @@ describe('AuthService & tokenStore (Ciclo 1)', () => {
 
     expect(apiSpy.refresh).toHaveBeenCalledTimes(1);
 
-    refreshSubject.next({ access: 'new-access', refresh: 'new-refresh' });
+    refreshSubject.next({ access: 'new-access' });
     refreshSubject.complete();
 
     expect(results).toEqual(['new-access', 'new-access', 'new-access']);
     expect(tokenStore().accessToken()).toBe('new-access');
-    expect(tokenStore().refreshToken()).toBe('new-refresh');
+    expect(apiSpy.refresh).toHaveBeenCalledWith();
   });
 
-  it('logout() envía el refreshToken actual en el body', () => {
+  it('logout() revoca la sesión de la cookie sin manejar refresh tokens en JavaScript', () => {
     const apiSpy = {
       logout: vi.fn().mockReturnValue(of({ message: 'Sesión cerrada' })),
       refresh: vi.fn(),
@@ -69,12 +69,12 @@ describe('AuthService & tokenStore (Ciclo 1)', () => {
       ],
     });
 
-    tokenStore().set({ accessToken: 'acc', refreshToken: 'ref-123' });
+    tokenStore().set({ accessToken: 'acc' });
     const service = TestBed.inject(AuthService);
 
     service.logout().subscribe();
 
-    expect(apiSpy.logout).toHaveBeenCalledWith('ref-123');
+    expect(apiSpy.logout).toHaveBeenCalledWith();
     expect(tokenStore().accessToken()).toBeNull();
     expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/login');
   });
@@ -83,8 +83,21 @@ describe('AuthService & tokenStore (Ciclo 1)', () => {
     // Payload '{"sub":"user-99_a?>>"}' en Base64URL contiene '-' y '_'
     const payloadJson = JSON.stringify({ sub: 'user-99_a?>>', groups: ['admin'] });
     const base64Url = btoa(payloadJson).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    tokenStore().set({ accessToken: `hdr.${base64Url}.sig`, refreshToken: null });
+    tokenStore().set({ accessToken: `hdr.${base64Url}.sig` });
 
     expect(tokenStore().getUserRef()).toBe('user-99_a?>>');
+  });
+
+  it('no guarda tokens en localStorage y purga las claves heredadas al cerrar sesión', () => {
+    localStorage.setItem('token', 'legacy-jwt');
+    localStorage.setItem('kronlearn.auth', JSON.stringify({ refreshToken: 'legacy-ref' }));
+
+    tokenStore().set({ accessToken: 'acc' });
+    expect(Object.values({ ...localStorage }).join('')).not.toContain('acc');
+
+    tokenStore().clear();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('kronlearn.auth')).toBeNull();
+    expect(tokenStore().accessToken()).toBeNull();
   });
 });

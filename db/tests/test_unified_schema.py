@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 15
-    assert revs[0].revision == "0015_profile_status_outbox"
+    assert len(revs) == 16
+    assert revs[0].revision == "0016_drop_orphan_tables"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -66,6 +66,11 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "hidden_from_leaderboard" in {c["name"] for c in inspect(engine).get_columns("user_points")}
 
     assert "status" in {c["name"] for c in inspect(engine).get_columns("learner_profiles")}
+    assert not ({"ai_traces", "user_course_progress"} & tables_after_up)
+
+    # Rollback de 0016: recrea las tablas retiradas, vacías
+    command.downgrade(cfg, "-1")
+    assert {"ai_traces", "user_course_progress"} <= set(inspect(engine).get_table_names())
 
     # Rollback de 0015: quita el estado del perfil
     command.downgrade(cfg, "-1")
@@ -118,10 +123,8 @@ def test_unified_schema_create_and_roundtrip():
         "rubrics",
         "rubric_criteria",
         "glossary_terms",
-        "user_course_progress",
         "user_activity_progress",
         "evaluations",
-        "ai_traces",
         "outbox_events",
         "ai_provider_configs",
         "diagnostic_scenarios",
@@ -147,6 +150,7 @@ def test_unified_schema_create_and_roundtrip():
         "privacy_audit_logs",
     }
     assert expected.issubset(tables)
+    assert not ({"ai_traces", "user_course_progress"} & tables)
 
     with Session(engine) as session:
         provider_cfg = AIProviderConfigRecord(
@@ -205,7 +209,6 @@ def test_retention_manager_purges_expired_records():
     from datetime import datetime, timedelta, timezone
 
     from models.unified_schema import (
-        AITraceRecord,
         CoachingConversationTurnRecord,
         CoachingUserContextRecord,
         OutboxEventRecord,
@@ -226,14 +229,6 @@ def test_retention_manager_purges_expired_records():
             [
                 CoachingConversationTurnRecord(context_id=ctx.id, role="user", content="Antiguo", created_at=old_200d),
                 CoachingConversationTurnRecord(context_id=ctx.id, role="user", content="Reciente", created_at=fresh_5d),
-                AITraceRecord(
-                    trace_id="t-old",
-                    agent_name="coach",
-                    user_ref="anon:123",
-                    model_name="qwen2.5:7b",
-                    prompt_version="1",
-                    created_at=old_200d,
-                ),
                 OutboxEventRecord(
                     event_type="x",
                     aggregate_id="1",
@@ -244,9 +239,9 @@ def test_retention_manager_purges_expired_records():
         )
         session.commit()
 
-        summary = purge_expired_records(session, coaching_days=90, traces_days=180, outbox_days=30, now=now)
+        summary = purge_expired_records(session, coaching_days=90, outbox_days=30, now=now)
         assert summary["coaching_turns_deleted"] == 1
-        assert summary["ai_traces_deleted"] == 1
+        assert "ai_traces_deleted" not in summary
         assert summary["outbox_events_deleted"] == 1
         assert session.query(CoachingConversationTurnRecord).count() == 1
 

@@ -26,7 +26,6 @@ export interface ChangePasswordDto {
 export interface ChangePasswordResponse {
   detail: string;
   access_token: string;
-  refresh_token: string;
 }
 
 export interface PasswordResetRequestDto {
@@ -55,7 +54,6 @@ export interface User {
 export interface LoginResponse {
   user: User;
   access_token: string;
-  refresh_token: string;
 }
 
 export interface RegisterResponse {
@@ -74,9 +72,10 @@ export interface MeResponse {
   groups: string[];
 }
 
+/** El refresh token rota en la cookie HttpOnly; el cuerpo solo trae el access token. */
 export interface RefreshResponse {
   access: string;
-  refresh: string;
+  access_token?: string;
 }
 
 export interface LogoutResponse {

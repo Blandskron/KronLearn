@@ -1,29 +1,25 @@
 import { signal } from '@angular/core';
 
+/**
+ * Sesión del navegador. Solo el access token (corto) vive aquí, en memoria: nunca en localStorage.
+ * El refresh token existe únicamente en la cookie HttpOnly `kl_refresh` del servicio de auth, así que
+ * un XSS no puede robar una sesión de larga duración; tras un F5 la sesión se recupera con POST /auth/refresh/.
+ */
 export type TokenPayload = {
   accessToken: string | null;
-  refreshToken: string | null;
   accessExp?: number | null;
-  refreshExp?: number | null;
 };
 
-const LS_KEY = 'kronlearn.auth';
+/** Claves que versiones anteriores dejaban en localStorage con tokens. */
+const LEGACY_KEYS = ['kronlearn.auth', 'token'];
 
-function load(): TokenPayload | null {
-  // Privacy by Default: no persistir JWT en localStorage (sesión en memoria + cookies HttpOnly)
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(LS_KEY);
-  }
-  return null;
+function purgeLegacy(): void {
+  if (typeof localStorage === 'undefined') return;
+  for (const key of LEGACY_KEYS) localStorage.removeItem(key);
 }
 
-function persist(_state: TokenPayload | null) {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(LS_KEY);
-  }
-}
-
-const _state = signal<TokenPayload | null>(load());
+purgeLegacy();
+const _state = signal<TokenPayload | null>(null);
 
 function decodeBase64Url(segment: string): string {
   const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
@@ -48,24 +44,16 @@ export function tokenStore() {
 
   return {
     accessToken: () => _state()?.accessToken ?? null,
-    refreshToken: () => _state()?.refreshToken ?? null,
     accessExp: () => _state()?.accessExp ?? null,
-    refreshExp: () => _state()?.refreshExp ?? null,
     getUserRef,
 
     set(tokens: TokenPayload) {
       _state.set(tokens);
-      persist(tokens);
     },
 
     clear() {
-      _state.set({
-        accessToken: null,
-        refreshToken: null,
-        accessExp: null,
-        refreshExp: null,
-      });
-      persist(null);
+      _state.set({ accessToken: null, accessExp: null });
+      purgeLegacy();
     },
   };
 }

@@ -209,28 +209,6 @@ class GlossaryTermRecord(UnifiedBase):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
 
-class UserCourseProgressRecord(UnifiedBase):
-    """Progreso agregado de un usuario en un curso/nivel."""
-
-    __tablename__ = "user_course_progress"
-    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_course_progress_level"),)
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    course_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
-    )
-    module_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    level_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False
-    )
-    status: Mapped[str] = mapped_column(String(32), default="not_started", nullable=False)
-    mastery_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
-    )
-
-
 class UserActivityProgressRecord(UnifiedBase):
     """Progreso granular por actividad."""
 
@@ -318,24 +296,6 @@ class PeerReviewRecord(UnifiedBase):
     depth_score: Mapped[float] = mapped_column(Float, nullable=False)
     overall_score: Mapped[float] = mapped_column(Float, nullable=False)
     feedback: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
-
-
-class AITraceRecord(UnifiedBase):
-    """Trazabilidad de ejecuciones de los 3 Agentes de IA."""
-
-    __tablename__ = "ai_traces"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    trace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    agent_name: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    user_ref: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
-    model_name: Mapped[str] = mapped_column(String(64), nullable=False)
-    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
-    latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    total_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    schema_valid: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
 

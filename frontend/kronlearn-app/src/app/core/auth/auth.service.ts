@@ -32,10 +32,7 @@ export class AuthService {
   login(dto: LoginDto) {
     return this.api.login(dto).pipe(
       tap((resp: LoginResponse) => {
-        this.store.set({
-          accessToken: resp.access_token,
-          refreshToken: resp.refresh_token,
-        });
+        this.store.set({ accessToken: resp.access_token });
         this.userStore.setUser(resp.user);
       })
     );
@@ -64,10 +61,7 @@ export class AuthService {
   changePassword(dto: ChangePasswordDto) {
     return this.api.changePassword(dto).pipe(
       tap((resp: ChangePasswordResponse) => {
-        this.store.set({
-          accessToken: resp.access_token,
-          refreshToken: resp.refresh_token,
-        });
+        this.store.set({ accessToken: resp.access_token });
       })
     );
   }
@@ -85,13 +79,9 @@ export class AuthService {
       return this.refreshInFlight$;
     }
 
-    const currentRefresh = this.store.refreshToken();
-    this.refreshInFlight$ = this.api.refresh(currentRefresh).pipe(
+    this.refreshInFlight$ = this.api.refresh().pipe(
       tap((resp: RefreshResponse) => {
-        this.store.set({
-          accessToken: resp.access,
-          refreshToken: resp.refresh ?? currentRefresh,
-        });
+        this.store.set({ accessToken: resp.access });
       }),
       finalize(() => {
         this.refreshInFlight$ = null;
@@ -103,8 +93,7 @@ export class AuthService {
   }
 
   logout() {
-    const currentRefresh = this.store.refreshToken();
-    return this.api.logout(currentRefresh).pipe(
+    return this.api.logout().pipe(
       tap((_resp: LogoutResponse) => {
         this.clearSession();
         this.router.navigateByUrl('/login');

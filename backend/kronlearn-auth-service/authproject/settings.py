@@ -170,10 +170,11 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "AUTH_COOKIE": "access_token",
-    "AUTH_COOKIE_REFRESH": "refresh_token",
+    "AUTH_COOKIE_REFRESH": "kl_refresh",
     "AUTH_COOKIE_SECURE": COOKIE_SECURE,
     "AUTH_COOKIE_HTTP_ONLY": True,
     "AUTH_COOKIE_SAMESITE": COOKIE_SAMESITE,
+    "AUTH_COOKIE_PATH": os.getenv("AUTH_COOKIE_PATH", "/"),
 }
 
 ROOT_URLCONF = "authproject.urls"

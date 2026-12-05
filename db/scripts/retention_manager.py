@@ -15,7 +15,6 @@ if str(DB_ROOT) not in sys.path:
     sys.path.insert(0, str(DB_ROOT))
 
 from models.unified_schema import (  # noqa: E402
-    AITraceRecord,
     CoachingConversationTurnRecord,
     CoachingInteractionRecord,
     CurriculumReviewRecord,
@@ -88,7 +87,6 @@ def consolidate_points_ledger(session: Session, cutoff: datetime, *, dry_run: bo
 def purge_expired_records(
     session: Session,
     coaching_days: int = 90,
-    traces_days: int = 180,
     outbox_days: int = 30,
     curriculum_reviews_days: int = 365,
     evaluation_appeals_days: int = 365,
@@ -102,7 +100,6 @@ def purge_expired_records(
     """Elimina registros expirados según la matriz de retención de KronLearn."""
     ref_now = now or datetime.now(timezone.utc)
     coaching_cutoff = ref_now - timedelta(days=coaching_days)
-    traces_cutoff = ref_now - timedelta(days=traces_days)
     outbox_cutoff = ref_now - timedelta(days=outbox_days)
     reviews_cutoff = ref_now - timedelta(days=curriculum_reviews_days)
     appeals_cutoff = ref_now - timedelta(days=evaluation_appeals_days)
@@ -131,9 +128,6 @@ def purge_expired_records(
             .count(),
             "coaching_interactions_deleted": session.query(CoachingInteractionRecord)
             .filter(CoachingInteractionRecord.created_at < coaching_cutoff)
-            .count(),
-            "ai_traces_deleted": session.query(AITraceRecord)
-            .filter(AITraceRecord.created_at < traces_cutoff)
             .count(),
             "outbox_events_deleted": session.query(OutboxEventRecord)
             .filter(OutboxEventRecord.status == "processed", OutboxEventRecord.created_at < outbox_cutoff)
@@ -165,9 +159,6 @@ def purge_expired_records(
     )
     inter_res = session.execute(
         delete(CoachingInteractionRecord).where(CoachingInteractionRecord.created_at < coaching_cutoff)
-    )
-    traces_res = session.execute(
-        delete(AITraceRecord).where(AITraceRecord.created_at < traces_cutoff)
     )
     outbox_res = session.execute(
         delete(OutboxEventRecord).where(
@@ -211,7 +202,6 @@ def purge_expired_records(
     return {
         "coaching_turns_deleted": turns_res.rowcount or 0,
         "coaching_interactions_deleted": inter_res.rowcount or 0,
-        "ai_traces_deleted": traces_res.rowcount or 0,
         "outbox_events_deleted": outbox_res.rowcount or 0,
         "curriculum_reviews_deleted": reviews_res.rowcount or 0,
         "evaluation_appeals_deleted": appeals_res.rowcount or 0,
@@ -226,7 +216,6 @@ def purge_expired_records(
 def main() -> None:
     parser = argparse.ArgumentParser(description="KronLearn Data Retention Manager")
     parser.add_argument("--coaching-days", type=int, default=90)
-    parser.add_argument("--traces-days", type=int, default=180)
     parser.add_argument("--outbox-days", type=int, default=30)
     parser.add_argument("--points-ledger-days", type=int, default=365)
     parser.add_argument("--study-days-days", type=int, default=365)
@@ -240,7 +229,6 @@ def main() -> None:
         summary = purge_expired_records(
             session,
             coaching_days=args.coaching_days,
-            traces_days=args.traces_days,
             outbox_days=args.outbox_days,
             points_ledger_days=args.points_ledger_days,
             study_days_days=args.study_days_days,

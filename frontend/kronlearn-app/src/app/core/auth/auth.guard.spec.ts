@@ -37,7 +37,7 @@ describe('AuthGuard', () => {
         { provide: AuthService, useValue: { refresh: vi.fn() } },
       ],
     });
-    tokenStore().set({ accessToken: 'valid-jwt', refreshToken: 'ref' });
+    tokenStore().set({ accessToken: 'valid-jwt' });
     const result = TestBed.runInInjectionContext(() =>
       AuthGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)
     );
@@ -46,7 +46,7 @@ describe('AuthGuard', () => {
 
   it('tras F5 restaura sesión vía refresh() e hidrata UserStore con me()', async () => {
     const authSpy = {
-      refresh: vi.fn().mockReturnValue(of({ access: 'new-acc', refresh: 'new-ref' })),
+      refresh: vi.fn().mockReturnValue(of({ access: 'new-acc' })),
       me: vi.fn().mockReturnValue(
         of({ id: 1, username: 'admin', email: 'admin@kronlearn.ai', is_active: true, groups: ['admin'] })
       ),

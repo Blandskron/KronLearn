@@ -8,7 +8,7 @@ import { CursosApi } from '../cursos.api';
 import { PreguntasPage } from './preguntas.page';
 
 async function setup(pendingRoute: string | null) {
-  tokenStore().set({ accessToken: 'header.payload.sig', refreshToken: null });
+  tokenStore().set({ accessToken: 'header.payload.sig' });
   const cursosApi = { getPreguntas: vi.fn().mockResolvedValue([]) };
   await TestBed.configureTestingModule({
     imports: [PreguntasPage],
@@ -28,7 +28,7 @@ async function setup(pendingRoute: string | null) {
 }
 
 describe('PreguntasPage · onboarding de perfil', () => {
-  afterEach(() => tokenStore().set({ accessToken: null, refreshToken: null }));
+  afterEach(() => tokenStore().set({ accessToken: null }));
 
   it('con el perfil diagnosticado carga las preguntas del nivel sin segmento', async () => {
     const { cursosApi, navigate } = await setup(null);

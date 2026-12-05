@@ -2,57 +2,50 @@
 # SPDX-License-Identifier: MIT
 
 """
-RefreshView: permite obtener un nuevo access token a partir de un refresh token válido.
+RefreshView: emite un nuevo access token a partir del refresh token de la cookie HttpOnly.
 Endpoint: POST /auth/refresh/
 """
 
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from ..cookies import get_cookie_settings, set_auth_cookies
+from ..cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
 from ..tokens import KronLearnTokenRefreshSerializer
 
 
 class RefreshView(TokenRefreshView):
     """
-    Devuelve un nuevo access token leyendo refresh desde el body o la cookie HttpOnly,
-    actualizando claims RBAC y configurando la cookie HttpOnly de forma consistente.
+    Lee el refresh token solo de la cookie HttpOnly (el cuerpo se ignora), rota el token,
+    actualiza los claims RBAC y responde únicamente con el access token.
     """
 
     serializer_class = KronLearnTokenRefreshSerializer
     throttle_scope = "refresh"
 
     def post(self, request, *args, **kwargs):
-        if not isinstance(request.data, dict):
+        refresh = read_refresh_cookie(request)
+        if not refresh:
             return Response(
-                {"detail": "El cuerpo de la solicitud debe ser un objeto JSON"},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": "No hay sesión activa", "code": "refresh_missing"},
+                status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
-        if not data.get("refresh") and data.get("refresh_token"):
-            data["refresh"] = data["refresh_token"]
-
-        if not data.get("refresh"):
-            cookie_name = get_cookie_settings()["refresh_name"]
-            cookie_refresh = request.COOKIES.get(cookie_name)
-            if cookie_refresh:
-                data["refresh"] = cookie_refresh
-
-        serializer = self.get_serializer(data=data)
+        serializer = self.get_serializer(data={"refresh": refresh})
         try:
             serializer.is_valid(raise_exception=True)
-        except TokenError as exc:
-            raise InvalidToken(exc.args[0]) from exc
+        except TokenError:
+            # Expirado, malformado o revocado (rotación/logout): se borra la cookie para no reintentar.
+            response = Response(
+                {"detail": "Sesión expirada o revocada", "code": "token_not_valid"},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+            clear_auth_cookies(response)
+            return response
 
-        validated = dict(serializer.validated_data)
-        if "access" in validated:
-            validated["access_token"] = validated["access"]
-        if "refresh" in validated:
-            validated["refresh_token"] = validated["refresh"]
-
-        response = Response(validated, status=status.HTTP_200_OK)
+        validated = serializer.validated_data
+        access = validated["access"]
+        response = Response({"access": access, "access_token": access}, status=status.HTTP_200_OK)
         set_auth_cookies(response, refresh_token=validated.get("refresh"))
         return response

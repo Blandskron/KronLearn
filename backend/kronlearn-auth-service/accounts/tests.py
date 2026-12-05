@@ -105,7 +105,7 @@ class AuthServiceTests(TestCase):
                 "ROTATE_REFRESH_TOKENS": True,
                 "BLACKLIST_AFTER_ROTATION": True,
                 "AUTH_COOKIE": "access_token",
-                "AUTH_COOKIE_REFRESH": "refresh_token",
+                "AUTH_COOKIE_REFRESH": "kl_refresh",
                 "AUTH_COOKIE_SECURE": False,
                 "AUTH_COOKIE_HTTP_ONLY": True,
                 "AUTH_COOKIE_SAMESITE": "Strict",
@@ -137,33 +137,50 @@ class AuthServiceTests(TestCase):
             self.assertEqual(access_claims["iss"], "kronlearn-auth-service")
 
             # Cookie refresh consistente con SIMPLE_JWT
-            refresh_cookie = r_login.cookies["refresh_token"]
+            refresh_cookie = r_login.cookies["kl_refresh"]
             self.assertEqual(refresh_cookie["samesite"], "Strict")
             self.assertFalse(refresh_cookie["secure"])
             self.assertTrue(refresh_cookie["httponly"])
             self.assertGreater(int(refresh_cookie["max-age"]), 0)
+            self.assertEqual(refresh_cookie["path"], "/")
+            # La cookie heredada "refresh_token" (ruta "/") se expira para que no compita con la nueva
+            self.assertEqual(r_login.cookies["refresh_token"].value, "")
+            self.assertEqual(r_login.cookies["refresh_token"]["path"], "/")
             self.assertNotIn("access_token", r_login.cookies)
+            # El refresh token nunca viaja en el cuerpo: un XSS no puede leerlo
+            self.assertNotIn("refresh_token", payload)
+            self.assertNotIn("refresh", payload)
 
-            # Refresh rota el token y preserva claims actualizados y mismas flags de cookie
-            old_refresh = payload["refresh_token"]
-            r_refresh = self.client.post("/auth/refresh/", {"refresh": old_refresh}, format="json")
+            # Refresh lee la cookie (el cliente de pruebas la reenvía), rota el token y no lo expone
+            old_refresh = refresh_cookie.value
+            r_refresh = self.client.post("/auth/refresh/", {}, format="json")
             self.assertEqual(r_refresh.status_code, 200)
             ref_body = r_refresh.json()
-            self.assertEqual(ref_body["access"], ref_body["access_token"])
-            self.assertEqual(ref_body["refresh"], ref_body["refresh_token"])
+            self.assertEqual(set(ref_body), {"access", "access_token"})
+            self.assertNotEqual(r_refresh.cookies["kl_refresh"].value, old_refresh)
             ref_claims = jwt.decode(ref_body["access"], pub, algorithms=["RS256"])
             self.assertEqual(ref_claims["groups"], ["admin", "user"])
             self.assertEqual(ref_claims["token_type"], "access")
-            self.assertEqual(r_refresh.cookies["refresh_token"]["samesite"], "Strict")
-            self.assertFalse(r_refresh.cookies["refresh_token"]["secure"])
+            self.assertEqual(r_refresh.cookies["kl_refresh"]["samesite"], "Strict")
+            self.assertFalse(r_refresh.cookies["kl_refresh"]["secure"])
 
-            # Reutilizar el refresh token ya rotado debe fallar (blacklisted)
-            r_replay = self.client.post("/auth/refresh/", {"refresh": old_refresh}, format="json")
+            # Un refresh enviado en el cuerpo se ignora: sin cookie no hay sesión
+            fresh_cookie = self.client.cookies["kl_refresh"].value
+            del self.client.cookies["kl_refresh"]
+            r_body = self.client.post("/auth/refresh/", {"refresh": fresh_cookie}, format="json")
+            self.assertEqual(r_body.status_code, 401)
+            self.assertEqual(r_body.json()["code"], "refresh_missing")
+
+            # Reutilizar el refresh token ya rotado debe fallar (blacklisted) y borrar la cookie
+            self.client.cookies["kl_refresh"] = old_refresh
+            r_replay = self.client.post("/auth/refresh/", {}, format="json")
             self.assertEqual(r_replay.status_code, 401)
+            self.assertEqual(r_replay.cookies["kl_refresh"].value, "")
 
-            # Non-dict JSON en refresh retorna 400 (nunca 500)
+            # Cuerpo que no es objeto JSON: nunca 500
+            self.client.cookies["kl_refresh"] = fresh_cookie
             r_bad = self.client.post("/auth/refresh/", ["not", "a", "dict"], format="json")
-            self.assertEqual(r_bad.status_code, 400)
+            self.assertEqual(r_bad.status_code, 200)
 
     def test_logout_blocks_cross_user_idor_and_allows_expired_access_logout(self):
         priv, pub = _test_rsa_pair()
@@ -181,25 +198,34 @@ class AuthServiceTests(TestCase):
             User.objects.create_user(username="alice", email="alice@kronlearn.ai", password="StrongPassword123!")
             User.objects.create_user(username="bob", email="bob@kronlearn.ai", password="StrongPassword123!")
 
-            alice_login = self.client.post(
+            r_alice = self.client.post(
                 "/auth/login/", {"username": "alice", "password": "StrongPassword123!"}, format="json"
-            ).json()
-            bob_login = self.client.post(
+            )
+            r_bob = self.client.post(
                 "/auth/login/", {"username": "bob", "password": "StrongPassword123!"}, format="json"
-            ).json()
+            )
+            bob_refresh = r_bob.cookies["kl_refresh"].value
 
-            # Alice NO puede revocar el refresh token de Bob (IDOR)
-            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {alice_login['access_token']}")
-            r_idor = self.client.post("/auth/logout/", {"refresh": bob_login["refresh_token"]}, format="json")
+            # Alice NO puede revocar el refresh token de Bob (IDOR), aunque llegue en su cookie
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {r_alice.json()['access_token']}")
+            self.client.cookies["kl_refresh"] = bob_refresh
+            r_idor = self.client.post("/auth/logout/", {}, format="json")
             self.assertEqual(r_idor.status_code, 403)
 
-            # Bob puede cerrar sesión incluso sin Authorization (ej. access expirado)
+            # Sin cookie no hay nada que revocar
             self.client.credentials()
-            r_logout = self.client.post("/auth/logout/", {"refresh": bob_login["refresh_token"]}, format="json")
+            del self.client.cookies["kl_refresh"]
+            self.assertEqual(self.client.post("/auth/logout/", {"refresh": bob_refresh}, format="json").status_code, 401)
+
+            # Bob puede cerrar sesión incluso sin Authorization (ej. access expirado) y la cookie se borra
+            self.client.cookies["kl_refresh"] = bob_refresh
+            r_logout = self.client.post("/auth/logout/", {}, format="json")
             self.assertEqual(r_logout.status_code, 200)
+            self.assertEqual(r_logout.cookies["kl_refresh"].value, "")
 
             # El refresh token de Bob quedó en blacklist
-            r_after = self.client.post("/auth/refresh/", {"refresh": bob_login["refresh_token"]}, format="json")
+            self.client.cookies["kl_refresh"] = bob_refresh
+            r_after = self.client.post("/auth/refresh/", {}, format="json")
             self.assertEqual(r_after.status_code, 401)
 
     def test_ensure_superuser_does_not_create_default_or_leak_password(self):
@@ -274,7 +300,7 @@ class AuthServiceTests(TestCase):
             )
             self.assertEqual(r_login.status_code, 200)
             access = r_login.json()["access_token"]
-            refresh = r_login.json()["refresh_token"]
+            refresh = r_login.cookies["kl_refresh"].value
 
             self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
             r_erase = self.client.delete("/auth/me/")
@@ -289,7 +315,8 @@ class AuthServiceTests(TestCase):
 
             # Refresh token del usuario borrado debe quedar rechazado
             self.client.credentials()
-            r_ref = self.client.post("/auth/refresh/", {"refresh": refresh}, format="json")
+            self.client.cookies["kl_refresh"] = refresh
+            r_ref = self.client.post("/auth/refresh/", {}, format="json")
             self.assertEqual(r_ref.status_code, 401)
 
     def test_account_lifecycle_profile_patch_password_change_and_reset_flow(self):
@@ -320,7 +347,7 @@ class AuthServiceTests(TestCase):
                 format="json",
             )
             self.assertEqual(r_login.status_code, 200)
-            old_refresh = r_login.json()["refresh_token"]
+            old_refresh = r_login.cookies["kl_refresh"].value
             self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {r_login.json()['access_token']}")
 
             # 1. PATCH /auth/me/ actualiza perfil y exporta campos completos
@@ -352,12 +379,12 @@ class AuthServiceTests(TestCase):
             )
             self.assertEqual(r_change.status_code, 200)
             self.assertIn("access_token", r_change.json())
+            self.assertNotIn("refresh_token", r_change.json())
+            self.assertNotEqual(r_change.cookies["kl_refresh"].value, old_refresh)
 
             self.client.credentials()
-            self.assertEqual(
-                self.client.post("/auth/refresh/", {"refresh": old_refresh}, format="json").status_code,
-                401,
-            )
+            self.client.cookies["kl_refresh"] = old_refresh
+            self.assertEqual(self.client.post("/auth/refresh/", {}, format="json").status_code, 401)
 
             # 3. POST /auth/password/reset/ responde 200 genérico (anti-enumeración)
             with patch("accounts.views.password_view.requests.post") as mock_post:

@@ -36,7 +36,7 @@ export class CoachingApi {
   private readonly BASE = `${this.services.coaching}/api/v1/chat`;
 
   private getToken(): string | null {
-    return tokenStore().accessToken() || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
+    return tokenStore().accessToken();
   }
 
   private headers(): HttpHeaders {

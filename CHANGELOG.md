@@ -38,6 +38,12 @@
 - **evaluation:** sin `ai_external_processing` la evaluación de entregas usa solo modelos locales (`ConsentChecker`, `PROFILE_URL`).
 - **Pruebas:** `preguntas.page.spec.ts` y prueba de modo local en evaluation.
 
+### Ciclo 6 — cierre de la etapa
+- **Tablas huérfanas (migración `0016_drop_orphan_tables`, requiere aprobación humana):** se retiran `user_course_progress` (duplicaba `user_level_progress` de learning-paths) y `ai_traces` (nunca se escribió; las trazas del gateway viven en memoria y la observabilidad va por métricas y logs). El downgrade recrea ambas tablas vacías. `retention_manager.py` deja de purgar `ai_traces` (se quita `--traces-days`).
+- **Sesión (auth):** el refresh token deja de viajar en el cuerpo de `login`, `refresh` y `password/change`; solo existe en la cookie `HttpOnly` `kl_refresh` (ruta configurable con `AUTH_COOKIE_PATH`, por defecto `/`; detrás de nginx se puede acotar a `/api/auth/`). `refresh` y `logout` lo leen únicamente de la cookie (el cuerpo se ignora); sin cookie → 401 `refresh_missing`, y un token revocado o expirado borra la cookie. Cada respuesta expira la cookie heredada `refresh_token` para que no compita con la nueva (por eso cambia el nombre).
+- **Frontend:** `tokenStore` guarda solo el access token en memoria (sin `refreshToken`), `AuthApi.refresh()`/`logout()` no envían tokens, el login usa `withCredentials` y se eliminan los respaldos a `localStorage.getItem('token')` en coaching, cursos, actividades y entrenamiento; las claves heredadas se purgan.
+- **Despliegue:** tras publicar auth, las sesiones abiertas con la cookie antigua deben iniciar sesión una vez.
+
 ## [Sin publicar] — Gamificación, Ciclo 5 (calidad continua y escalado)
 > Entregado sin ejecutar: las pruebas nuevas y los jobs de CI quedan para verificarse en Docker y en el primer PR.
 
