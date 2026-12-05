@@ -3,7 +3,6 @@ modelos de ``kronlearn_shared.contracts``. Si alguien renombra una ruta o cambia
 o de entrada sin pasar por el contrato compartido, esta prueba falla en CI."""
 
 import pytest
-from fastapi.routing import APIRoute
 from kronlearn_shared.contracts import (
     GAMIFICATION_ENDPOINTS,
     BadgesContract,
@@ -37,16 +36,27 @@ RESPONSES = {
 REQUESTS = {"award": PointsAwardContract, "study_event": StudyEventContract}
 
 
-def _routes(app) -> dict[tuple[str, str], APIRoute]:
-    return {(m, r.path): r for r in app.routes if isinstance(r, APIRoute) for m in r.methods}
+def _ref_name(schema: dict) -> str | None:
+    ref = schema.get("$ref", "")
+    return ref.rsplit("/", 1)[-1] or None
 
 
-def _body_model(route: APIRoute):
-    params = route.dependant.body_params
-    if not params:
-        return None
-    field = params[0]
-    return getattr(field, "type_", None) or field.field_info.annotation
+def _model_name(annotation) -> str:
+    """Nombre del esquema OpenAPI que FastAPI genera para un modelo o ``list[modelo]``."""
+    args = getattr(annotation, "__args__", None)
+    return f"list[{args[0].__name__}]" if args else annotation.__name__
+
+
+def _schema_name(schema: dict) -> str | None:
+    if schema.get("type") == "array":
+        return f"list[{_ref_name(schema.get('items', {}))}]"
+    return _ref_name(schema)
+
+
+def _operation(app, method: str, path: str) -> dict | None:
+    # Se usa el esquema OpenAPI (y no app.routes) porque FastAPI puede incluir los routers de forma
+    # diferida; el esquema refleja siempre las rutas y modelos efectivos.
+    return app.openapi().get("paths", {}).get(path, {}).get(method.lower())
 
 
 def test_registry_covers_every_contracted_endpoint():
@@ -57,11 +67,13 @@ def test_registry_covers_every_contracted_endpoint():
 def test_provider_exposes_registered_route_with_shared_models(app_and_engine, name):
     app, _ = app_and_engine
     method, path = GAMIFICATION_ENDPOINTS[name]
-    route = _routes(app).get((method, path))
-    assert route is not None, f"gamification no expone {method} {path} ({name})"
-    assert route.response_model == RESPONSES[name], f"{name}: response_model {route.response_model}"
+    operation = _operation(app, method, path)
+    assert operation is not None, f"gamification no expone {method} {path} ({name})"
+    response = operation["responses"]["200"]["content"]["application/json"]["schema"]
+    assert _schema_name(response) == _model_name(RESPONSES[name]), f"{name}: responde {response}"
     if name in REQUESTS:
-        assert _body_model(route) is REQUESTS[name], f"{name}: el cuerpo no usa {REQUESTS[name].__name__}"
+        body = operation["requestBody"]["content"]["application/json"]["schema"]
+        assert _ref_name(body) == REQUESTS[name].__name__, f"{name}: el cuerpo es {body}"
 
 
 def test_real_responses_match_shared_contracts_exactly(client):

@@ -37,12 +37,13 @@ export class FeedbackModalComponent {
     feedback: 'Los datos muestran un progreso sólido en tu desarrollo. Has demostrado habilidades significativas que son la base para el siguiente nivel.'
   };
 
-  @Output() close = new EventEmitter<void>();
+  /** No se llama `close` para no chocar con el evento nativo del DOM. */
+  @Output() closed = new EventEmitter<void>();
   @Output() startActivitiesEvent = new EventEmitter<void>();
   @Output() goToDashboardEvent = new EventEmitter<void>();
 
   closeModal() {
-    this.close.emit();
+    this.closed.emit();
   }
 
   onStartActivities() {

@@ -8,11 +8,13 @@ distinto para repartir la carga entre muchos usuarios, como en un uso real.
 
 import argparse
 import json
-import random
+import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import jwt
+
+TOKEN_TYPE = "access"  # noqa: S105  # nosec B105 - tipo de token JWT, no una contraseña
 
 
 def main() -> None:
@@ -26,10 +28,10 @@ def main() -> None:
 
     key = args.private_key.read_text()
     now = datetime.now(timezone.utc)
-    users = random.sample(range(1, args.users + 1), k=min(args.count, args.users))
+    users = secrets.SystemRandom().sample(range(1, args.users + 1), k=min(args.count, args.users))
     tokens = [
         jwt.encode(
-            {"sub": f"load-{u}", "token_type": "access", "iat": now, "exp": now + timedelta(hours=args.hours)},
+            {"sub": f"load-{u}", "token_type": TOKEN_TYPE, "iat": now, "exp": now + timedelta(hours=args.hours)},
             key,
             algorithm="RS256",
         )

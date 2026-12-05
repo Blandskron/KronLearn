@@ -18,8 +18,7 @@ export class FatigueModalComponent implements OnInit, OnDestroy {
   private countdownId: any = null;
 
   private authService = inject(AuthService);
-
-  constructor(private router: Router) {}
+  private router = inject(Router);
 
   ngOnInit() {
     if (typeof document === 'undefined') return;

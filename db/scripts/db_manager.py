@@ -37,14 +37,16 @@ def export_sql() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gestor de migraciones KronLearn (db/)")
     parser.add_argument("action", choices=["install", "rollback", "status", "export-sql"])
-    parser.add_argument("--steps", default="-1", help="Pasos de rollback (por defecto -1)")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--steps", default="-1", help="Pasos de rollback relativos (por defecto -1)")
+    target.add_argument("--target", help="Revisión destino del rollback, por ejemplo `base` o `0011_...`")
     args = parser.parse_args()
 
     cfg = _alembic_cfg()
     if args.action == "install":
         command.upgrade(cfg, "head")
     elif args.action == "rollback":
-        command.downgrade(cfg, args.steps)
+        command.downgrade(cfg, args.target or args.steps)
     elif args.action == "status":
         command.current(cfg, verbose=True)
     elif args.action == "export-sql":
