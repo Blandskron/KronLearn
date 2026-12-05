@@ -18,7 +18,8 @@ export interface Nivel {
 export interface Curso {
   id: string | number;
   nombre: string;
-  segmento: 'Alfa' | 'Beta' | 'Gamma';
+  /** Heredado: learning-paths aún lo envía pero ya no distingue cursos. */
+  segmento?: string;
   descripcion: string | null;
   niveles: Nivel[];
   superado?: boolean;
@@ -91,13 +92,13 @@ export class CursosApi {
   }
 
   /**
-   * 🔹 Listar certificaciones según segmento
-   * GET /api/v1/certificaciones?segmento=alfa
+   * 🔹 Cursos del estudiante con sus niveles
+   * GET /api/v1/certificaciones (learning-paths; el antiguo "segmento" ya no filtra nada)
    */
-  async getCursos(segmento: string): Promise<Curso[]> {
+  async getCursos(): Promise<Curso[]> {
     return firstValueFrom(
-      this.http.get<{ segmento: string; certificaciones: Curso[] }>(
-        `${this.BASE}/certificaciones?segmento=${segmento}`,
+      this.http.get<{ certificaciones: Curso[] }>(
+        `${this.BASE}/certificaciones`,
         { headers: this.headers() }
       )
     ).then((res) => res.certificaciones);
@@ -107,11 +108,7 @@ export class CursosApi {
    * 🔹 Obtener preguntas de un nivel
    * GET /api/v1/levels/{nivel_id}/questions
    */
-  async getPreguntas(
-    nivelId: string | number,
-    _segmento: string,
-    _cantidad = 30
-  ): Promise<Pregunta[]> {
+  async getPreguntas(nivelId: string | number): Promise<Pregunta[]> {
     const raw = await firstValueFrom(
       this.http.get<
         Array<{

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     LLM_TEMPERATURE: float = 0.4
     LLM_MAX_TOKENS: int = 1200
 
+    # learner-profile: consulta de consentimientos (ConsentChecker).
     PROFILE_URL: str = "http://profile:8001"
     CURRICULUM_URL: str = "http://curriculum:8007"
     INTERNAL_API_KEYS: str = ""

@@ -10,7 +10,8 @@ import {
   ThemeService,
 } from '../../design-system';
 import { AuthService } from '../../core/auth/auth.service';
-import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api';
+import { ConsentPurpose, DsarRequest, PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api';
+import { ProfileStore } from '../profile/profile.store';
 import { GamificationApi } from '../gamification/gamification.api';
 
 @Component({
@@ -86,14 +87,27 @@ import { GamificationApi } from '../gamification/gamification.api';
             <kl-badge tone="cyan">Política v{{ n.policy_version }}</kl-badge>
             <kl-badge tone="emerald">{{ n.controller }}</kl-badge>
           </div>
-          <ul class="kl-purpose-list">
+          <ul class="kl-purpose-list" aria-label="Consentimientos por propósito">
             @for (p of n.purposes; track p.id) {
               <li>
-                <strong>{{ p.title }}</strong>
-                <span class="kl-muted"> · Base: {{ p.legal_basis }}</span>
+                <label class="kl-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    [checked]="granted().has(p.id)"
+                    [disabled]="savingPurpose() === p.id"
+                    [attr.aria-describedby]="'purpose-desc-' + p.id"
+                    (change)="togglePurpose(p.id, $any($event.target))"
+                  />
+                  <span>{{ p.title }}{{ p.required ? ' (necesario para personalizar)' : '' }}</span>
+                </label>
+                <p [id]="'purpose-desc-' + p.id" class="kl-muted kl-help">{{ p.description }}</p>
               </li>
             }
           </ul>
+          @if (consentMessage()) {
+            <p class="kl-status" role="status">{{ consentMessage() }}</p>
+          }
           <div class="kl-dsar-actions">
             <button type="button" class="btn btn-primary" (click)="downloadExport()">
               Exportar mis datos (JSON)
@@ -113,6 +127,18 @@ import { GamificationApi } from '../gamification/gamification.api';
           </div>
           @if (statusMessage()) {
             <p class="kl-status" role="status">{{ statusMessage() }}</p>
+          }
+          @if (dsar().length > 0) {
+            <h3 class="kl-dsar-title">Tus solicitudes</h3>
+            <ul class="kl-dsar-list">
+              @for (r of dsar(); track r.id) {
+                <li>
+                  {{ r.request_type === 'export' ? 'Exportación' : 'Supresión' }} ·
+                  {{ r.requested_at.slice(0, 10) }} ·
+                  {{ r.status === 'completed' ? 'completada' : 'parcial (algún servicio no respondió)' }}
+                </li>
+              }
+            </ul>
           }
         }
       </kl-bento-card>
@@ -140,12 +166,6 @@ import { GamificationApi } from '../gamification/gamification.api';
       gap: var(--space-3);
       margin-top: var(--space-2);
     }
-    .kl-purpose-list {
-      margin: var(--space-4) 0;
-      padding-left: var(--space-4);
-      display: grid;
-      gap: var(--space-2);
-    }
     .kl-muted { color: var(--text-muted); font-size: 0.85rem; }
     .kl-switch {
       display: flex;
@@ -163,6 +183,9 @@ import { GamificationApi } from '../gamification/gamification.api';
     }
     .kl-switch input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .kl-help { margin: var(--space-2) 0 0; color: var(--text-secondary); }
+    .kl-purpose-list { list-style: none; padding: 0; margin: var(--space-3) 0; display: flex; flex-direction: column; gap: var(--space-3); }
+    .kl-dsar-title { margin: var(--space-4) 0 var(--space-2); font-size: var(--kl-text-base); color: var(--text-primary); }
+    .kl-dsar-list { margin: 0; padding-left: var(--space-5); color: var(--text-secondary); font-size: var(--kl-text-sm); }
     .kl-status { margin-top: var(--space-3); color: var(--knowledge-cyan); font-weight: 600; }
   `],
 })
@@ -172,12 +195,17 @@ export class SettingsPrivacyPage implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly gamificationApi = inject(GamificationApi);
+  private readonly profileStore = inject(ProfileStore);
 
   readonly loading = signal(true);
   readonly errorMsg = signal('');
   readonly statusMessage = signal('');
   readonly confirmingErase = signal(false);
   readonly notice = signal<PrivacyNotice | null>(null);
+  readonly granted = signal<ReadonlySet<ConsentPurpose>>(new Set());
+  readonly savingPurpose = signal<ConsentPurpose | null>(null);
+  readonly consentMessage = signal('');
+  readonly dsar = signal<DsarRequest[]>([]);
   readonly leaderboardState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly showInLeaderboard = signal(true);
   readonly savingLeaderboard = signal(false);
@@ -234,7 +262,14 @@ export class SettingsPrivacyPage implements OnInit {
     this.loading.set(true);
     this.errorMsg.set('');
     try {
-      this.notice.set(await this.privacyApi.getNotice());
+      const [notice, status, dsar] = await Promise.all([
+        this.privacyApi.getNotice(),
+        this.privacyApi.consentStatus().catch(() => null),
+        this.privacyApi.listDsar().catch(() => []),
+      ]);
+      this.notice.set(notice);
+      this.granted.set(new Set(status?.granted ?? []));
+      this.dsar.set(dsar);
     } catch {
       this.errorMsg.set('No pudimos obtener el aviso de privacidad desde el servidor.');
     } finally {
@@ -277,12 +312,39 @@ export class SettingsPrivacyPage implements OnInit {
     this.statusMessage.set('');
   }
 
+  async togglePurpose(purpose: ConsentPurpose, input: HTMLInputElement): Promise<void> {
+    const grant = input.checked;
+    const notice = this.notice();
+    if (!notice) return;
+    this.savingPurpose.set(purpose);
+    try {
+      if (grant) {
+        await this.privacyApi.grantConsent(purpose, notice.policy_version);
+      } else {
+        await this.privacyApi.revokeConsent(purpose);
+      }
+      const next = new Set(this.granted());
+      if (grant) next.add(purpose);
+      else next.delete(purpose);
+      this.granted.set(next);
+      this.consentMessage.set(
+        grant ? 'Consentimiento registrado.' : 'Consentimiento retirado. Se aplica en todos los servicios en menos de un minuto.'
+      );
+    } catch {
+      input.checked = !grant;
+      this.consentMessage.set('No pudimos guardar el cambio. Intenta nuevamente.');
+    } finally {
+      this.savingPurpose.set(null);
+    }
+  }
+
   async confirmErase(): Promise<void> {
     this.confirmingErase.set(false);
     this.statusMessage.set('Procesando solicitud de supresión de cuenta...');
     try {
       await this.privacyApi.eraseMyAccount();
       this.statusMessage.set('Cuenta y perfil marcados para supresión conforme a ARCO/ARCOP.');
+      this.profileStore.clear();
       this.authService.clearSession();
       void this.router.navigateByUrl('/login');
     } catch {

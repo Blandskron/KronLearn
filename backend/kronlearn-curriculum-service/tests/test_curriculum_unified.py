@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import jwt
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
@@ -25,6 +26,29 @@ def _make_rsa_pair() -> tuple[str, str]:
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     ).decode("utf-8")
     return priv_pem, pub_pem
+
+
+@pytest.fixture(autouse=True)
+def _external_ai_allowed(monkeypatch):
+    """Sin learner-profile real en las pruebas: se asume consentimiento de IA externa salvo que una prueba lo cambie."""
+
+    from kronlearn_shared.privacy import ConsentChecker
+
+    async def _allowed(self, user_ref, purpose):
+        return True
+
+    # Se parchea la clase compartida para no importar la app antes de configurar el entorno.
+    monkeypatch.setattr(ConsentChecker, "has", _allowed)
+
+
+def serve_profile(monkeypatch, profile):
+    """Simula learner-profile: el diseño y la recalibración leen este perfil (no el del cuerpo)."""
+    import app.api.v1.curriculum as routes
+
+    async def _fetch(_token):
+        return profile
+
+    monkeypatch.setattr(routes, "fetch_learner_profile", _fetch)
 
 
 def _sign_token(priv_pem: str, user_ref: str = "user-55", groups: list[str] | None = None) -> str:
@@ -101,6 +125,7 @@ def test_curriculum_course_design_review_and_training(tmp_path, monkeypatch):
         assert client.get("/ready").status_code == 200
 
         # 1. Diseño completo de curso desde LearnerProfile (Motor Curricular)
+        serve_profile(monkeypatch, profile)
         r_design = client.post(
             "/api/v1/curriculum/courses/design",
             headers=headers,
@@ -289,6 +314,7 @@ def test_rbac_and_route_generate_contract_validation(tmp_path, monkeypatch):
                 ],
             },
         }
+        serve_profile(monkeypatch, LearnerProfile(**recal_payload["learner_profile"]))
         r_recal = client.post("/api/v1/curriculum/courses/recalibrate", headers=student_headers, json=recal_payload)
         assert r_recal.status_code == 201, r_recal.text
         recal_course = r_recal.json()
@@ -428,6 +454,7 @@ def test_pedagogical_coherence_fallback_and_recalibrate_accelerate(tmp_path, mon
                 ],
             },
         }
+        serve_profile(monkeypatch, LearnerProfile(**recal_acc["learner_profile"]))
         r_acc = client.post("/api/v1/curriculum/courses/recalibrate", headers=headers, json=recal_acc)
         assert r_acc.status_code == 201
         assert "nivel intermediate" in r_acc.json()["description"]
@@ -471,3 +498,79 @@ def test_review_levels_failure_and_training_edge_cases(tmp_path, monkeypatch):
         page = client.get("/api/v1/training/?limit=2&offset=1", headers=headers)
         assert page.status_code == 200
         assert len(page.json()) == 2
+
+
+def test_design_uses_server_profile_and_respects_external_ai_consent(tmp_path, monkeypatch):
+    """El cliente no puede imponer su perfil; sin consentimiento de IA externa se diseña en modo local."""
+    from fastapi import HTTPException
+
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {token}"}
+    server = LearnerProfile(
+        user_ref="user-55", target_topic="Bases de datos", learning_goals=["Modelar esquemas"], status="diagnosed"
+    )
+    serve_profile(monkeypatch, server)
+
+    import app.api.v1.curriculum as routes
+    from app.services.curriculum_service import CurriculumAIService
+
+    modes: list[bool] = []
+    original = CurriculumAIService._gateway
+
+    def _spy(external_allowed=True):
+        modes.append(external_allowed)
+        return original(external_allowed)
+
+    async def _denied(_user_ref):
+        return False
+
+    monkeypatch.setattr(CurriculumAIService, "_gateway", staticmethod(_spy))
+    monkeypatch.setattr(routes, "external_ai_allowed", _denied)
+
+    forged = server.model_copy(update={"target_topic": "Tema inventado", "user_ref": "otra"}).model_dump(mode="json")
+    with TestClient(app) as client:
+        r = client.post("/api/v1/curriculum/courses/design", headers=headers, json=forged)
+        assert r.status_code == 201, r.text
+        assert r.json()["topic"] == "Bases de datos" and r.json()["user_ref"] == "user-55"
+        assert modes and set(modes) == {False}
+
+        async def _missing(_token):
+            raise HTTPException(status_code=409, detail={"code": "profile_required", "message": "x"})
+
+        monkeypatch.setattr(routes, "fetch_learner_profile", _missing)
+        r = client.post("/api/v1/curriculum/courses/design", headers=headers, json={})
+        assert r.status_code == 409
+
+
+def test_fetch_learner_profile_maps_profile_service_answers(monkeypatch):
+    """404 → 409 profile_required; diagnóstico pendiente → 409; caído → 503; diagnosticado → perfil."""
+    import asyncio
+
+    from fastapi import HTTPException
+    from kronlearn_shared.http import InternalServiceClient, ServiceResult
+
+    from app.services import profile_source
+
+    answers: dict = {}
+
+    async def _get_json(self, url, *, token=None, api_key=None, default):
+        answers["url"] = url
+        return answers["result"]
+
+    monkeypatch.setattr(InternalServiceClient, "get_json", _get_json)
+    base = {"user_ref": "u1", "target_topic": "SQL", "learning_goals": ["x"]}
+
+    for result, expected in (
+        (ServiceResult(ok=False, data={}, status_code=404), 409),
+        (ServiceResult(ok=False, data={}, status_code=503, degraded=True), 503),
+        (ServiceResult(ok=True, data={**base, "status": "draft"}, status_code=200), 409),
+    ):
+        answers["result"] = result
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(profile_source.fetch_learner_profile("tok"))
+        assert exc.value.status_code == expected
+
+    answers["result"] = ServiceResult(ok=True, data={**base, "status": "diagnosed"}, status_code=200)
+    assert asyncio.run(profile_source.fetch_learner_profile("tok")).target_topic == "SQL"
+    assert answers["url"].endswith("/api/v1/profile/me")
+

@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.db import session as db_session
 from app.db.session import check_db_connection
 from app.repositories.curriculum_repo import QuickTrainingRepository
+from app.services import profile_source
 from app.services.curriculum_service import CurriculumAIService
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         yield
     finally:
         await CurriculumAIService.aclose_http_client()
+        await profile_source.aclose()
 
 
 app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0", lifespan=lifespan)

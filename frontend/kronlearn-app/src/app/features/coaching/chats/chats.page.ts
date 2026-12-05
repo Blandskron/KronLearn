@@ -1,3 +1,4 @@
+import { UserStore } from '../../../core/state/user.store';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -22,6 +23,7 @@ interface ChatMessage {
   imports: [CommonModule, FormsModule, HttpClientModule],
 })
 export class ChatsPage implements OnInit, OnDestroy {
+  private readonly userStore = inject(UserStore);
   private api = inject(CoachingApi);
   private route = inject(ActivatedRoute);
 
@@ -50,17 +52,8 @@ export class ChatsPage implements OnInit, OnDestroy {
     if (nameParam && nameParam.trim().length > 0) {
       this.userName.set(nameParam.trim());
     } else {
-      const profileRaw = localStorage.getItem('profile');
-      if (profileRaw) {
-        try {
-          const profile = JSON.parse(profileRaw);
-          this.userName.set(profile?.name || profile?.first_name || 'Usuario');
-        } catch {
-          this.userName.set('Usuario');
-        }
-      } else {
-        this.userName.set('Usuario');
-      }
+      // El nombre viene de la sesión; el perfil ya no se guarda en el navegador.
+      this.userName.set(this.userStore.user()?.username || 'Usuario');
     }
 
     this.bootstrapInit();

@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from kronlearn_shared.contracts import StudyEventContract, gamification_url
+from kronlearn_shared.contracts import StudyEventContract, gamification_url, profile_url
 from kronlearn_shared.http import InternalServiceClient, ServiceResult
 from kronlearn_shared.security import resolve_internal_api_key
 
@@ -34,8 +34,9 @@ class ServiceClients:
 
     @classmethod
     async def get_profile(cls, token: str) -> ServiceResult[dict[str, Any]]:
+        """Resumen mínimo del perfil (ProfileSummaryContract): tema, idioma, nivel, ritmo y estado."""
         settings = get_settings()
-        return await cls._client().get_json(f"{settings.PROFILE_URL}/api/v1/profile/me", token=token, default={})
+        return await cls._client().get_json(profile_url(settings.PROFILE_URL, "summary_me"), token=token, default={})
 
     @classmethod
     async def get_points_balance(cls, token: str) -> ServiceResult[dict[str, Any]]:

@@ -53,9 +53,10 @@ class CurriculumAIService:
             cls._http_client = None
 
     @staticmethod
-    def _gateway() -> LLMGateway:
+    def _gateway(external_allowed: bool = True) -> LLMGateway:
         settings = get_settings()
         return get_llm_gateway(
+            privacy_mode=None if external_allowed else "strict-local",
             primary_provider=settings.LLM_PROVIDER or None,
             primary_model=settings.LLM_MODEL or None,
             primary_base_url=settings.LLM_BASE_URL or None,
@@ -238,7 +239,12 @@ class CurriculumAIService:
 
     @classmethod
     async def design_course(
-        cls, db: Session, profile: LearnerProfile, title_override: str | None = None
+        cls,
+        db: Session,
+        profile: LearnerProfile,
+        title_override: str | None = None,
+        *,
+        external_allowed: bool = True,
     ) -> CourseBlueprint:
         trace_id = get_trace_id() or profile.trace_id
         messages = [
@@ -252,7 +258,7 @@ class CurriculumAIService:
             },
             {"role": "user", "content": profile.model_dump_json()},
         ]
-        blueprint = await cls._gateway().generate_structured(
+        blueprint = await cls._gateway(external_allowed).generate_structured(
             schema=CourseBlueprint,
             messages=messages,
             fallback_fn=lambda: cls._deterministic_blueprint(profile, trace_id),
@@ -289,7 +295,12 @@ class CurriculumAIService:
 
     @classmethod
     async def recalibrate_course(
-        cls, db: Session, profile: LearnerProfile, signal: EvaluationAndAdaptationSignal
+        cls,
+        db: Session,
+        profile: LearnerProfile,
+        signal: EvaluationAndAdaptationSignal,
+        *,
+        external_allowed: bool = True,
     ) -> CourseBlueprint:
         """Recalibra dinámicamente la ruta de aprendizaje a partir de una señal de Motor de Evaluación."""
         updated_profile = profile.model_copy(deep=True)
@@ -312,6 +323,7 @@ class CurriculumAIService:
             db,
             updated_profile,
             title_override=f"Ruta Recalibrada: {updated_profile.target_topic}",
+            external_allowed=external_allowed,
         )
 
     @classmethod

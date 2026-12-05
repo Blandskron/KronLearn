@@ -76,6 +76,12 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      APP_ENV: ${APP_ENV:-dev}
+      # Cifrado de nombre y país, y seudónimos de la auditoría (obligatorios en producción).
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-}
+      PII_PSEUDONYM_SALT: ${PII_PSEUDONYM_SALT:-}
+      PRIVACY_CONTROLLER_NAME: ${PRIVACY_CONTROLLER_NAME:-KronLearn}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
       # Destinos de la cascada ARCO (export/supresión) orquestada por profile.
       GAMIFICATION_URL: http://gamification:8002
       CURRICULUM_URL: http://curriculum:8007

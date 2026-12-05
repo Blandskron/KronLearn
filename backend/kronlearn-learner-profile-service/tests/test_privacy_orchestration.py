@@ -3,7 +3,7 @@
 import httpx
 from fastapi.testclient import TestClient
 
-INTERNAL_KEY = "ia-agent-secret"  # el mismo que configura _build_test_app
+INTERNAL_KEY = "profile:profile-secret"  # la clave propia de profile en _build_test_app
 
 
 def install_fake_services(monkeypatch, failing: set[str] | None = None, calls: list | None = None):
@@ -95,8 +95,10 @@ def test_partial_erasure_stays_pending_and_retry_completes_it(tmp_path, monkeypa
         dsar = client.get("/api/v1/privacy/dsar", headers={"Authorization": f"Bearer {token}"}).json()
         assert dsar[0]["status"] == "partial"
 
-        # El reintento exige clave interna.
+        # El reintento exige la clave de un servicio autorizado (ops o profile).
         assert client.post("/api/v1/privacy/internal/erasure/retry").status_code == 401
+        other = {"X-API-KEY": "coaching:coaching-secret"}
+        assert client.post("/api/v1/privacy/internal/erasure/retry", headers=other).status_code == 403
 
         # Gamificación sigue caída: queda pendiente.
         retry = client.post("/api/v1/privacy/internal/erasure/retry", headers={"X-API-KEY": INTERNAL_KEY}).json()
@@ -121,3 +123,32 @@ def test_export_reports_unavailable_services_as_partial(tmp_path, monkeypatch):
     assert body["unavailable_services"] == ["evaluation"]
     assert "evaluation" not in body["services"]
     assert dsar[0]["status"] == "partial"
+
+
+def test_erasure_removes_profile_data_from_outbox_but_keeps_its_own_record(tmp_path, monkeypatch):
+    app, token = _app(tmp_path, monkeypatch)
+    install_fake_services(monkeypatch)
+    import app.db.session as session_mod
+    from sqlalchemy import select
+
+    from app.models.profile import OutboxEventRecord
+
+    with session_mod.SessionLocal() as db:
+        db.add(OutboxEventRecord(event_type="profile.learner_profile_ready", aggregate_id="user-101",
+                                 payload={"age": 28, "interests": ["x"]}, status="pending"))
+        db.add(OutboxEventRecord(event_type="profile.learner_profile_ready", aggregate_id="otra-persona",
+                                 payload={"age": 40}, status="pending"))
+        db.commit()
+
+    with TestClient(app) as client:
+        assert client.delete("/api/v1/privacy/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+        # Las rutas de outbox genéricas ya no existen: nadie puede listar payloads ni cerrar eventos de supresión.
+        assert client.get("/api/v1/profile/outbox/pending", headers={"X-API-KEY": INTERNAL_KEY}).status_code in (404, 405)
+
+    with session_mod.SessionLocal() as db:
+        rows = {(e.aggregate_id, e.event_type) for e in db.scalars(select(OutboxEventRecord))}
+    assert rows == {
+        ("otra-persona", "profile.learner_profile_ready"),
+        ("user-101", "privacy.user_erasure_requested"),
+    }
+

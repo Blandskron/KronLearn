@@ -1,5 +1,43 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — learner-profile 3.0.0 (auditoría: ciclos 0–4)
+> Entregado sin ejecutar: las pruebas nuevas quedan para correrse en Docker y CI. **Requiere aprobación humana** para aplicar la migración `0015_profile_status_outbox` en producción (borra los eventos `profile.*` del outbox).
+
+### Decisiones aplicadas
+- **Menores:** no hay flujo de autorización parental; menores de `MIN_AGE` (14) no pueden crear perfil y reciben un mensaje claro. Se retira el token parental y su secreto por defecto.
+- **Edad:** obligatoria para verificar la edad mínima, pero solo se guarda el tramo (`age_band`).
+- **Outbox y `update-from-ia`:** se retiran (sin consumidores). curriculum lee el perfil en el servidor.
+- **Propósitos:** `educational_profiling` obligatorio para personalizar; `ai_external_processing` y `affective_coaching` opcionales.
+
+### learner-profile
+- Seguridad y datos: errores `ErrorResponse` con `detail.code`, `/docs` ocultos en producción, `APP_ENV` (acepta `ENV`), validación de `INTERNAL_API_KEYS`, `PII_ENCRYPTION_KEY` y `PII_PSEUDONYM_SALT` en producción, permisos por servicio (`require_service`) en rutas internas.
+- Supresión: borra también los eventos de outbox con datos del usuario. Exportación con nombre y país descifrados, consentimientos y solicitudes.
+- Perfil: `status` (`draft`/`diagnosed`), 3 escenarios fijos (LLM o respaldo), respuestas completas y una sola vez, reinicio explícito (`restart=true`), `GET /profile/me/diagnostic` para retomar, `PATCH /profile/me` (rectificación) y `GET /profile/me/summary`.
+- Consentimientos: catálogo cerrado atado a la versión del aviso (hash del texto en la evidencia), sin duplicados, `GET /consents/status` y `GET /privacy/internal/consents/{user_ref}`; sin consentimiento de IA externa el diagnóstico usa solo modelos locales.
+- Auditoría en `privacy_audit_logs`, límites por usuario (`init`, escrituras, `export`) y métricas en `/metrics`.
+
+### kronlearn-shared 0.8.0
+- `ProfileSummaryContract`, `ConsentPurpose`, `ConsentStatusContract`, `PROFILE_ENDPOINTS`, `profile_url`; `LearnerProfile` 1.1 con `status`.
+- `kronlearn_shared.privacy.ConsentChecker` (caché de 60 s, fallo cerrado) y `privacy_mode` por llamada en el gateway LLM.
+
+### Consumidores
+- **curriculum:** diseño y recalibración con el perfil del servidor (el del cliente se ignora; 409 sin perfil o sin diagnóstico) y en modo local sin consentimiento de IA externa.
+- **coaching:** sin `affective_coaching` no detecta ni guarda el estado emocional; sin `ai_external_processing` responde con modelos locales.
+- **activities y challenges:** usan `GET /profile/me/summary` con `profile_url`.
+- **Frontend:** modelos y `ProfileApi` sobre el contrato real; `ProfileStore` (regla única de perfil completo, sin `localStorage`); onboarding rehecho en el Design System (etiquetas, consentimientos, edad mínima, errores visibles, reinicio confirmado); diagnóstico como `radiogroup` con progreso, volver atrás y foco gestionado; Privacidad y Preferencias con interruptores por propósito e historial ARCO; el perfil se limpia al cerrar sesión.
+- **docker-compose:** `APP_ENV`, `PII_ENCRYPTION_KEY`, `PII_PSEUDONYM_SALT` y datos del responsable en profile.
+
+### Pruebas
+- learner-profile: onboarding con consentimiento, edad mínima y validaciones, rectificación y resumen, catálogo y versiones de consentimientos, endpoint interno restringido, modo local de IA, límite de `init`, auditoría seudonimizada y métricas, cifrado y exportación, outbox tras la supresión y contrato del proveedor.
+- shared: contratos de perfil, `ConsentChecker` y `privacy_mode`. curriculum: perfil del servidor y consentimiento. coaching: sin consentimiento afectivo. db: migración `0015`.
+- Frontend: `ProfileStore`, `ProfileApi`, onboarding, diagnóstico, Privacidad y Preferencias; Playwright `e2e/profile-onboarding.spec.ts` con axe.
+
+### Ciclo 5 — cierre de pendientes
+- **Frontend:** se retira `perfil_segmento` de lista de cursos, niveles, workspace, dashboard y Mis certificaciones; `CursosApi.getCursos()` y `getPreguntas(nivelId)` ya no reciben segmento. Mis certificaciones deja de mostrar "Segmento: Alfa" y sigue encontrando certificados antiguos con el sufijo " - Alfa". Practicar un nivel retoma el onboarding si falta el perfil o el diagnóstico (`ProfileStore.pendingRoute`).
+- **learning-paths:** `segmento` en `GET /certificaciones` queda marcado como obsoleto en OpenAPI (no filtra).
+- **evaluation:** sin `ai_external_processing` la evaluación de entregas usa solo modelos locales (`ConsentChecker`, `PROFILE_URL`).
+- **Pruebas:** `preguntas.page.spec.ts` y prueba de modo local en evaluation.
+
 ## [Sin publicar] — Gamificación, Ciclo 5 (calidad continua y escalado)
 > Entregado sin ejecutar: las pruebas nuevas y los jobs de CI quedan para verificarse en Docker y en el primer PR.
 

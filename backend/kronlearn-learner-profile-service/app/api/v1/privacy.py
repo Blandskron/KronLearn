@@ -1,20 +1,25 @@
-"""Endpoints de Aviso de Privacidad y Registro de Consentimiento (ISO/IEC 29184 & TS 27560)."""
+"""Aviso de privacidad, consentimientos y derechos ARCO (acceso, portabilidad y supresión en cascada)."""
 
-import hashlib
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from kronlearn_shared.security import APIKeyValidator
+from fastapi import APIRouter, Depends, Path, Query, Response, status
+from kronlearn_shared.contracts import ConsentPurpose, ConsentStatusContract
+from kronlearn_shared.observability import get_trace_id
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import AuthUser, get_current_user
+from app.core.metrics import DSAR_REQUESTS
+from app.core.rate_limit import limit_export, limit_profile_writes
+from app.core.security import AuthUser, get_current_user, require_service
 from app.db.session import get_db
-from app.models.profile import ConsentRecord, DSARRequestRecord, LearnerProfileRecord, OutboxEventRecord
+from app.models.profile import DSARRequestRecord
+from app.repositories.profile_repo import ConsentRepository, DSARRepository, OutboxRepository, ProfileRepository
+from app.services.audit import audit
+from app.services.consent_service import ConsentService, notice
 from app.services.privacy_orchestrator import PrivacyOrchestrator
+from app.services.profile_service import ProfileAIService
 
 logger = logging.getLogger(__name__)
 
@@ -22,17 +27,14 @@ ERASURE_EVENT = "privacy.user_erasure_requested"
 
 router = APIRouter(prefix="/privacy", tags=["privacy-compliance"])
 
-POLICY_VERSION = "2026.12.1"
-
 
 class ConsentGrantRequest(BaseModel):
-    purpose: str = Field(..., min_length=3, max_length=64)
-    policy_version: str = Field(default=POLICY_VERSION, max_length=32)
-    legal_basis: str = Field(default="consent", max_length=64)
+    purpose: ConsentPurpose
+    policy_version: str = Field(..., max_length=32, description="Versión del aviso que el usuario leyó")
 
 
 class ConsentRevokeRequest(BaseModel):
-    purpose: str = Field(..., min_length=3, max_length=64)
+    purpose: ConsentPurpose
 
 
 class ConsentRecordOut(BaseModel):
@@ -46,58 +48,7 @@ class ConsentRecordOut(BaseModel):
     revoked_at: datetime | None
 
 
-@router.get("/notice")
-def get_privacy_notice() -> dict:
-    """Devuelve el aviso de privacidad versionado conforme a ISO/IEC 29184."""
-    return {
-        "policy_version": POLICY_VERSION,
-        "controller": "KronLearn Open Source Deployment",
-        "purposes": [
-            {
-                "id": "educational_profiling",
-                "title": "Perfilamiento cognitivo y personalización de rutas",
-                "legal_basis": "contract_or_consent",
-                "required": True,
-            },
-            {
-                "id": "ai_external_processing",
-                "title": "Procesamiento por proveedores LLM externos (con redacción PII)",
-                "legal_basis": "consent",
-                "required": False,
-            },
-            {
-                "id": "affective_coaching",
-                "title": "Acompañamiento conversacional y detección de fatiga",
-                "legal_basis": "explicit_consent",
-                "required": False,
-            },
-        ],
-        "rights": ["access", "rectification", "erasure", "opposition", "portability", "restriction"],
-    }
-
-
-@router.post("/consents", response_model=ConsentRecordOut, status_code=status.HTTP_201_CREATED)
-def grant_consent(
-    payload: ConsentGrantRequest,
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-):
-    now = datetime.now(timezone.utc)
-    raw_evidence = f"{user.user_ref}:{payload.purpose}:{payload.policy_version}:{now.isoformat()}"
-    evidence_hash = hashlib.sha256(raw_evidence.encode("utf-8")).hexdigest()
-
-    record = ConsentRecord(
-        user_ref=user.user_ref,
-        purpose=payload.purpose,
-        policy_version=payload.policy_version,
-        legal_basis=payload.legal_basis,
-        status="granted",
-        evidence_hash=evidence_hash,
-        granted_at=now,
-    )
-    db.add(record)
-    db.commit()
-    db.refresh(record)
+def _consent_out(record) -> ConsentRecordOut:
     return ConsentRecordOut(
         id=record.id,
         purpose=record.purpose,
@@ -110,155 +61,102 @@ def grant_consent(
     )
 
 
-@router.get("/consents", response_model=list[ConsentRecordOut])
-def list_consents(
+@router.get("/notice")
+def get_privacy_notice() -> dict:
+    """Aviso de privacidad vigente (versión, responsable, propósitos y derechos)."""
+    return notice()
+
+
+@router.post("/consents", response_model=ConsentRecordOut, status_code=status.HTTP_201_CREATED)
+def grant_consent(
+    payload: ConsentGrantRequest,
+    response: Response,
     db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(limit_profile_writes),
 ):
-    rows = db.scalars(
-        select(ConsentRecord)
-        .where(ConsentRecord.user_ref == user.user_ref)
-        .order_by(ConsentRecord.granted_at.desc())
-    ).all()
-    return [
-        ConsentRecordOut(
-            id=r.id,
-            purpose=r.purpose,
-            policy_version=r.policy_version,
-            legal_basis=r.legal_basis,
-            status=r.status,
-            evidence_hash=r.evidence_hash,
-            granted_at=r.granted_at,
-            revoked_at=r.revoked_at,
-        )
-        for r in rows
-    ]
+    """201 si se registra; 200 si ya estaba vigente (idempotente); 409 `policy_outdated` con un aviso viejo."""
+    record, created = ConsentService.grant(db, user.user_ref, payload.purpose, payload.policy_version)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return _consent_out(record)
+
+
+@router.get("/consents", response_model=list[ConsentRecordOut])
+def list_consents(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)):
+    return [_consent_out(r) for r in ConsentRepository.history(db, user.user_ref)]
+
+
+@router.get("/consents/status", response_model=ConsentStatusContract)
+def my_consent_status(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)):
+    """Propósitos vigentes para la versión actual del aviso (lo que la interfaz muestra como activado)."""
+    return ConsentService.status(db, user.user_ref)
 
 
 @router.post("/consents/revoke", response_model=ConsentRecordOut)
 def revoke_consent(
     payload: ConsentRevokeRequest,
     db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(limit_profile_writes),
 ):
-    active_records = db.scalars(
-        select(ConsentRecord)
-        .where(
-            ConsentRecord.user_ref == user.user_ref,
-            ConsentRecord.purpose == payload.purpose,
-            ConsentRecord.status == "granted",
-        )
-        .order_by(ConsentRecord.granted_at.desc())
-    ).all()
-    if not active_records:
-        raise HTTPException(status_code=404, detail="No active consent found for purpose")
+    """Los demás servicios dejan de tratar ese propósito en cuanto vence su caché (60 s)."""
+    return _consent_out(ConsentService.revoke(db, user.user_ref, payload.purpose))
 
-    now = datetime.now(timezone.utc)
-    for rec in active_records:
-        rec.status = "revoked"
-        rec.revoked_at = now
-    db.commit()
-    record = active_records[0]
-    db.refresh(record)
-    return ConsentRecordOut(
-        id=record.id,
-        purpose=record.purpose,
-        policy_version=record.policy_version,
-        legal_basis=record.legal_basis,
-        status=record.status,
-        evidence_hash=record.evidence_hash,
-        granted_at=record.granted_at,
-        revoked_at=record.revoked_at,
-    )
+
+@router.get("/internal/consents/{user_ref}", response_model=ConsentStatusContract)
+def consent_status_for_service(
+    user_ref: str = Path(..., min_length=1, max_length=128),
+    db: Session = Depends(get_db),
+    _caller: str = Depends(require_service(lambda: get_settings().consent_status_services)),
+):
+    """Para `kronlearn_shared.privacy.ConsentChecker` (solo servicios autorizados)."""
+    return ConsentService.status(db, user_ref)
 
 
 @router.get("/export")
-async def export_my_data(
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-) -> dict:
-    """Portabilidad ARCO/ARCOP: exporta perfil, consentimientos y los datos de cada servicio de dominio.
-
+async def export_my_data(db: Session = Depends(get_db), user: AuthUser = Depends(limit_export)) -> dict:
+    """Portabilidad: perfil (descifrado), consentimientos, solicitudes ARCO y una sección por servicio.
     Los servicios que no respondan figuran en ``unavailable_services`` y la solicitud queda ``partial``.
     """
     services = await PrivacyOrchestrator.export_all(user.user_ref)
     now = datetime.now(timezone.utc)
-    profile = db.scalar(select(LearnerProfileRecord).where(LearnerProfileRecord.user_ref == user.user_ref))
-    consents = db.scalars(
-        select(ConsentRecord).where(ConsentRecord.user_ref == user.user_ref)
-    ).all()
-
+    record = ProfileRepository.get_by_user_ref(db, user.user_ref)
+    status_value = "completed" if services.complete else "partial"
     dsar = DSARRequestRecord(
         user_ref=user.user_ref,
         request_type="export",
-        status="completed" if services.complete else "partial",
+        status=status_value,
         requested_at=now,
         completed_at=now if services.complete else None,
     )
     db.add(dsar)
+    audit(db, actor_ref=user.user_ref, action="dsar.export", resource_type="user_data")
     db.commit()
-
+    DSAR_REQUESTS.inc(request_type="export", status=status_value)
     return {
         "dsar_id": dsar.id,
         "exported_at": now.isoformat(),
         "user_ref": user.user_ref,
-        "profile": {
-            "id": profile.id,
-            "full_name": profile.full_name,
-            "country": profile.country,
-            "age": profile.age,
-            "age_band": profile.age_band,
-            "target_topic": profile.target_topic,
-            "prior_knowledge_level": profile.prior_knowledge_level,
-            "pace": profile.pace,
-            "profile_payload": profile.profile_payload,
-            "scenarios": [
-                {
-                    "id": s.id,
-                    "title": s.title,
-                    "selected_option": s.selected_option,
-                }
-                for s in profile.scenarios
-            ],
-        }
-        if profile
-        else None,
-        "consents": [
-            {
-                "id": c.id,
-                "purpose": c.purpose,
-                "policy_version": c.policy_version,
-                "status": c.status,
-                "granted_at": c.granted_at.isoformat(),
-                "revoked_at": c.revoked_at.isoformat() if c.revoked_at else None,
-            }
-            for c in consents
-        ],
+        "profile": ProfileAIService.personal_data(record) if record else None,
+        "consents": [_consent_out(c).model_dump(mode="json") for c in ConsentRepository.history(db, user.user_ref)],
+        "dsar_requests": [_dsar_out(r) for r in DSARRepository.for_user(db, user.user_ref)],
         "services": services.ok,
         "unavailable_services": sorted(services.failed),
     }
 
 
+def _dsar_out(r: DSARRequestRecord) -> dict:
+    return {
+        "id": r.id,
+        "request_type": r.request_type,
+        "status": r.status,
+        "requested_at": r.requested_at.isoformat(),
+        "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+    }
+
+
 @router.get("/dsar")
-def list_dsar_requests(
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-) -> list[dict]:
-    rows = db.scalars(
-        select(DSARRequestRecord)
-        .where(DSARRequestRecord.user_ref == user.user_ref)
-        .order_by(DSARRequestRecord.requested_at.desc())
-    ).all()
-    return [
-        {
-            "id": r.id,
-            "request_type": r.request_type,
-            "status": r.status,
-            "requested_at": r.requested_at.isoformat(),
-            "completed_at": r.completed_at.isoformat() if r.completed_at else None,
-        }
-        for r in rows
-    ]
+def list_dsar_requests(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)) -> list[dict]:
+    return [_dsar_out(r) for r in DSARRepository.for_user(db, user.user_ref)]
 
 
 @router.delete("/me")
@@ -266,53 +164,41 @@ async def delete_my_profile_and_request_erasure(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Derecho de Supresión: elimina perfil y escenarios, revoca consentimientos y propaga el borrado.
-
-    Pide la supresión a cada servicio de dominio. Si alguno falla, la solicitud queda ``partial`` y el
-    evento outbox queda ``pending`` con los servicios faltantes, para reintentarlo con
-    ``POST /privacy/internal/erasure/retry`` aunque la cuenta ya no exista.
+    """Supresión: borra perfil, escenarios y eventos con datos del usuario, revoca consentimientos y propaga
+    el borrado a cada servicio. Si alguno falla, la solicitud queda ``partial`` y el evento ``pending`` con los
+    servicios faltantes, para reintentarlo con ``POST /privacy/internal/erasure/retry``.
     """
     services = await PrivacyOrchestrator.erase_all(user.user_ref)
     now = datetime.now(timezone.utc)
-    profile = db.scalar(select(LearnerProfileRecord).where(LearnerProfileRecord.user_ref == user.user_ref))
-    deleted_profile = False
-    if profile:
-        db.delete(profile)
-        deleted_profile = True
-
-    active_consents = db.scalars(
-        select(ConsentRecord).where(
-            ConsentRecord.user_ref == user.user_ref,
-            ConsentRecord.status == "granted",
-        )
-    ).all()
-    for c in active_consents:
-        c.status = "revoked"
-        c.revoked_at = now
-
+    deleted_profile = ProfileRepository.delete_for_user(db, user.user_ref)
+    OutboxRepository.delete_user_payloads(db, user.user_ref)
+    ConsentService.revoke_all(db, user.user_ref)
+    status_value = "completed" if services.complete else "partial"
     dsar = DSARRequestRecord(
         user_ref=user.user_ref,
         request_type="delete",
-        status="completed" if services.complete else "partial",
+        status=status_value,
         requested_at=now,
         completed_at=now if services.complete else None,
     )
     db.add(dsar)
     db.flush()
-    db.add(
-        OutboxEventRecord(
-            event_type=ERASURE_EVENT,
-            aggregate_id=user.user_ref,
-            payload={
-                "user_ref": user.user_ref,
-                "dsar_id": dsar.id,
-                "requested_at": now.isoformat(),
-                "pending_services": sorted(services.failed),
-            },
-            status="processed" if services.complete else "pending",
-        )
+    OutboxRepository.add(
+        db,
+        event_type=ERASURE_EVENT,
+        aggregate_id=user.user_ref,
+        payload={
+            "user_ref": user.user_ref,
+            "dsar_id": dsar.id,
+            "requested_at": now.isoformat(),
+            "pending_services": sorted(services.failed),
+        },
+        status="processed" if services.complete else "pending",
+        trace_id=get_trace_id(),
     )
+    audit(db, actor_ref=user.user_ref, action="dsar.erasure", resource_type="user_data")
     db.commit()
+    DSAR_REQUESTS.inc(request_type="delete", status=status_value)
     return {
         "status": "erased" if services.complete else "partial",
         "dsar_id": dsar.id,
@@ -326,20 +212,13 @@ async def delete_my_profile_and_request_erasure(
 async def retry_pending_erasures(
     limit: int = Query(default=50, ge=1, le=500),
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    _caller: str = Depends(require_service(lambda: get_settings().erasure_retry_services)),
 ) -> dict:
-    """Reintenta supresiones parciales (X-API-KEY; para un job programado u operación manual).
-
-    Solo vuelve a llamar a los servicios que quedaron pendientes. Cuando todos responden, la solicitud
-    DSAR pasa a ``completed`` y el evento a ``processed``.
+    """Reintenta supresiones parciales (job programado u operación manual, solo servicios autorizados).
+    Solo vuelve a llamar a los servicios pendientes; cuando todos responden, la solicitud pasa a
+    ``completed`` y el evento a ``processed``.
     """
-    APIKeyValidator(get_settings().INTERNAL_API_KEYS).verify_service(x_api_key)
-    events = db.scalars(
-        select(OutboxEventRecord)
-        .where(OutboxEventRecord.event_type == ERASURE_EVENT, OutboxEventRecord.status == "pending")
-        .order_by(OutboxEventRecord.created_at)
-        .limit(limit)
-    ).all()
+    events = OutboxRepository.pending(db, event_type=ERASURE_EVENT, limit=limit)
     completed = still_pending = 0
     for event in events:
         pending = set(event.payload.get("pending_services") or [])
@@ -354,6 +233,7 @@ async def retry_pending_erasures(
         if dsar:
             dsar.status = "completed"
             dsar.completed_at = datetime.now(timezone.utc)
+            DSAR_REQUESTS.inc(request_type="delete", status="completed")
         completed += 1
     db.commit()
     if still_pending:

@@ -1,67 +1,30 @@
-"""Repositorio de Perfiles Universales, Escenarios Diagnósticos y Outbox."""
+"""Repositorios de perfiles, escenarios diagnósticos, consentimientos, solicitudes ARCO y auditoría."""
 
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.profile import (
+    ConsentRecord,
     DiagnosticScenarioRecord,
+    DSARRequestRecord,
     LearnerProfileRecord,
     OutboxEventRecord,
+    PrivacyAuditLogRecord,
 )
 
 
 class ProfileRepository:
     @staticmethod
     def get_by_user_ref(db: Session, user_ref: str) -> LearnerProfileRecord | None:
-        return (
-            db.query(LearnerProfileRecord)
+        return db.scalar(
+            select(LearnerProfileRecord)
             .options(joinedload(LearnerProfileRecord.scenarios))
-            .filter(LearnerProfileRecord.user_ref == user_ref)
-            .first()
+            .where(LearnerProfileRecord.user_ref == user_ref)
         )
 
     @staticmethod
-    def upsert_profile_with_scenarios(
-        db: Session,
-        user_ref: str,
-        full_name: str | None,
-        country: str | None,
-        age: int | None,
-        age_band: str,
-        target_topic: str,
-        prior_knowledge_level: str,
-        pace: str,
-        profile_payload: dict,
-        scenarios_data: list[dict],
-    ) -> LearnerProfileRecord:
-        existing = ProfileRepository.get_by_user_ref(db, user_ref)
-        if existing:
-            existing.full_name = full_name or existing.full_name
-            existing.country = country or existing.country
-            existing.age = age
-            existing.age_band = age_band
-            existing.target_topic = target_topic
-            existing.prior_knowledge_level = prior_knowledge_level
-            existing.pace = pace
-            existing.profile_payload = profile_payload
-            existing.scenarios.clear()
-            db.flush()
-            record = existing
-        else:
-            record = LearnerProfileRecord(
-                user_ref=user_ref,
-                full_name=full_name,
-                country=country,
-                age=age,
-                age_band=age_band,
-                target_topic=target_topic,
-                prior_knowledge_level=prior_knowledge_level,
-                pace=pace,
-                language=str(profile_payload.get("language") or "es")[:16],
-                profile_payload=profile_payload,
-            )
-            db.add(record)
-            db.flush()
-
+    def replace_scenarios(record: LearnerProfileRecord, scenarios_data: list[dict]) -> None:
+        record.scenarios.clear()
         for idx, sc in enumerate(scenarios_data, start=1):
             record.scenarios.append(
                 DiagnosticScenarioRecord(
@@ -73,47 +36,87 @@ class ProfileRepository:
                     option_c=sc["option_c"],
                 )
             )
+
+    @staticmethod
+    def add(db: Session, record: LearnerProfileRecord) -> LearnerProfileRecord:
+        db.add(record)
         db.flush()
         return record
 
     @staticmethod
-    def update_profile_and_emit_outbox(
-        db: Session,
-        record: LearnerProfileRecord,
-        event_type: str,
-        trace_id: str | None,
-        outbox_payload: dict,
-    ) -> OutboxEventRecord:
+    def delete_for_user(db: Session, user_ref: str) -> bool:
+        record = db.scalar(select(LearnerProfileRecord).where(LearnerProfileRecord.user_ref == user_ref))
+        if record is None:
+            return False
+        db.delete(record)
+        return True
+
+
+class OutboxRepository:
+    @staticmethod
+    def add(db: Session, *, event_type: str, aggregate_id: str, payload: dict, status: str, trace_id: str | None):
         event = OutboxEventRecord(
-            event_type=event_type,
-            aggregate_id=record.user_ref,
-            trace_id=trace_id,
-            payload=outbox_payload,
-            status="pending",
+            event_type=event_type, aggregate_id=aggregate_id, payload=payload, status=status, trace_id=trace_id
         )
         db.add(event)
-        db.commit()
-        db.refresh(record)
-        db.refresh(event)
         return event
 
     @staticmethod
-    def list_pending_outbox(db: Session, limit: int = 50, offset: int = 0) -> list[OutboxEventRecord]:
-        return (
-            db.query(OutboxEventRecord)
-            .filter(OutboxEventRecord.status == "pending")
-            .order_by(OutboxEventRecord.created_at.asc())
-            .offset(offset)
-            .limit(limit)
-            .all()
+    def pending(db: Session, *, event_type: str, limit: int) -> list[OutboxEventRecord]:
+        return list(
+            db.scalars(
+                select(OutboxEventRecord)
+                .where(OutboxEventRecord.event_type == event_type, OutboxEventRecord.status == "pending")
+                .order_by(OutboxEventRecord.created_at)
+                .limit(limit)
+            )
         )
 
     @staticmethod
-    def ack_outbox_event(db: Session, event_id: str, new_status: str = "processed") -> OutboxEventRecord | None:
-        event = db.query(OutboxEventRecord).filter(OutboxEventRecord.id == event_id).first()
-        if not event:
-            return None
-        event.status = new_status
-        db.commit()
-        db.refresh(event)
-        return event
+    def delete_user_payloads(db: Session, user_ref: str, *, keep_prefix: str = "privacy.") -> int:
+        """Borra eventos con datos del usuario; conserva los de privacidad (registran la propia solicitud)."""
+        return db.execute(
+            delete(OutboxEventRecord).where(
+                OutboxEventRecord.aggregate_id == user_ref,
+                OutboxEventRecord.event_type.not_like(f"{keep_prefix}%"),
+            )
+        ).rowcount
+
+
+class ConsentRepository:
+    @staticmethod
+    def active(db: Session, user_ref: str, *, policy_version: str | None = None) -> list[ConsentRecord]:
+        query = select(ConsentRecord).where(ConsentRecord.user_ref == user_ref, ConsentRecord.status == "granted")
+        if policy_version is not None:
+            query = query.where(ConsentRecord.policy_version == policy_version)
+        return list(db.scalars(query.order_by(ConsentRecord.granted_at.desc())))
+
+    @staticmethod
+    def history(db: Session, user_ref: str) -> list[ConsentRecord]:
+        return list(
+            db.scalars(
+                select(ConsentRecord).where(ConsentRecord.user_ref == user_ref).order_by(ConsentRecord.granted_at.desc())
+            )
+        )
+
+
+class DSARRepository:
+    @staticmethod
+    def for_user(db: Session, user_ref: str) -> list[DSARRequestRecord]:
+        return list(
+            db.scalars(
+                select(DSARRequestRecord)
+                .where(DSARRequestRecord.user_ref == user_ref)
+                .order_by(DSARRequestRecord.requested_at.desc())
+            )
+        )
+
+
+class AuditRepository:
+    @staticmethod
+    def add(db: Session, *, actor_ref_hash: str, action: str, resource_type: str, trace_id: str | None) -> None:
+        db.add(
+            PrivacyAuditLogRecord(
+                actor_ref_hash=actor_ref_hash, action=action, resource_type=resource_type, trace_id=trace_id
+            )
+        )

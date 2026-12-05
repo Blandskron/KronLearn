@@ -1,4 +1,6 @@
 from functools import lru_cache
+
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,12 +11,35 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "KronLearn-Core-Profile-Service"
     API_V1_PREFIX: str = "/api/v1"
-    ENV: str = "dev"
+    # `APP_ENV` como en el resto del ecosistema; `ENV` se acepta una versión por compatibilidad.
+    APP_ENV: str = Field(default="dev", validation_alias=AliasChoices("APP_ENV", "ENV"))
 
     DATABASE_URL: str = "sqlite:///./profile.db"
     JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
     INTERNAL_API_KEYS: str = ""
+    # Solo se validan aquí; FieldEncryptor y pseudonymize_ref los leen del entorno.
+    PII_ENCRYPTION_KEY: str = ""
+    PII_PSEUDONYM_SALT: str = ""
+
+    # Servicios que pueden consultar consentimientos y quién puede reintentar supresiones.
+    CONSENT_STATUS_ALLOWED_SERVICES: str = "coaching,curriculum,evaluation,activities,challenges,levels,gamification"
+    ERASURE_RETRY_ALLOWED_SERVICES: str = "ops,profile"
+
+    # Edad mínima para crear un perfil sin intervención de un adulto (Ley 21.719: 14 años).
+    MIN_AGE: int = Field(default=14, ge=5, le=18)
+
+    # Aviso de privacidad: el responsable y su contacto dependen del despliegue.
+    PRIVACY_CONTROLLER_NAME: str = "KronLearn"
+    PRIVACY_CONTACT_EMAIL: str = ""
+
+    # Límites por usuario (ventana deslizante en memoria, por réplica). 0 desactiva.
+    RATE_LIMIT_PROFILE_INIT_PER_HOUR: int = Field(default=5, ge=0, le=1000)
+    RATE_LIMIT_PROFILE_WRITES_PER_MINUTE: int = Field(default=30, ge=0, le=10_000)
+    RATE_LIMIT_EXPORT_PER_HOUR: int = Field(default=3, ge=0, le=1000)
+
+    # Si se define, GET /metrics exige `Authorization: Bearer <token>`.
+    METRICS_TOKEN: str = ""
 
     # Servicios de dominio a los que se propagan exportación y supresión (DSAR / ARCO).
     GAMIFICATION_URL: str = "http://gamification:8002"
@@ -35,6 +60,35 @@ class Settings(BaseSettings):
     LLM_FALLBACK_CHAIN: str = "groq,ollama,deterministic"
     LLM_TEMPERATURE: float = 0.5
     LLM_MAX_TOKENS: int = 1000
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.strip().lower() in {"prod", "production"}
+
+    @staticmethod
+    def _split(value: str) -> frozenset[str]:
+        return frozenset(v.strip() for v in value.split(",") if v.strip())
+
+    @property
+    def consent_status_services(self) -> frozenset[str]:
+        return self._split(self.CONSENT_STATUS_ALLOWED_SERVICES)
+
+    @property
+    def erasure_retry_services(self) -> frozenset[str]:
+        return self._split(self.ERASURE_RETRY_ALLOWED_SERVICES)
+
+    @model_validator(mode="after")
+    def _require_secrets_in_production(self) -> "Settings":
+        if not self.is_production:
+            return self
+        missing = [
+            name
+            for name in ("INTERNAL_API_KEYS", "PII_ENCRYPTION_KEY", "PII_PSEUDONYM_SALT")
+            if not getattr(self, name).strip()
+        ]
+        if missing:
+            raise ValueError(f"En producción faltan variables obligatorias: {', '.join(missing)}")
+        return self
 
 
 @lru_cache

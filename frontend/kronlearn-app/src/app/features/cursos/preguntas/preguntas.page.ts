@@ -3,9 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CursosApi, Pregunta } from '../cursos.api';
-import { ProfileApi } from '../../profile/profile.api';
+import { ProfileStore } from '../../profile/profile.store';
 import { tokenStore } from '../../../core/auth/token.store';
-import { Profile } from '../../profile/models';
 import { FeedbackModalComponent, FeedbackData } from '../components/feedback-modal/feedback-modal.component';
 import { ToastService } from '../../../shared/services/toast.service';
 import { AppEventsService } from '../../../core/state/app-events.service';
@@ -20,7 +19,7 @@ import { AppEventsService } from '../../../core/state/app-events.service';
 })
 export class PreguntasPage implements OnInit {
   private cursosApi = inject(CursosApi);
-  private profileApi = inject(ProfileApi);
+  private profileStore = inject(ProfileStore);
   private route = inject(ActivatedRoute);
   public router = inject(Router);
   private tokens = tokenStore();
@@ -32,7 +31,6 @@ export class PreguntasPage implements OnInit {
   respuestas = signal<Record<string, string>>({});
   cargando = signal<boolean>(true);
   enviando = signal<boolean>(false); // 🟢 NUEVO ESTADO DE CARGA AL ENVIAR
-  segmento = signal<string | null>(null);
   indiceActual = signal<number>(0);
   mostrarIdea = signal<boolean>(false);
 
@@ -57,27 +55,20 @@ export class PreguntasPage implements OnInit {
       return;
     }
 
-    this.profileApi.getMyProfile().subscribe({
-      next: async (profile: Profile) => {
-        const segmentLower = (profile?.segment || 'alfa').toLowerCase();
-        this.segmento.set(segmentLower);
-
-        await this.cargarPreguntas(segmentLower);
-      },
-      error: (err: any) => {
-        console.error('❌ Error al obtener perfil:', err);
-        this.router.navigate(['/profile/init']);
-      },
+    // Sin perfil o con el diagnóstico pendiente, se retoma el onboarding antes de practicar.
+    void this.profileStore.pendingRoute().then((route) => {
+      if (route) this.router.navigate([route]);
+      else void this.cargarPreguntas();
     });
   }
 
-  private async cargarPreguntas(segmento: string) {
+  private async cargarPreguntas() {
     const nivelId = this.nivelId();
     if (!nivelId) return;
 
     try {
       this.cargando.set(true);
-      const preguntas = await this.cursosApi.getPreguntas(nivelId, segmento);
+      const preguntas = await this.cursosApi.getPreguntas(nivelId);
       this.preguntas.set(preguntas);
     } catch (err) {
       console.error('❌ Error al cargar preguntas:', err);

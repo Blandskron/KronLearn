@@ -343,8 +343,7 @@ export class CourseWorkspacePage implements OnInit {
     this.errorMsg.set('');
     try {
       const idParam = this.route.snapshot.paramMap.get('id');
-      const segment = this.storage.getLocal('perfil_segmento') || 'alfa';
-      const cursos = await this.api.getCursos(segment);
+      const cursos = await this.api.getCursos();
       const selected =
         (idParam ? cursos.find((c) => String(c.id) === String(idParam)) : cursos[0]) || null;
       this.curso.set(selected);

@@ -1,6 +1,6 @@
 """Rutas REST v1 para KRONLEARN-LEVELS-SERVICE."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from kronlearn_shared.contracts import CourseBlueprint
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -50,11 +50,11 @@ def get_my_courses(db: Session = Depends(get_db), user: AuthUser = Depends(get_c
 
 @router.get("/certificaciones")
 def list_certifications_compat(
-    segmento: str = "alfa",
+    segmento: str = Query("alfa", deprecated=True, max_length=16),
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    """Compatibilidad con clientes que consultan certificaciones por segmento."""
+    """Cursos del estudiante con sus niveles. `segmento` es heredado: no filtra y solo se devuelve tal cual."""
     trees = LevelsService.list_user_courses_tree(db, user.user_ref)
     certificaciones = [
         {

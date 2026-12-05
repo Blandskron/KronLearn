@@ -16,6 +16,7 @@ import {
   UpdateProfileDto,
 } from '../../features/auth/models';
 import { StorageUtil } from '../../utils/storage';
+import { ProfileStore } from '../../features/profile/profile.store';
 import { UserStore } from '../state/user.store';
 import { tokenStore } from './token.store';
 
@@ -23,6 +24,7 @@ import { tokenStore } from './token.store';
 export class AuthService {
   private readonly store = tokenStore();
   private readonly userStore = inject(UserStore);
+  private readonly profileStore = inject(ProfileStore);
   private readonly api = inject(AuthApi);
   private readonly router = inject(Router);
   private refreshInFlight$: Observable<RefreshResponse> | null = null;
@@ -121,6 +123,7 @@ export class AuthService {
   clearSession() {
     this.store.clear();
     this.userStore.clear();
+    this.profileStore.clear();
     StorageUtil.clearSession();
     StorageUtil.clearLocal();
   }

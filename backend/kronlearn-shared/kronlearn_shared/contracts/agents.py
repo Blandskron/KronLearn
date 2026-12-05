@@ -58,6 +58,9 @@ class LearnerProfile(KronLearnBaseModel):
     language: str = Field(default="es", min_length=2, max_length=10)
     cognitive_profile: CognitiveProfile = Field(default_factory=CognitiveProfile)
     emotional_baseline: EmotionalBaseline = Field(default_factory=EmotionalBaseline)
+    # 1.1: `draft` hasta responder el diagnóstico; `diagnosed` después. Por defecto `diagnosed` para que los
+    # perfiles que construyen otros servicios (por ejemplo, rutas sin diagnóstico) sigan validando.
+    status: Literal["draft", "diagnosed"] = "diagnosed"
     updated_at: datetime = Field(default_factory=utc_now)
 
 

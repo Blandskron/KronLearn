@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from kronlearn_shared.contracts import CourseBlueprint, LearnerProfile
+from kronlearn_shared.contracts import CourseBlueprint, EvaluationAndAdaptationSignal, LearnerProfile
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -41,6 +41,13 @@ class GenerateRouteRequest(BaseModel):
     prior_knowledge_level: Literal["none", "beginner", "intermediate", "advanced"] = "beginner"
     pace: Literal["relaxed", "moderate", "intensive"] = "moderate"
     language: str = Field(default="es", min_length=2, max_length=10)
+
+
+class CourseRecalibrationIn(BaseModel):
+    """`learner_profile` se acepta por compatibilidad pero se ignora: el perfil se lee de learner-profile."""
+
+    evaluation_signal: EvaluationAndAdaptationSignal
+    learner_profile: dict | None = None
 
 
 class QuickTrainingCreate(BaseModel):

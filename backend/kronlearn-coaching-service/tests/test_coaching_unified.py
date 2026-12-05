@@ -5,11 +5,26 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+
+
+@pytest.fixture(autouse=True)
+def consents(monkeypatch):
+    """learner-profile simulado: por defecto el usuario consintió todo; cada prueba puede cambiarlo."""
+    from kronlearn_shared.privacy import ConsentChecker
+
+    granted = {"purposes": frozenset({"educational_profiling", "ai_external_processing", "affective_coaching"})}
+
+    async def _granted(self, user_ref):
+        return granted["purposes"]
+
+    monkeypatch.setattr(ConsentChecker, "granted", _granted)
+    return granted
 
 def _make_rsa_and_token(user_ref: str = "user-33", username: str = "Marie Curie") -> tuple[str, str]:
     priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -178,3 +193,33 @@ def test_internal_privacy_export_and_erasure(tmp_path, monkeypatch):
         assert after["context"] is None and after["conversation"] == [] and after["interactions"] == []
         again = client.delete(f"{base}/erasure/user-33", headers=internal).json()
         assert set(again["deleted"].values()) == {0}
+
+
+def test_without_affective_consent_emotion_is_not_detected_nor_stored(tmp_path, monkeypatch, consents):
+    """Sin consentimiento afectivo el coach responde, pero no registra el estado emocional."""
+    consents["purposes"] = frozenset({"educational_profiling"})
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    from app.services.coaching_service import CoachingService
+
+    modes: list[bool] = []
+    original = CoachingService._gateway
+
+    def _spy(external_allowed=True):
+        modes.append(external_allowed)
+        return original(external_allowed)
+
+    monkeypatch.setattr(CoachingService, "_gateway", staticmethod(_spy))
+
+    with TestClient(app) as client:
+        client.post("/api/v1/chat/init", headers=headers, json={"topic": "Química"})
+        r = client.post("/api/v1/chat/continue", headers=headers, json={"message": "Me siento estresado"})
+        assert r.status_code == 200 and r.json()["emotion"] == "neutral"
+        exported = client.get(
+            "/api/v1/coaching/internal/privacy/export/user-33", headers={"X-API-KEY": "profile:coaching-secret"}
+        ).json()
+    assert exported["context"]["emotional_state"] == "neutral"
+    assert all(t["emotion"] in (None, "neutral") for t in exported["conversation"])
+    assert modes == [False]  # sin consentimiento de IA externa: solo modelos locales
+

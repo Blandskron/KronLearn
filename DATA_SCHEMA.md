@@ -11,7 +11,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 ### Núcleo Educativo Universal y Gobernanza IA
 | Tabla | Propósito |
 | --- | --- |
-| `learner_profiles` | Perfil cognitivo, temática objetivo, nivel previo, ritmo e idioma del estudiante. |
+| `learner_profiles` | Perfil cognitivo, temática objetivo, nivel previo, ritmo, idioma y estado del diagnóstico (`status`: `draft`/`diagnosed`, migración `0015`). Nombre y país cifrados; solo el tramo de edad. |
 | `diagnostic_scenarios` | Escenarios diagnósticos generados dinámicamente por perfil. |
 | `courses` | Cursos personalizados multi-temática con `parent_course_id` y `generation_metadata`. |
 | `course_modules` | Módulos ordenados dentro de cada curso. |
@@ -21,7 +21,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `course_activities` | Actividades adaptativas vinculadas a niveles y temáticas. |
 | `glossary_terms` | Glosario contextual por tema o curso. |
 | `ai_traces` | Trazabilidad técnica de latencia, tokens, modelo y validez de esquema. |
-| `outbox_events` | Outbox transaccional para orquestación asíncrona entre servicios. |
+| `outbox_events` | Eventos de privacidad (`privacy.user_erasure_requested`) con los servicios pendientes de una supresión. Los eventos `profile.*` se eliminaron en `0015` (no tenían consumidor). |
 | `ai_provider_configs` | Configuración dinámica de proveedores LLM (referenciando credenciales solo por nombre de variable de entorno). |
 | `consent_records` | Registro granular de consentimientos y revocaciones (ISO/IEC TS 27560:2023). |
 | `dsar_requests` | Trazabilidad de solicitudes ARCO/ARCOP (`export`, `delete`). |

@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -7,7 +6,7 @@ import { ToastService } from '../shared/services/toast.service';
 import { EvaluationApi } from '../features/evaluation/evaluation.api';
 import { CurriculumApi, CurriculumRecommendation } from '../features/curriculum/curriculum.api';
 import { UserStore } from '../core/state/user.store';
-import { ProfileApi } from '../features/profile/profile.api';
+import { ProfileStore } from '../features/profile/profile.store';
 import { CursosApi, Curso, Nivel } from '../features/cursos/cursos.api';
 import { ActivitiesApi, ProgressSummary } from '../features/cursos/activities.api';
 import { EntrenamientoApi, Competencia } from '../features/entrenamiento/entrenamiento.api';
@@ -26,14 +25,13 @@ import { AiDisclosureBadgeComponent } from '../design-system';
 export class DashboardPage implements OnInit {
   private evaluationApi = inject(EvaluationApi);
   private curriculumApi = inject(CurriculumApi);
-  private profileApi = inject(ProfileApi);
+  private profileStore = inject(ProfileStore);
   private toast = inject(ToastService);
   private router = inject(Router);
   private userStore = inject(UserStore);
   private cursosApi = inject(CursosApi);
   private activitiesApi = inject(ActivitiesApi);
   private entrenamientoApi = inject(EntrenamientoApi);
-  private destroyRef = inject(DestroyRef);
 
   loading = signal(true);
   aiLoading = signal(false);
@@ -65,7 +63,7 @@ export class DashboardPage implements OnInit {
   recommendations = signal<CurriculumRecommendation[]>([]);
 
   ngOnInit() {
-    this.checkProfileStatus();
+    void this.checkProfileStatus();
     // Dar tiempo para que el DOM se renderice antes de animar
     setTimeout(() => {
       void this.loadCursosProgreso();
@@ -82,32 +80,18 @@ export class DashboardPage implements OnInit {
     }
   }
 
-  /** 🔍 Verifica si el usuario tiene un perfil cognitivo */
-  private checkProfileStatus() {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('profile');
+  /** Envía al onboarding si el perfil no existe o falta el diagnóstico (regla única en ProfileStore). */
+  private async checkProfileStatus() {
+    const pending = await this.profileStore.pendingRoute();
+    if (pending) {
+      this.toast.info('Completa tu perfil para personalizar tu ruta.');
+      void this.router.navigateByUrl(pending);
+      return;
     }
-    this.profileApi.getMyProfile().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (profile) => {
-        const p = profile as { id?: number | string; profile_id?: string; segment?: string; target_topic?: string } | null;
-        if (p && (p.profile_id || p.id) && (p.target_topic || p.segment)) {
-          this.loading.set(false);
-        } else {
-          this.toast.info('Completa tu perfil cognitivo para continuar.');
-          this.router.navigateByUrl('/profile/init');
-        }
-      },
-      error: (err) => {
-        console.warn('🧠 No hay perfil creado → redirigiendo a Init');
-        if (err.status === 404 || err.error?.detail === 'Perfil no encontrado') {
-          this.router.navigateByUrl('/profile/init');
-        } else {
-          console.error('❌ Error al verificar perfil:', err);
-          this.loading.set(false);
-          this.toast.error('Error al consultar tu perfil.');
-        }
-      },
-    });
+    if (this.profileStore.state() === 'error') {
+      this.toast.error('No pudimos consultar tu perfil. Algunas recomendaciones pueden faltar.');
+    }
+    this.loading.set(false);
   }
 
   /** 🚀 Redirige al chat de COACHING */
@@ -128,9 +112,7 @@ export class DashboardPage implements OnInit {
   // ===========================================================
   private async loadCursosProgreso() {
     try {
-      const segmento =
-        localStorage.getItem('perfil_segmento')?.toLowerCase() || 'alfa';
-      const data = await this.cursosApi.getCursos(segmento);
+      const data = await this.cursosApi.getCursos();
 
       const cursosProcesados = data.map((c) => {
         const superado = c.niveles.length >= 10 && c.niveles.every((n) => n.superado);
@@ -220,11 +202,9 @@ export class DashboardPage implements OnInit {
       const userId = user?.username || 'demo-user';
 
       // Obtener cursos disponibles para mapear recomendaciones
-      const segmento =
-        (typeof window !== 'undefined' ? localStorage.getItem('perfil_segmento') : null)?.toLowerCase() || 'alfa';
       const cursosDisponibles = this.cursos().length > 0
         ? this.cursos()
-        : await this.cursosApi.getCursos(segmento);
+        : await this.cursosApi.getCursos();
 
       // Intentar obtener recomendaciones del backend
       try {

@@ -1,91 +1,133 @@
-import { Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
-import { ProfileApi } from '../profile.api';
-import { Scenario, AnswersPayload, AnswerItem } from '../models';
+import { firstValueFrom } from 'rxjs';
+import { KlAuthLayoutComponent, StateViewComponent } from '../../../design-system';
+import { DiagnosticOption, Scenario } from '../models';
+import { ProfileApi, profileErrorCode } from '../profile.api';
+import { ProfileStore } from '../profile.store';
 
 @Component({
   standalone: true,
   selector: 'app-profile-detect',
-  imports: [CommonModule],
+  imports: [KlAuthLayoutComponent, StateViewComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './detect.page.html',
   styleUrls: ['./detect.page.css'],
-  providers: [ProfileApi],
 })
-export class DetectPage {
-  private api = inject(ProfileApi);
-  private router = inject(Router);
+export class DetectPage implements OnInit {
+  private readonly api = inject(ProfileApi);
+  private readonly store = inject(ProfileStore);
+  private readonly router = inject(Router);
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('questionHeading');
 
-  scenarios = signal<Scenario[]>([]);
-  currentIndex = signal(0);
-  answers = signal<AnswerItem[]>([]);
-  profileId = signal<number>(0);
-  isProcessing = signal(false);
+  readonly state = signal<'loading' | 'ready' | 'error'>('loading');
+  readonly scenarios = signal<Scenario[]>([]);
+  readonly index = signal(0);
+  readonly answers = signal<Record<string, DiagnosticOption>>({});
+  readonly submitting = signal(false);
+  readonly errorMessage = signal('');
 
-  ngOnInit() {
-    const profile = JSON.parse(localStorage.getItem('profile') || '{}');
-    const scenarios = JSON.parse(localStorage.getItem('scenarios') || '[]');
-    if (!Array.isArray(scenarios) || scenarios.length === 0) {
-      void this.router.navigateByUrl('/profile/init');
+  readonly current = computed(() => this.scenarios()[this.index()] ?? null);
+  readonly total = computed(() => this.scenarios().length);
+  readonly isLast = computed(() => this.index() === this.total() - 1);
+  readonly currentAnswer = computed(() => {
+    const scenario = this.current();
+    return scenario ? this.answers()[scenario.id] ?? null : null;
+  });
+  readonly progress = computed(() => (this.total() ? Math.round(((this.index() + 1) / this.total()) * 100) : 0));
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    this.state.set('loading');
+    try {
+      const diagnostic = await firstValueFrom(this.api.diagnostic());
+      if (diagnostic.status === 'diagnosed') {
+        await this.router.navigateByUrl('/dashboard');
+        return;
+      }
+      this.scenarios.set([...diagnostic.scenarios].sort((a, b) => a.order_index - b.order_index));
+      this.state.set('ready');
+    } catch (err) {
+      if (profileErrorCode(err) === 'profile_not_found') {
+        await this.router.navigateByUrl('/profile/init');
+        return;
+      }
+      this.state.set('error');
+    }
+  }
+
+  options(scenario: Scenario): { value: DiagnosticOption; text: string }[] {
+    return [
+      { value: 'A', text: scenario.option_a },
+      { value: 'B', text: scenario.option_b },
+      { value: 'C', text: scenario.option_c },
+    ];
+  }
+
+  choose(option: DiagnosticOption): void {
+    const scenario = this.current();
+    if (!scenario) return;
+    this.answers.update((prev) => ({ ...prev, [scenario.id]: option }));
+    this.errorMessage.set('');
+  }
+
+  back(): void {
+    if (this.index() === 0) return;
+    this.index.update((i) => i - 1);
+    this.focusQuestion();
+  }
+
+  next(): void {
+    if (!this.currentAnswer()) {
+      this.errorMessage.set('Elige una opción para continuar.');
       return;
     }
-    this.profileId.set(profile.id);
-    this.scenarios.set(scenarios);
+    if (this.isLast()) {
+      void this.submit();
+      return;
+    }
+    this.index.update((i) => i + 1);
+    this.focusQuestion();
   }
 
-  choose(option: 'option_a' | 'option_b' | 'option_c') {
-    if (this.isProcessing()) return; // bloquear clicks mientras procesa
-
-    const optionMap: Record<'option_a' | 'option_b' | 'option_c', 'A' | 'B' | 'C'> = {
-      option_a: 'A',
-      option_b: 'B',
-      option_c: 'C',
-    };
-    const current = this.scenarios()[this.currentIndex()];
-    this.answers.update((arr) => [
-      ...arr,
-      { scenario_id: current.id, selected_option: optionMap[option] },
-    ]);
-
-    if (this.currentIndex() < this.scenarios().length - 1) {
-      this.currentIndex.update((i) => i + 1);
-    } else {
-      this.finish();
+  private async submit(): Promise<void> {
+    this.submitting.set(true);
+    this.errorMessage.set('');
+    try {
+      const answers = this.scenarios().map((s) => ({ scenario_id: s.id, selected_option: this.answers()[s.id] }));
+      const feedback = await firstValueFrom(this.api.submitAnswers(answers));
+      this.store.setFeedback(feedback);
+      await this.router.navigateByUrl('/profile/finalize');
+    } catch (err) {
+      const code = profileErrorCode(err);
+      if (code === 'already_diagnosed') {
+        await this.router.navigateByUrl('/dashboard');
+        return;
+      }
+      this.errorMessage.set(
+        code === 'incomplete_diagnostic'
+          ? 'Falta responder alguna pregunta. Revísalas con "Anterior".'
+          : 'No pudimos guardar tus respuestas. Inténtalo de nuevo; no se perdieron.'
+      );
+    } finally {
+      this.submitting.set(false);
     }
   }
 
-  finish() {
-    this.isProcessing.set(true);
-
-    const payload: AnswersPayload = {
-      profile_id: this.profileId(),
-      answers: this.answers() as AnswerItem[],
-    };
-
-    this.api.submitAnswers(payload).subscribe({
-      next: (res: {
-        feedback?: unknown;
-        diagnostic_summary?: string;
-        recommended_starting_focus?: string[];
-        learner_profile?: unknown;
-      }) => {
-        if (res.learner_profile) {
-          localStorage.setItem('profile', JSON.stringify(res.learner_profile));
-        }
-        localStorage.setItem(
-          'feedback',
-          JSON.stringify({
-            diagnostic_summary: res.diagnostic_summary ?? '',
-            recommended_starting_focus: res.recommended_starting_focus ?? [],
-            legacy: res.feedback ?? null,
-          })
-        );
-        this.router.navigateByUrl('/profile/finalize');
-      },
-      error: (err) => {
-        console.error(err);
-        this.isProcessing.set(false);
-      },
-    });
+  /** Lleva el foco al enunciado de la nueva pregunta para que el lector de pantalla la anuncie. */
+  private focusQuestion(): void {
+    queueMicrotask(() => this.heading()?.nativeElement.focus());
   }
 }

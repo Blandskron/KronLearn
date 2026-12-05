@@ -9,6 +9,17 @@ from kronlearn_shared.contracts.activities import (
     GlossaryBatchSyncIn,
     GlossarySyncItem,
 )
+from kronlearn_shared.contracts.profile import (
+    CONSENT_PURPOSES,
+    PROFILE_CONTRACT_VERSION,
+    PROFILE_ENDPOINTS,
+    REQUIRED_CONSENT_PURPOSES,
+    ConsentPurpose,
+    ConsentStatusContract,
+    ProfileStatusLiteral,
+    ProfileSummaryContract,
+    profile_url,
+)
 from kronlearn_shared.contracts.agents import (
     ActivitySpec,
     CognitiveProfile,
@@ -70,6 +81,15 @@ from kronlearn_shared.contracts.challenges import (
 )
 
 __all__ = [
+    "CONSENT_PURPOSES",
+    "PROFILE_CONTRACT_VERSION",
+    "PROFILE_ENDPOINTS",
+    "REQUIRED_CONSENT_PURPOSES",
+    "ConsentPurpose",
+    "ConsentStatusContract",
+    "ProfileStatusLiteral",
+    "ProfileSummaryContract",
+    "profile_url",
     "GAMIFICATION_ENDPOINTS",
     "gamification_url",
     "MAX_INTERNAL_POINTS_PER_AWARD",

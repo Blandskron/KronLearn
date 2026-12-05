@@ -10,7 +10,7 @@ from typing import Callable, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from kronlearn_shared.ai.config import AIRoutingConfig
-from kronlearn_shared.ai.privacy import PIIRedactor
+from kronlearn_shared.ai.privacy import PIIRedactor, PrivacyMode
 from kronlearn_shared.ai.providers import LLMResponse, ProviderError, build_provider
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.orchestration import AITraceEntry
@@ -152,8 +152,12 @@ def get_llm_gateway(
     fallback_chain: str | None = None,
     temperature: float = 0.4,
     max_tokens: int = 1200,
+    privacy_mode: PrivacyMode | None = None,
 ) -> LLMGateway:
-    """Retorna una instancia reutilizable de LLMGateway por configuración para preservar trazas."""
+    """Retorna una instancia reutilizable de LLMGateway por configuración para preservar trazas.
+
+    ``privacy_mode="strict-local"`` excluye los proveedores externos (usuario sin consentimiento de IA externa).
+    """
     routing = AIRoutingConfig.from_env(
         primary_provider=primary_provider,
         primary_model=primary_model,
@@ -162,6 +166,7 @@ def get_llm_gateway(
         fallback_chain=fallback_chain,
         temperature=temperature,
         max_tokens=max_tokens,
+        privacy_mode=privacy_mode,
     )
     cache_key: tuple[object, ...] = (
         routing.privacy_mode,

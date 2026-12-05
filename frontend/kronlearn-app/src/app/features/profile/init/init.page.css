@@ -1,290 +1,88 @@
-/* === ESTRUCTURA GENERAL === */
-.auth-wrapper {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex: 1;
-  width: 100%;
-  min-height: calc(100vh - 64px);
-  padding: 2rem 1.5rem;
-  background: transparent;
-  font-family: var(--font-sans);
-  color: var(--text-primary);
-  box-sizing: border-box;
-}
+:host { display: block; }
 
-/* === CONTENEDOR PRINCIPAL === */
-.login-container {
-  width: 100%;
-  max-width: 480px;
-  padding: 2rem;
-  border-radius: var(--radius-xl);
-  background: var(--bg-glass);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-soft);
-  animation: fadeIn 0.6s ease-in-out;
-  box-sizing: border-box;
-}
-
-/* === TÍTULOS === */
-.login-title {
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: 2rem;
-  font-weight: 800;
-  color: var(--text-primary);
-  margin-bottom: 0.4rem;
-}
-
-.login-title .highlight {
-  background: var(--brand-gradient);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.login-subtitle {
-  text-align: center;
-  font-size: 1rem;
-  font-weight: 400;
-  color: var(--text-secondary);
-  margin-bottom: 1.5rem;
-}
-
-/* === FORMULARIO === */
-.form {
+.kl-onboarding {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-5);
 }
 
-.input-wrapper {
-  position: relative;
-  width: 100%;
-}
-
-.input-icon {
-  position: absolute;
-  top: 50%;
-  left: 0.7rem;
-  transform: translateY(-50%);
-  font-size: 1.2rem;
-  color: var(--text-muted);
-}
-
-input,
-select {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 0.85rem 1rem 0.85rem 2.6rem;
-  border-radius: var(--radius-md);
-  font-size: 1rem;
+.kl-onboarding__head h1 {
+  margin: 0;
+  font-size: var(--kl-text-2xl);
   color: var(--text-primary);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  transition: all var(--transition-fast);
 }
 
-select {
-  appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, #94a3b8 50%),
-    linear-gradient(135deg, #94a3b8 50%, transparent 50%);
-  background-position:
-    calc(100% - 20px) calc(1.2em),
-    calc(100% - 15px) calc(1.2em);
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
-  padding-right: 2.5rem;
+.kl-onboarding__step {
+  margin: 0 0 var(--space-2);
+  font-size: var(--kl-text-sm);
+  font-weight: 600;
+  color: var(--accent-primary);
 }
 
-input:focus,
-select:focus {
+.kl-onboarding__lead { margin: var(--space-2) 0 0; color: var(--text-secondary); }
+
+.kl-onboarding__form { display: flex; flex-direction: column; gap: var(--space-4); }
+
+.kl-onboarding__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+
+.kl-onboarding__form input[type='text'],
+.kl-onboarding__form input[type='number'],
+.kl-onboarding__form select {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.kl-onboarding__form input:focus-visible,
+.kl-onboarding__form select:focus-visible,
+.kl-check input:focus-visible {
   outline: none;
-  border-color: var(--kron-indigo);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+  box-shadow: var(--focus-ring);
 }
 
-.country-hint {
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  margin-bottom: 0.5rem;
-}
+.kl-onboarding__form [aria-invalid='true'] { border-color: var(--status-danger-text); }
 
-.error-message {
-  color: var(--danger-rose);
-  font-size: 0.85rem;
-  margin-top: -0.4rem;
-  font-weight: 500;
-}
-
-/* === BOTÓN === */
-button[type="submit"] {
-  margin-top: 0.5rem;
-  background: var(--brand-gradient);
-  color: #ffffff;
-  padding: 0.9rem;
-  border: none;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  font-weight: 700;
-  transition: all var(--transition-fast);
-  box-shadow: var(--shadow-glow);
-}
-
-button[type="submit"]:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-glow);
-}
-
-button[type="submit"]:disabled {
-  background: var(--bg-surface-elevated);
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-
-/* === ANIMACIONES Y LOADERS === */
-.processing-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--bg-canvas);
-  background-image: var(--mesh-gradient);
+.kl-consents {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  z-index: 999;
-  color: var(--text-primary);
-  animation: fadeInOverlay 0.6s ease-in forwards;
+  gap: var(--space-2);
 }
 
-@keyframes fadeInOverlay {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
-}
+.kl-consents legend { padding: 0 var(--space-2); font-weight: 700; color: var(--text-primary); }
 
-.neural-loader {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.8rem;
-  margin-bottom: 1.5rem;
-}
+.kl-check { display: flex; align-items: flex-start; gap: var(--space-3); color: var(--text-primary); cursor: pointer; }
 
-.neuron {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 16px #4ade80aa;
-  animation: pulse 1.2s ease-in-out infinite;
-}
+.kl-check input { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; accent-color: var(--accent-primary-solid); }
 
-.neuron:nth-child(2) { animation-delay: 0.15s; }
-.neuron:nth-child(3) { animation-delay: 0.3s; }
-.neuron:nth-child(4) { animation-delay: 0.45s; }
-.neuron:nth-child(5) { animation-delay: 0.6s; }
-.neuron:nth-child(6) { animation-delay: 0.75s; }
+.kl-check__desc { margin: 0 0 var(--space-2) calc(20px + var(--space-3)); font-size: var(--kl-text-sm); color: var(--text-secondary); }
 
-@keyframes pulse {
-  0%, 100% { transform: scale(1); opacity: 0.7; }
-  50% { transform: scale(1.8); opacity: 1; }
-}
+.kl-field-error { margin: 0 0 0 calc(20px + var(--space-3)); font-size: var(--kl-text-xs); color: var(--status-danger-text); }
 
-.preparing-text {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: #3b82f6;
-  margin-bottom: 0.5rem;
-}
+.kl-notice { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); }
+.kl-notice p { margin: 0 0 var(--space-2); }
+.kl-notice { background: var(--bg-surface-elevated); color: var(--text-primary); border-left: 4px solid; }
+.kl-notice--error { border-left-color: var(--status-danger); }
+.kl-notice--warning { border-left-color: var(--status-warning); }
 
-.hint {
-  font-size: 1rem;
-  color: #94a3b8;
-  max-width: 400px;
-  line-height: 1.5;
-}
-
-@keyframes fadePulse {
-  0% { opacity: 0.7; }
-  50% { opacity: 1; }
-  100% { opacity: 0.7; }
-}
-
-.hint, .preparing-text {
-  animation: fadePulse 2s ease-in-out infinite;
-}
-
-/* === RESPONSIVO MOBILE === */
-@media (max-width: 768px) {
-  .auth-wrapper {
-    padding: 0.5rem;
-  }
-
-  .login-container {
-    padding: 1.5rem;
-    max-width: 100%;
-  }
-
-  .login-title {
-    font-size: 1.75rem;
-  }
-
-  .login-subtitle {
-    font-size: 0.95rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .input-icon {
-    font-size: 1.1rem;
-    left: 0.75rem;
-  }
-
-  input,
-  select {
-    padding: 0.75rem 0.75rem 0.75rem 2.5rem;
-    font-size: 0.95rem;
-  }
-
-  button[type="submit"] {
-    padding: 0.85rem;
-    font-size: 0.95rem;
-  }
-
-  .preparing-text {
-    font-size: 1.2rem;
-  }
-
-  .hint {
-    font-size: 0.95rem;
-    max-width: 100%;
-  }
-}
+.kl-onboarding__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end; }
+.kl-onboarding__actions .btn { min-height: 44px; }
 
 @media (max-width: 480px) {
-  .login-container {
-    padding: 1.25rem;
-  }
-
-  .login-title {
-    font-size: 1.5rem;
-  }
-
-  .login-subtitle {
-    font-size: 0.9rem;
-  }
-
-  .preparing-text {
-    font-size: 1.1rem;
-  }
-
-  .hint {
-    font-size: 0.9rem;
-  }
+  .kl-onboarding__actions .btn { width: 100%; }
 }

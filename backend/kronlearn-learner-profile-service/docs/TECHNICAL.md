@@ -1,29 +1,52 @@
-# Documentación Técnica — `kronlearn-learner-profile-service`
+# Documentación Técnica — `kronlearn-learner-profile-service` (3.0.0)
+
+Dos responsabilidades: **perfilar al estudiante** (onboarding con diagnóstico) y **gobernar la privacidad** del ecosistema (aviso, consentimientos, auditoría y derechos ARCO en cascada).
 
 ## Endpoints
 
+Errores con el contrato compartido `ErrorResponse`; los de dominio llevan `detail.code`.
+
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/health`, `/ready` | Pública | Observabilidad |
-| `POST` | `/api/v1/profile/init` | JWT | Inicializa perfil universal y genera escenarios diagnósticos |
-| `POST` | `/api/v1/profile/answers` | JWT | Evalúa respuestas diagnósticas, actualiza `LearnerProfile` y emite evento Outbox |
-| `GET` | `/api/v1/profile/me` | JWT | Obtiene `LearnerProfile` vigente del usuario |
-| `PATCH` | `/api/v1/profile/update-from-ia` | `X-API-KEY` | Actualiza perfil desde señales adaptativas |
-| `GET` | `/api/v1/profile/outbox/pending` | `X-API-KEY` | Lista eventos Outbox pendientes |
-| `GET` | `/api/v1/privacy/notice` | Pública | Aviso de privacidad vigente |
-| `POST`/`GET` | `/api/v1/privacy/consents`, `POST /consents/revoke` | JWT | Consentimientos granulares |
-| `GET` | `/api/v1/privacy/export` | JWT | Exportación ARCO: perfil propio + una sección por servicio (`services`: gamification, curriculum, evaluation, coaching, activities, learning-paths, notifications); los que no respondan van en `unavailable_services` y el DSAR queda `partial` |
+| `GET` | `/health`, `/ready`, `/metrics` | Pública (`/metrics` con `METRICS_TOKEN` si se define; nginx no lo expone) | Observabilidad |
+| `POST` | `/api/v1/profile/init?restart=` | JWT | Crea el perfil (`draft`) y 3 escenarios. 403 `consent_required` sin consentimiento de perfilamiento; 403 `minimum_age` bajo `MIN_AGE`; 409 `profile_exists` si ya está diagnosticado y no se pide `restart=true`; 429 sobre `RATE_LIMIT_PROFILE_INIT_PER_HOUR` |
+| `GET` | `/api/v1/profile/me/diagnostic` | JWT | Escenarios pendientes para retomar el diagnóstico (vacío si ya está respondido) |
+| `POST` | `/api/v1/profile/answers` | JWT | Responde cada escenario una vez (422 `incomplete_diagnostic`); pasa a `diagnosed` (409 `already_diagnosed` si ya lo estaba) |
+| `GET` | `/api/v1/profile/me` | JWT | `LearnerProfile` 1.1 con `status`; sin edad exacta (`age` siempre `null`, solo `age_band`) |
+| `GET` | `/api/v1/profile/me/summary` | JWT | `ProfileSummaryContract` (tema, idioma, nivel, ritmo, estado) para activities y challenges |
+| `PATCH` | `/api/v1/profile/me` | JWT | Rectificación ARCO sin repetir el diagnóstico (campos desconocidos → 422) |
+| `GET` | `/api/v1/privacy/notice` | Pública | Aviso versionado (`POLICY_VERSION`), responsable configurable y propósitos con descripción |
+| `POST` | `/api/v1/privacy/consents` | JWT | Otorga un propósito del catálogo para la versión vigente: 201 nuevo, 200 si ya estaba, 409 `policy_outdated`, 422 propósito desconocido |
+| `GET` | `/api/v1/privacy/consents`, `/consents/status` | JWT | Historial y propósitos vigentes |
+| `POST` | `/api/v1/privacy/consents/revoke` | JWT | Revoca (404 `consent_not_found` si no había) |
+| `GET` | `/api/v1/privacy/internal/consents/{user_ref}` | `X-API-KEY` de `CONSENT_STATUS_ALLOWED_SERVICES` | `ConsentStatusContract` para `ConsentChecker` |
+| `GET` | `/api/v1/privacy/export` | JWT | Portabilidad: perfil (nombre y país descifrados), consentimientos, solicitudes y una sección por servicio. Límite `RATE_LIMIT_EXPORT_PER_HOUR` |
 | `GET` | `/api/v1/privacy/dsar` | JWT | Solicitudes ARCO del usuario |
-| `DELETE` | `/api/v1/privacy/me` | JWT | Supresión en cascada. Respuesta `{status: erased\|partial, dsar_id, deleted_profile, services: {nombre: erased\|pending}, outbox_event}` |
-| `POST` | `/api/v1/privacy/internal/erasure/retry?limit=50` | `X-API-KEY` | Reintenta los servicios pendientes de eventos `privacy.user_erasure_requested` y completa el DSAR cuando no queda ninguno |
+| `DELETE` | `/api/v1/privacy/me` | JWT | Supresión en cascada en 9 servicios; borra perfil, escenarios y eventos de outbox con datos del usuario |
+| `POST` | `/api/v1/privacy/internal/erasure/retry` | `X-API-KEY` de `ERASURE_RETRY_ALLOWED_SERVICES` | Reintenta supresiones parciales |
+
+Retirados en 3.0.0 (sin consumidores): `PATCH /profile/update-from-ia`, `GET /profile/outbox/pending`, `POST /profile/outbox/{id}/ack`.
+
+## Reglas
+- **Consentimiento:** catálogo cerrado `ConsentPurpose` (`educational_profiling` obligatorio; `ai_external_processing` y `affective_coaching` opcionales). Un consentimiento vale para la versión del aviso con que se otorgó; la evidencia incluye un hash del texto del aviso.
+- **IA externa:** sin `ai_external_processing`, el diagnóstico usa solo proveedores locales o el determinista (`privacy_mode="strict-local"`). curriculum y coaching aplican la misma regla con `kronlearn_shared.privacy.ConsentChecker`.
+- **Edad:** obligatoria para aplicar `MIN_AGE` (14 por defecto); se guarda solo `age_band`.
+- **Estado:** `draft` → `diagnosed`. La regla "perfil completo" es `status == "diagnosed"` en todo el ecosistema.
+- **Nombre y país** cifrados con `PII_ENCRYPTION_KEY`; la auditoría (`privacy_audit_logs`) guarda el actor seudonimizado con `PII_PSEUDONYM_SALT`.
 
 ## Orquestación de privacidad (`app/services/privacy_orchestrator.py`)
-- Destinos: gamification, curriculum, evaluation, coaching, activities, learning-paths y notifications (export + supresión), y challenges y certificates (supresión). Se llaman en paralelo con la entrada `profile:…` de `INTERNAL_API_KEYS`; sin ella todos quedan como fallidos.
-- La supresión reintenta una vez los errores transitorios (todos los destinos son idempotentes). Un destino que falla no bloquea a los demás: el perfil local se borra igual y el evento outbox guarda `pending_services`.
-- `ai_traces` y `user_course_progress` tienen `user_ref` pero ningún servicio las escribe ni las borra; `ai_traces` se purga por antigüedad con `retention_manager.py`.
-- Configuración: `GAMIFICATION_URL`, `CURRICULUM_URL`, `EVALUATION_URL`, `CHALLENGES_URL`, `CERTIFICATES_URL`, `COACHING_URL`, `ACTIVITIES_URL`, `LEARNING_PATHS_URL`, `NOTIFICATIONS_URL` (nombres del `docker-compose`) y `PRIVACY_HTTP_TIMEOUT_SECONDS` (10).
+- Destinos: gamification, curriculum, evaluation, coaching, activities, learning-paths y notifications (export + supresión), y challenges y certificates (supresión), en paralelo con la clave `profile:…`.
+- Un destino que falla no bloquea a los demás; el evento `privacy.user_erasure_requested` guarda `pending_services` para el reintento.
+- `ai_traces` y `user_course_progress` no tienen servicio dueño; `ai_traces` se purga por antigüedad.
+
+## Configuración
+`APP_ENV` (acepta `ENV` una versión), `INTERNAL_API_KEYS`, `PII_ENCRYPTION_KEY`, `PII_PSEUDONYM_SALT` (las tres obligatorias en producción), `MIN_AGE`, `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL`, `CONSENT_STATUS_ALLOWED_SERVICES`, `ERASURE_RETRY_ALLOWED_SERVICES`, `RATE_LIMIT_PROFILE_INIT_PER_HOUR` (5), `RATE_LIMIT_PROFILE_WRITES_PER_MINUTE` (30), `RATE_LIMIT_EXPORT_PER_HOUR` (3), `METRICS_TOKEN`, URLs de la cascada y `LLM_*`.
+
+## Métricas
+`kronlearn_profile_started_total{llm_mode,restart}`, `kronlearn_profile_diagnosed_total`, `kronlearn_profile_rectified_total`, `kronlearn_profile_consent_changes_total{purpose,action}`, `kronlearn_profile_dsar_requests_total{request_type,status}`. El cociente entre iniciados y diagnosticados es el embudo del onboarding.
 
 ## Modelos de Datos (`app/models/profile.py`)
-- `LearnerProfileRecord` (`learner_profiles`)
+- `LearnerProfileRecord` (`learner_profiles`, con `status` desde la migración `0015`)
 - `DiagnosticScenarioRecord` (`diagnostic_scenarios`)
-- `OutboxEventRecord` (`outbox_events`)
+- `OutboxEventRecord` (`outbox_events`, solo eventos `privacy.*`)
+- `ConsentRecord` (`consent_records`), `DSARRequestRecord` (`dsar_requests`), `PrivacyAuditLogRecord` (`privacy_audit_logs`)

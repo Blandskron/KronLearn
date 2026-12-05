@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 import jwt
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
@@ -10,6 +11,20 @@ from kronlearn_shared.contracts import RubricCriterion, RubricLevel, RubricSpec
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
+
+@pytest.fixture(autouse=True)
+def consents(monkeypatch):
+    """learner-profile simulado: por defecto el estudiante consintió todo; cada prueba puede cambiarlo."""
+    from kronlearn_shared.privacy import ConsentChecker
+
+    granted = {"purposes": frozenset({"educational_profiling", "ai_external_processing", "affective_coaching"})}
+
+    async def _granted(self, user_ref):
+        return granted["purposes"]
+
+    monkeypatch.setattr(ConsentChecker, "granted", _granted)
+    return granted
 
 
 def _make_rsa_pair() -> tuple[str, str]:
@@ -454,3 +469,31 @@ def test_forum_wildcard_escaping_and_pagination_edge_cases(tmp_path, monkeypatch
         r_cur = client.get("/api/v1/forum/current?topic=100%25%20%C3%89tica_IA", headers=headers)
         assert r_cur.status_code == 200
         assert r_cur.json()["topic"] == "100% Ética_IA"
+
+
+def test_submission_stays_local_without_external_ai_consent(tmp_path, monkeypatch, consents):
+    """Sin `ai_external_processing` la entrega del estudiante se evalúa solo con modelos locales."""
+    app, token, _ = _build_test_app(tmp_path, monkeypatch)
+    from app.services.ai_evaluator import EvaluationAIService
+
+    modes: list[bool] = []
+    original = EvaluationAIService._gateway
+
+    def _spy(external_allowed: bool = True):
+        modes.append(external_allowed)
+        return original(external_allowed)
+
+    monkeypatch.setattr(EvaluationAIService, "_gateway", staticmethod(_spy))
+    body = {
+        "course_id": "c",
+        "module_id": "m",
+        "level_id": "l",
+        "topic": "SQL",
+        "submission_text": " ".join(["consulta"] * 30),
+    }
+    with TestClient(app) as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.post("/api/v1/evaluation/evaluate-rubric", headers=headers, json=body).status_code == 201
+        consents["purposes"] = frozenset({"educational_profiling"})
+        assert client.post("/api/v1/evaluation/evaluate-rubric", headers=headers, json=body).status_code == 201
+    assert modes == [True, False]

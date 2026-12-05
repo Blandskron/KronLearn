@@ -4,16 +4,35 @@ import { firstValueFrom } from 'rxjs';
 import { ENV_SERVICES } from '../config/environment.token';
 import { environment } from '../../../environments/environment';
 
+/** Catálogo cerrado de propósitos (kronlearn_shared.contracts.ConsentPurpose). */
+export type ConsentPurpose = 'educational_profiling' | 'ai_external_processing' | 'affective_coaching';
+
 export interface PrivacyNotice {
   policy_version: string;
   controller: string;
+  contact_email: string | null;
   purposes: Array<{
-    id: string;
+    id: ConsentPurpose;
     title: string;
+    description: string;
     legal_basis: string;
     required: boolean;
   }>;
   rights: string[];
+}
+
+export interface ConsentStatus {
+  user_ref: string;
+  policy_version: string;
+  granted: ConsentPurpose[];
+}
+
+export interface DsarRequest {
+  id: string;
+  request_type: 'export' | 'delete';
+  status: 'completed' | 'partial';
+  requested_at: string;
+  completed_at: string | null;
 }
 
 export interface ConsentRecordDto {
@@ -40,7 +59,15 @@ export class PrivacyApiService {
     return await firstValueFrom(this.http.get<PrivacyNotice>(`${this.profileBase}/notice`));
   }
 
-  async grantConsent(purpose: string, policyVersion: string): Promise<ConsentRecordDto> {
+  async consentStatus(): Promise<ConsentStatus> {
+    return await firstValueFrom(this.http.get<ConsentStatus>(`${this.profileBase}/consents/status`));
+  }
+
+  async listDsar(): Promise<DsarRequest[]> {
+    return await firstValueFrom(this.http.get<DsarRequest[]>(`${this.profileBase}/dsar`));
+  }
+
+  async grantConsent(purpose: ConsentPurpose, policyVersion: string): Promise<ConsentRecordDto> {
     return await firstValueFrom(
       this.http.post<ConsentRecordDto>(
         `${this.profileBase}/consents`,
@@ -50,7 +77,7 @@ export class PrivacyApiService {
     );
   }
 
-  async revokeConsent(purpose: string): Promise<ConsentRecordDto> {
+  async revokeConsent(purpose: ConsentPurpose): Promise<ConsentRecordDto> {
     return await firstValueFrom(
       this.http.post<ConsentRecordDto>(
         `${this.profileBase}/consents/revoke`,

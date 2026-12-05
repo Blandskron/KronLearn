@@ -4,6 +4,8 @@ import logging
 
 from fastapi import HTTPException, status
 from kronlearn_shared.ai import AIRoutingConfig, LLMGateway
+from kronlearn_shared.privacy import ConsentChecker
+from kronlearn_shared.security import resolve_internal_api_key
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -23,10 +25,17 @@ from app.schemas.coaching import (
 
 logger = logging.getLogger(__name__)
 
+# Sin `affective_coaching` no se detecta ni se guarda el estado emocional; sin `ai_external_processing`
+# las respuestas se generan solo con modelos locales. Revocar surte efecto en <= 60 s (caché).
+CONSENTS = ConsentChecker(
+    profile_base_url=lambda: get_settings().PROFILE_URL,
+    api_key=lambda: resolve_internal_api_key(get_settings().INTERNAL_API_KEYS, "coaching") or None,
+)
+
 
 class CoachingService:
     @staticmethod
-    def _gateway() -> LLMGateway:
+    def _gateway(external_allowed: bool = True) -> LLMGateway:
         settings = get_settings()
         routing = AIRoutingConfig.from_env(
             primary_provider=settings.LLM_PROVIDER or None,
@@ -36,6 +45,7 @@ class CoachingService:
             fallback_chain=settings.LLM_FALLBACK_CHAIN or None,
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=settings.LLM_MAX_TOKENS,
+            privacy_mode=None if external_allowed else "strict-local",
         )
         return LLMGateway(routing=routing)
 
@@ -87,7 +97,10 @@ class CoachingService:
     @classmethod
     async def continue_chat(cls, db: Session, user_ref: str, req: ChatContinueRequest) -> ChatResponse:
         ctx, _ = CoachingRepository.get_or_create_context(db, user_ref, topic=req.topic)
+        consents = await CONSENTS.granted(user_ref)
         emotion, key_points = cls._detect_emotion_and_keypoints(req.message, ctx.current_topic)
+        if "affective_coaching" not in consents:
+            emotion = "neutral"
 
         CoachingRepository.append_turn_and_update_context(
             db, ctx, role="user", content=req.message, emotion=emotion, key_points=key_points
@@ -113,7 +126,7 @@ class CoachingService:
                 "Sigamos consolidando tu avance paso a paso."
             )
 
-        llm_resp = await cls._gateway().generate_text(
+        llm_resp = await cls._gateway("ai_external_processing" in consents).generate_text(
             messages=messages,
             fallback_fn=_fallback_reply,
             capability="coaching_chat",

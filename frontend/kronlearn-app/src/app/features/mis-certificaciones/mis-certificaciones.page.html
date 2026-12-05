@@ -86,7 +86,6 @@
               <h3 class="cert-name">{{ cert.nombre }}</h3>
               <p class="cert-description">{{ cert.descripcion }}</p>
               <div class="cert-meta">
-                <span class="cert-segment">📍 Segmento: {{ cert.segmento | titlecase }}</span>
                 <span class="cert-levels">📋 {{ getNivelCompletados(cert) }}/{{ cert.niveles.length }} niveles completados</span>
               </div>
             </div>

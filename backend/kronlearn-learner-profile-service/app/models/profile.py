@@ -30,6 +30,8 @@ class LearnerProfileRecord(Base):
     prior_knowledge_level: Mapped[str] = mapped_column(String(32), nullable=False, default="beginner")
     pace: Mapped[str] = mapped_column(String(32), nullable=False, default="moderate")
     language: Mapped[str] = mapped_column(String(16), nullable=False, default="es")
+    # draft: perfil creado, diagnóstico pendiente; diagnosed: diagnóstico respondido (migración 0015).
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft", server_default="draft")
     profile_payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -101,3 +103,17 @@ class DSARRequestRecord(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PrivacyAuditLogRecord(Base):
+    """Auditoría de privacidad sin PII en claro: el actor se guarda seudonimizado (migración 0006)."""
+
+    __tablename__ = "privacy_audit_logs"
+    __table_args__ = (Index("idx_privacy_audit_action", "action", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    actor_ref_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)

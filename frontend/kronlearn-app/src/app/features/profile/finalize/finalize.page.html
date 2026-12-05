@@ -1,42 +1,41 @@
 <kl-auth-layout backRoute="/dashboard" backLabel="Ir al Dashboard">
-  <section class="kl-finalize-wrap">
+  <section class="kl-finalize-wrap" aria-labelledby="finalize-title">
+    <p class="kl-finalize-step">Paso 3 de 3</p>
     <kl-bento-card
-      title="Diagnóstico Completado"
-      [subtitle]="'Ruta preparada para: ' + profile().target_topic"
+      title="Diagnóstico completado"
+      [subtitle]="'Ruta preparada para: ' + (profile()?.target_topic ?? '')"
       [glass]="true"
     >
       <div class="kl-finalize-hero">
-        <kl-icon name="kroni-celebrating" category="mascot" [size]="96" [decorative]="false" label="Mascota Kroni celebrando" />
+        <kl-icon name="kroni-celebrating" category="mascot" [size]="96" [decorative]="true" />
         <div class="kl-finalize-badges">
-          <kl-badge tone="indigo">Nivel: {{ profile().prior_knowledge_level }}</kl-badge>
-          <kl-badge tone="cyan">Ritmo: {{ profile().pace }}</kl-badge>
-          <kl-badge tone="emerald">Idioma: {{ profile().language | uppercase }}</kl-badge>
+          <kl-badge tone="indigo">Nivel: {{ level() }}</kl-badge>
+          <kl-badge tone="cyan">Ritmo: {{ pace() }}</kl-badge>
+          <kl-badge tone="emerald">Idioma: {{ (profile()?.language ?? '').toUpperCase() }}</kl-badge>
         </div>
       </div>
 
       <div class="kl-finalize-summary">
-        <h3>Resumen de tu Perfil de Aprendizaje</h3>
-        <p>{{ feedback().diagnostic_summary }}</p>
+        <h2 id="finalize-title">Tu perfil de aprendizaje</h2>
+        <p>{{ summary() }}</p>
       </div>
 
-      @if (feedback().recommended_starting_focus.length > 0) {
+      @if (focus().length > 0) {
         <div class="kl-finalize-focus">
-          <h4>Focos Recomendados para Comenzar</h4>
+          <h3>Para empezar</h3>
           <ul>
-            @for (item of feedback().recommended_starting_focus; track item) {
+            @for (item of focus(); track item) {
               <li>{{ item }}</li>
             }
           </ul>
         </div>
       }
 
+      <p class="kl-finalize-note">Puedes corregir tu tema, nivel o ritmo cuando quieras desde tu perfil.</p>
+
       <div class="kl-finalize-actions">
-        <button type="button" class="btn btn-primary" (click)="goToDashboard()">
-          Ir a mi Dashboard
-        </button>
-        <button type="button" class="btn btn-secondary" (click)="startJourney()">
-          Explorar mis Cursos
-        </button>
+        <button type="button" class="btn btn-primary" (click)="goToDashboard()">Ir a mi Dashboard</button>
+        <button type="button" class="btn btn-secondary" (click)="startJourney()">Explorar mis cursos</button>
       </div>
     </kl-bento-card>
   </section>

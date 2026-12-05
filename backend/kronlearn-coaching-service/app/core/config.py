@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
     # Claves `servicio:secreto` aceptadas en los endpoints internos (exportación/supresión ARCO).
     INTERNAL_API_KEYS: str = ""
+    # Consentimientos (afectivo e IA externa) que se verifican en learner-profile.
+    PROFILE_URL: str = "http://profile:8001"
 
     LLM_PROVIDER: str = ""
     LLM_BASE_URL: str = ""

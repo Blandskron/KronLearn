@@ -1,138 +1,138 @@
-<div class="auth-page-shell">
-  <header class="kl-auth-topbar">
-    <a routerLink="/" class="kl-auth-brand">KRONLEARN</a>
-    <div class="kl-auth-actions">
-      <button
-        type="button"
-        class="btn btn-secondary kl-theme-btn"
-        (click)="theme.cycleMode()"
-        [attr.aria-label]="'Cambiar tema, actual: ' + theme.resolvedTheme()"
-        [title]="'Tema: ' + theme.resolvedTheme()"
-      >
-        <lucide-icon [img]="icons.SunMoon" [size]="16" />
-      </button>
-      <a routerLink="/" class="btn btn-secondary kl-back-link">
-        <lucide-icon [img]="icons.ArrowLeft" [size]="16" />
-        <span>Volver al inicio</span>
-      </a>
-    </div>
-  </header>
-
-<div class="auth-wrapper">
-  <!-- 🔍 Verificando perfil antes de mostrar formulario -->
-  <div *ngIf="checkingProfile()" class="processing-overlay">
-    <div class="neural-loader">
-      <div class="neuron" *ngFor="let n of [1,2,3,4,5,6]"></div>
-    </div>
-    <h2 class="preparing-text">🧭 Verificando tu perfil...</h2>
-    <p class="hint">Comprobando si ya existe un perfil registrado...</p>
-  </div>
-
-  <!-- 🧩 Formulario principal -->
-  <div class="login-container" *ngIf="!loading() && !checkingProfile(); else preparingTpl">
-    <h1 class="login-title">
-      <span class="highlight">🧠 Análisis Cognitivo</span>
-    </h1>
-    <p class="login-subtitle">
-      Cuéntanos qué deseas aprender hoy, tu nivel previo y tu ritmo preferido.
-    </p>
-
-    <form [formGroup]="form" (ngSubmit)="submit()" class="form">
-      <!-- Tema universal -->
-      <div class="input-wrapper">
-        <i class="input-icon">🎯</i>
-        <input
-          type="text"
-          formControlName="target_topic"
-          placeholder="¿Qué quieres aprender hoy? (ej. Python, Finanzas, Inglés)"
-        />
-      </div>
-      <div
-        class="error-message"
-        *ngIf="form.controls.target_topic.invalid && form.controls.target_topic.touched"
-      >
-        Indica una temática de al menos 2 caracteres.
-      </div>
-
-      <!-- Nivel previo -->
-      <div class="input-wrapper">
-        <i class="input-icon">📊</i>
-        <select formControlName="prior_knowledge_level" class="select-country">
-          <option value="none">Sin conocimientos previos</option>
-          <option value="beginner">Principiante</option>
-          <option value="intermediate">Intermedio</option>
-          <option value="advanced">Avanzado</option>
-        </select>
-      </div>
-
-      <!-- Ritmo -->
-      <div class="input-wrapper">
-        <i class="input-icon">⏱️</i>
-        <select formControlName="pace" class="select-country" aria-label="Ritmo de aprendizaje">
-          <option value="relaxed">Ritmo tranquilo</option>
-          <option value="moderate">Ritmo moderado</option>
-          <option value="intensive">Ritmo intensivo</option>
-        </select>
-      </div>
-
-      <!-- Idioma del curso -->
-      <div class="input-wrapper">
-        <i class="input-icon">🌐</i>
-        <select formControlName="language" class="select-country" aria-label="Idioma del curso">
-          <option *ngFor="let lang of languages" [value]="lang.code">{{ lang.label }}</option>
-        </select>
-      </div>
-      <!-- Edad -->
-      <div class="input-wrapper">
-        <i class="input-icon">🎂</i>
-        <input
-          type="number"
-          formControlName="age"
-          placeholder="Edad"
-          min="1"
-          max="120"
-        />
-      </div>
-      <div
-        class="error-message"
-        *ngIf="form.controls.age.invalid && form.controls.age.touched"
-      >
-        Ingresa una edad válida (1 a 120).
-      </div>
-
-      <!-- País -->
-      <div class="input-wrapper">
-        <i class="input-icon">🌍</i>
-        <select formControlName="country" class="select-country">
-          <option *ngFor="let c of latamCountries" [value]="c">{{ c }}</option>
-        </select>
-      </div>
-
-      <div class="country-hint">
-        <span *ngIf="detectingCountry()">Detectando país…</span>
-        <span *ngIf="!detectingCountry()">
-          País detectado: <strong>{{ detectedCountryName() }}</strong>.
-          Puedes cambiarlo si corresponde.
-        </span>
-      </div>
-
-      <button type="submit" [disabled]="loading() || detectingCountry()">
-        {{ loading() ? 'Creando perfil...' : 'Comenzar análisis' }}
-      </button>
-    </form>
-  </div>
-
-  <!-- 🧬 Loader al crear perfil -->
-  <ng-template #preparingTpl>
-    <div class="processing-overlay">
-      <div class="neural-loader">
-        <div class="neuron" *ngFor="let n of [1,2,3,4,5,6]"></div>
-      </div>
-      <h2 class="preparing-text">🧬 Preparando tu test cognitivo...</h2>
-      <p class="hint">
-        Analizando variables iniciales y generando escenarios personalizados…
+<kl-auth-layout>
+  <section class="kl-onboarding" aria-labelledby="init-title">
+    <header class="kl-onboarding__head">
+      <p class="kl-onboarding__step">Paso 1 de 3</p>
+      <h1 id="init-title">Cuéntanos qué quieres aprender</h1>
+      <p class="kl-onboarding__lead">
+        Con esto armamos un diagnóstico breve (3 preguntas) y personalizamos tu ruta. Puedes corregir estos datos
+        cuando quieras desde tu perfil.
       </p>
-    </div>
-  </ng-template>
-</div>
-</div>
+    </header>
+
+    @if (restartRequested()) {
+      <p class="kl-notice kl-notice--warning" role="note">
+        Estás reiniciando tu perfil: al terminar se reemplaza tu diagnóstico anterior.
+      </p>
+    }
+
+    @switch (noticeState()) {
+      @case ('loading') {
+        <kl-state-view state="loading" title="Preparando el formulario" />
+      }
+      @case ('error') {
+        <kl-state-view
+          state="error"
+          title="No pudimos cargar el aviso de privacidad"
+          message="Lo necesitamos para pedir tu consentimiento."
+          (retry)="loadNotice()"
+        />
+      }
+      @default {
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="kl-onboarding__form">
+          <kl-form-field label="¿Qué quieres aprender?" forId="topic" [required]="true"
+            hint="Por ejemplo: Python, finanzas personales, inglés para viajar." [error]="fieldError('target_topic')">
+            <input id="topic" type="text" formControlName="target_topic" autocomplete="off"
+              [attr.aria-invalid]="!!fieldError('target_topic')" required />
+          </kl-form-field>
+
+          <kl-form-field label="¿Para qué lo quieres aprender?" forId="goal"
+            hint="Opcional. Un objetivo concreto ayuda a enfocar tu ruta." [error]="fieldError('learning_goal')">
+            <input id="goal" type="text" formControlName="learning_goal" autocomplete="off" />
+          </kl-form-field>
+
+          <div class="kl-onboarding__row">
+            <kl-form-field label="Nivel actual" forId="level">
+              <select id="level" formControlName="prior_knowledge_level">
+                @for (level of levels; track level.value) {
+                  <option [value]="level.value">{{ level.label }}</option>
+                }
+              </select>
+            </kl-form-field>
+            <kl-form-field label="Ritmo" forId="pace">
+              <select id="pace" formControlName="pace">
+                @for (pace of paces; track pace.value) {
+                  <option [value]="pace.value">{{ pace.label }}</option>
+                }
+              </select>
+            </kl-form-field>
+          </div>
+
+          <div class="kl-onboarding__row">
+            <kl-form-field label="Edad" forId="age" [required]="true"
+              hint="Solo guardamos tu tramo de edad, no la edad exacta." [error]="fieldError('age')">
+              <input id="age" type="number" inputmode="numeric" min="5" max="120" formControlName="age"
+                [attr.aria-invalid]="!!fieldError('age')" required />
+            </kl-form-field>
+            <kl-form-field label="Idioma del curso" forId="language">
+              <select id="language" formControlName="language">
+                @for (lang of languages; track lang.code) {
+                  <option [value]="lang.code">{{ lang.label }}</option>
+                }
+              </select>
+            </kl-form-field>
+          </div>
+
+          <kl-form-field label="País" forId="country" hint="Opcional.">
+            <select id="country" formControlName="country">
+              <option value="">Prefiero no decirlo</option>
+              @for (country of countries; track country) {
+                <option [value]="country">{{ country }}</option>
+              }
+            </select>
+          </kl-form-field>
+
+          <fieldset class="kl-consents">
+            <legend>Tu privacidad</legend>
+            @if (requiredPurpose(); as purpose) {
+              <label class="kl-check">
+                <input type="checkbox" formControlName="consent_profiling" aria-describedby="consent-profiling-desc"
+                  [attr.aria-invalid]="!!consentError()" />
+                <span><strong>{{ purpose.title }}</strong> (necesario)</span>
+              </label>
+              <p id="consent-profiling-desc" class="kl-check__desc">{{ purpose.description }}</p>
+              @if (consentError(); as message) {
+                <p class="kl-field-error" role="alert">{{ message }}</p>
+              }
+            }
+            @for (purpose of optionalPurposes(); track purpose.id) {
+              <label class="kl-check">
+                <input type="checkbox" [formControlName]="'consent_' + purpose.id"
+                  [attr.aria-describedby]="'consent-desc-' + purpose.id" />
+                <span><strong>{{ purpose.title }}</strong> (opcional)</span>
+              </label>
+              <p [id]="'consent-desc-' + purpose.id" class="kl-check__desc">{{ purpose.description }}</p>
+            }
+            <p class="kl-check__desc">
+              Puedes cambiar estas opciones cuando quieras en Privacidad y Preferencias.
+              Responsable: {{ notice()?.controller }} · aviso {{ notice()?.policy_version }}.
+            </p>
+          </fieldset>
+
+          @if (errorMessage(); as message) {
+            <p class="kl-notice kl-notice--error" role="alert">{{ message }}</p>
+          }
+
+          @if (confirmRestart()) {
+            <div class="kl-notice kl-notice--warning" role="alertdialog" aria-labelledby="restart-title"
+              aria-describedby="restart-desc">
+              <p id="restart-title"><strong>Ya tienes un perfil</strong></p>
+              <p id="restart-desc">
+                Si continúas, se reemplaza tu diagnóstico. Para corregir solo algunos datos, hazlo desde tu perfil.
+              </p>
+              <div class="kl-onboarding__actions">
+                <button type="button" class="btn btn-secondary" (click)="confirmRestart.set(false)">Cancelar</button>
+                <button type="button" class="btn btn-primary" (click)="confirmAndRestart()">Reiniciar mi perfil</button>
+              </div>
+            </div>
+          }
+
+          <div class="kl-onboarding__actions">
+            <button type="submit" class="btn btn-primary" [disabled]="submitting()" [attr.aria-busy]="submitting()">
+              {{ submitting() ? 'Preparando tu diagnóstico…' : 'Continuar al diagnóstico' }}
+            </button>
+          </div>
+        </form>
+      }
+    }
+  </section>
+</kl-auth-layout>

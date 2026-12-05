@@ -177,11 +177,9 @@ export class CurriculumApi {
     );
   }
 
-  designCourse(learnerProfile: LearnerProfile): Observable<CourseBlueprint> {
-    return this.http.post<CourseBlueprint>(
-      `${this.endpoints.curriculum}/api/v1/curriculum/courses/design`,
-      learnerProfile
-    );
+  /** Diseña un curso con el perfil que guarda learner-profile (el servidor no acepta uno del cliente). */
+  designCourse(): Observable<CourseBlueprint> {
+    return this.http.post<CourseBlueprint>(`${this.endpoints.curriculum}/api/v1/curriculum/courses/design`, {});
   }
 
   recalibrateCourse(payload: RecalibrationRequest): Observable<CourseBlueprint> {

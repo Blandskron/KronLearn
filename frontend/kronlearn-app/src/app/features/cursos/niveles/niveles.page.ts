@@ -19,10 +19,7 @@ export class NivelesPage implements OnInit {
 
   async ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id');
-    const perfilSegmento =
-      (typeof window !== 'undefined' ? localStorage.getItem('perfil_segmento')?.toLowerCase() : null) || 'alfa';
-
-    const cursos = await this.api.getCursos(perfilSegmento);
+    const cursos = await this.api.getCursos();
     this.curso.set(cursos.find((c) => String(c.id) === String(id)) || null);
   }
 

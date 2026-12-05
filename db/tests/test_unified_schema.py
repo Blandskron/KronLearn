@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 14
-    assert revs[0].revision == "0014_gamification_privacy_abuse"
+    assert len(revs) == 15
+    assert revs[0].revision == "0015_profile_status_outbox"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -64,6 +64,12 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "ix_user_points_ranking" in points_indexes_up
     assert {"user_streaks", "user_study_days", "user_badges", "points_award_rejections"} <= tables_after_up
     assert "hidden_from_leaderboard" in {c["name"] for c in inspect(engine).get_columns("user_points")}
+
+    assert "status" in {c["name"] for c in inspect(engine).get_columns("learner_profiles")}
+
+    # Rollback de 0015: quita el estado del perfil
+    command.downgrade(cfg, "-1")
+    assert "status" not in {c["name"] for c in inspect(engine).get_columns("learner_profiles")}
 
     # Rollback de 0014: quita la preferencia y los rechazos, conserva saldos
     command.downgrade(cfg, "-1")
@@ -411,6 +417,7 @@ def test_offline_sql_export_covers_every_migration(monkeypatch):
     assert "CREATE INDEX IF NOT EXISTS ix_evaluations_course_id" in up
     assert "CREATE TABLE points_award_rejections" in up
     assert up.count("CREATE TABLE ") == 45  # 44 tablas + alembic_version
+    assert "UPDATE learner_profiles SET status = 'diagnosed'" in up
 
     down = run("downgrade", "head:base")
     assert "DROP TABLE points_award_rejections" in down

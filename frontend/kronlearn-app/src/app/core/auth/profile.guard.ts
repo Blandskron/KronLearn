@@ -1,36 +1,17 @@
-// src/app/core/auth/profile.guard.ts
-import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
-import { ProfileApi } from '../../features/profile/profile.api';
-import { of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { CanActivateFn, Router } from '@angular/router';
+import { ProfileStore } from '../../features/profile/profile.store';
 
 /**
- * ProfileGuard
- * -------------
- * Si el perfil existe -> redirige a dashboard
- * Si no existe (404) -> permite pasar al flujo de creación (init)
- * No verifica token: eso ya lo garantiza AuthGuard en el árbol de rutas.
+ * Protege /profile/init: si el perfil ya está diagnosticado lleva al dashboard y, si falta responder el
+ * diagnóstico, lo retoma. Sin perfil (o si el servicio falla) deja entrar al formulario.
+ * La regla "perfil completo" vive solo en ProfileStore.
  */
-export const ProfileGuard: CanActivateFn = () => {
+export const ProfileGuard: CanActivateFn = async (_route, state) => {
   const router = inject(Router);
-  const api = inject(ProfileApi); // providedIn: 'root'
-
-  return api.getMyProfile().pipe(
-    map(profile => {
-      const p = profile as { id?: number | string; profile_id?: string; segment?: string; target_topic?: string } | null;
-      if (p && (p.profile_id || p.id) && (p.target_topic || p.segment)) {
-        return router.parseUrl('/dashboard');
-      }
-      return true;
-    }),
-    catchError(err => {
-      if (err?.status === 404 || err?.error?.detail === 'Perfil no encontrado') {
-        console.warn('🧠 Perfil no encontrado → se permite entrar a Init');
-        return of(true); // ✅ deja pasar a /profile/init
-      }
-      console.error('❌ Error inesperado al verificar perfil:', err);
-      return of(true); // ⚠️ fallback: nunca bloquea Init
-    })
-  );
+  const store = inject(ProfileStore);
+  await store.load(true);
+  if (store.isDiagnosed() && !state.url.includes('restart=true')) return router.parseUrl('/dashboard');
+  if (store.needsDiagnostic()) return router.parseUrl('/profile/detect');
+  return true;
 };

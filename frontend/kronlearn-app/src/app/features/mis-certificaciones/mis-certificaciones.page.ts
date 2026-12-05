@@ -46,11 +46,9 @@ export class MisCertificacionesPage implements OnInit {
   private async loadCertificaciones() {
     try {
       this.loading.set(true);
-      const segmento = localStorage.getItem('perfil_segmento')?.toLowerCase() || 'alfa';
-
       // Cargar certificaciones y certificados en paralelo
       const [data, userCertificates] = await Promise.all([
-        this.cursosApi.getCursos(segmento),
+        this.cursosApi.getCursos(),
         firstValueFrom(this.certificatesApi.getByUser()).catch(() => [])
       ]);
 
@@ -109,10 +107,10 @@ export class MisCertificacionesPage implements OnInit {
       return;
     }
 
-    const segmentoCapitalizado = cert.segmento.charAt(0).toUpperCase() + cert.segmento.slice(1).toLowerCase();
-    const courseNameWithSegment = `${cert.nombre} - ${segmentoCapitalizado}`;
+    // Certificados antiguos se emitieron con el sufijo " - Alfa" en el título del curso.
+    const courseNameWithSegment = `${cert.nombre} - Alfa`;
 
-    // Buscar el código por título exacto del curso o con sufijo de segmento (case-insensitive)
+    // Buscar el código por título exacto del curso o con el sufijo heredado (case-insensitive)
     const certificateCode =
       this.certificateCodes.get(cert.nombre) ||
       this.certificateCodes.get(cert.nombre.trim().toLowerCase()) ||

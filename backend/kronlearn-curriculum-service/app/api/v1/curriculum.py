@@ -1,8 +1,7 @@
 """Rutas REST v1 para Motor Curricular (Diseño de Cursos, Rutas y Revisión Pedagógica)."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from kronlearn_shared.contracts import CourseBlueprint, LearnerProfile
-from kronlearn_shared.orchestration import RecalibrationRequest
 from sqlalchemy.orm import Session
 
 from app.core.security import AuthUser, get_current_user, verify_internal_api_key
@@ -11,32 +10,40 @@ from app.repositories.curriculum_repo import CurriculumRepository
 from app.schemas.curriculum import (
     ApproveLevelRequest,
     ApproveLevelResponse,
+    CourseRecalibrationIn,
     CurriculumReviewOut,
     GenerateRouteRequest,
 )
 from app.services.curriculum_service import CurriculumAIService
+from app.services.profile_source import external_ai_allowed, fetch_learner_profile
 
 router = APIRouter(prefix="/curriculum", tags=["curriculum-engine"])
 
 
 @router.post("/courses/design", response_model=CourseBlueprint, status_code=status.HTTP_201_CREATED)
 async def design_course(
-    profile: LearnerProfile,
+    _client_profile: dict | None = Body(default=None, description="Obsoleto: se ignora; se usa el perfil del servidor"),
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    profile.user_ref = user.user_ref
-    return await CurriculumAIService.design_course(db, profile)
+    """Diseña el curso con el perfil que guarda learner-profile (409 si falta el perfil o el diagnóstico)."""
+    profile = await fetch_learner_profile(user.raw_token or "")
+    external = await external_ai_allowed(user.user_ref)
+    return await CurriculumAIService.design_course(db, profile, external_allowed=external)
 
 
 @router.post("/courses/recalibrate", response_model=CourseBlueprint, status_code=status.HTTP_201_CREATED)
 async def recalibrate_course(
-    payload: RecalibrationRequest,
+    payload: CourseRecalibrationIn,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    payload.learner_profile.user_ref = user.user_ref
-    return await CurriculumAIService.recalibrate_course(db, payload.learner_profile, payload.evaluation_signal)
+    """Recalibra a partir de la señal de evaluación, sobre el perfil del servidor."""
+    profile = await fetch_learner_profile(user.raw_token or "")
+    external = await external_ai_allowed(user.user_ref)
+    return await CurriculumAIService.recalibrate_course(
+        db, profile, payload.evaluation_signal, external_allowed=external
+    )
 
 
 @router.post("/routes/generate", response_model=CourseBlueprint, status_code=status.HTTP_201_CREATED)
@@ -53,7 +60,8 @@ async def generate_route(
         pace=payload.pace,
         language=payload.language,
     )
-    return await CurriculumAIService.design_course(db, profile)
+    external = await external_ai_allowed(user.user_ref)
+    return await CurriculumAIService.design_course(db, profile, external_allowed=external)
 
 
 @router.get("/courses/me", response_model=list[CourseBlueprint])

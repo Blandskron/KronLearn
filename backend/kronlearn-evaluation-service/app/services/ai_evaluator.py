@@ -11,6 +11,8 @@ from kronlearn_shared.contracts import (
     RubricSpec,
 )
 from kronlearn_shared.observability import get_trace_id
+from kronlearn_shared.privacy import ConsentChecker
+from kronlearn_shared.security import resolve_internal_api_key
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -26,6 +28,12 @@ from app.schemas.evaluation import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Las entregas del estudiante solo salen a proveedores externos con el consentimiento `ai_external_processing`.
+CONSENTS = ConsentChecker(
+    profile_base_url=lambda: get_settings().PROFILE_URL,
+    api_key=lambda: resolve_internal_api_key(get_settings().INTERNAL_API_KEYS, "evaluation") or None,
+)
 
 
 class _LLMEvalEnvelope(BaseModel):
@@ -44,7 +52,7 @@ class EvaluationAIService:
     """Motor de Evaluación: evalúa evidencias según rúbricas y genera señales de adaptación."""
 
     @staticmethod
-    def _gateway() -> LLMGateway:
+    def _gateway(external_allowed: bool = True) -> LLMGateway:
         settings = get_settings()
         return get_llm_gateway(
             primary_provider=settings.LLM_PROVIDER or None,
@@ -54,6 +62,7 @@ class EvaluationAIService:
             fallback_chain=settings.LLM_FALLBACK_CHAIN or None,
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=settings.LLM_MAX_TOKENS,
+            privacy_mode=None if external_allowed else "strict-local",
         )
 
     @staticmethod
@@ -162,7 +171,8 @@ class EvaluationAIService:
             },
             {"role": "user", "content": user_content},
         ]
-        env = await cls._gateway().generate_structured(
+        external_allowed = await CONSENTS.has(user_ref, "ai_external_processing")
+        env = await cls._gateway(external_allowed).generate_structured(
             schema=_LLMEvalEnvelope,
             messages=messages,
             fallback_fn=_fallback_env,

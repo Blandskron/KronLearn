@@ -55,6 +55,7 @@ class AIRoutingConfig:
         fallback_chain: str | None = None,
         temperature: float = 0.4,
         max_tokens: int = 1200,
+        privacy_mode: PrivacyMode | None = None,
     ) -> "AIRoutingConfig":
         explicit_primary = (primary_provider or os.getenv("LLM_PROVIDER") or "").strip().lower()
         raw_primary = explicit_primary
@@ -75,8 +76,11 @@ class AIRoutingConfig:
         if "deterministic" not in chain:
             chain.append("deterministic")
 
+        # `privacy_mode` explícito (por ejemplo, el usuario no consintió el envío a proveedores externos)
+        # prevalece sobre la variable de entorno, pero nunca relaja un `strict-local` global.
         raw_mode = (os.getenv("LLM_PRIVACY_MODE") or "redacted-external").strip().lower()
-        privacy_mode: PrivacyMode = "strict-local" if raw_mode == "strict-local" else "redacted-external"
+        env_mode: PrivacyMode = "strict-local" if raw_mode == "strict-local" else "redacted-external"
+        privacy_mode = "strict-local" if "strict-local" in (env_mode, privacy_mode) else "redacted-external"
 
         configs: list[ProviderConfig] = []
         for idx, kind in enumerate(chain):

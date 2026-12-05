@@ -19,10 +19,7 @@ export class ListPage implements OnInit {
 
   async ngOnInit() {
     try {
-      const perfilSegmento =
-        localStorage.getItem('perfil_segmento')?.toLowerCase() || 'alfa';
-
-      const data = await this.api.getCursos(perfilSegmento);
+      const data = await this.api.getCursos();
 
       // ✅ procesar estados superado (cada curso independiente está disponible)
       const cursosProcesados = data.map((c) => {

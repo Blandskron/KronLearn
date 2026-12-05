@@ -49,6 +49,7 @@ class LearnerProfileRecord(UnifiedBase):
     prior_knowledge_level: Mapped[str] = mapped_column(String(32), default="beginner", nullable=False)
     pace: Mapped[str] = mapped_column(String(32), default="moderate", nullable=False)
     language: Mapped[str] = mapped_column(String(16), default="es", nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft", nullable=False)
     profile_payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

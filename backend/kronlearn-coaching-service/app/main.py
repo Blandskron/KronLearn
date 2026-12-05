@@ -1,5 +1,7 @@
 """Punto de entrada de KRONLEARN-COACHING-SERVICE."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from kronlearn_shared.cors import build_cors_config
@@ -14,12 +16,19 @@ from app.api.v1.coaching import chat_router, coaching_router
 from app.core.config import get_settings
 from app.db.session import check_db_connection, get_db
 from app.repositories.coaching_repo import CoachingRepository
+from app.services.coaching_service import CONSENTS
 
 settings = get_settings()
 configure_json_logging(settings.PROJECT_NAME)
 
 
-app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await CONSENTS.aclose()
+
+
+app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0", lifespan=lifespan)
 
 cors_cfg = build_cors_config(settings.CORS_ALLOW_ORIGINS, allow_credentials=True)
 app.add_middleware(

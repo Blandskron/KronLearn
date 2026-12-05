@@ -55,3 +55,13 @@
   gap: var(--space-3);
   justify-content: center;
 }
+
+.kl-finalize-step {
+  width: min(720px, 100%);
+  margin: 0 auto var(--space-2);
+  font-size: var(--kl-text-sm);
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.kl-finalize-note { margin: var(--space-4) 0 0; font-size: var(--kl-text-sm); color: var(--text-secondary); }

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2000
 
     LEVELS_URL: str = "http://levels:8003"
+    # El perfil y los consentimientos se leen de learner-profile (no se aceptan del cliente).
+    PROFILE_URL: str = "http://profile:8001"
     INTERNAL_API_KEYS: str = ""
     IA_CURRICULUM_TOKEN: str = ""
 

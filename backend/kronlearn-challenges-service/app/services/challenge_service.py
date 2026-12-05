@@ -7,7 +7,7 @@ import os
 import time
 
 from fastapi import HTTPException, status
-from kronlearn_shared.contracts import PointsAwardContract, gamification_url
+from kronlearn_shared.contracts import PointsAwardContract, gamification_url, profile_url
 from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.security import AuthUser, pseudonymize_ref, resolve_internal_api_key
 from sqlalchemy.exc import IntegrityError
@@ -133,7 +133,7 @@ class ChallengeService:
 
         profile_res, courses_res = await asyncio.gather(
             cls._http_client.get_json(
-                f"{settings.PROFILE_URL}/api/v1/profile/me",
+                profile_url(settings.PROFILE_URL, "summary_me"),
                 token=token,
                 default={},
             ),

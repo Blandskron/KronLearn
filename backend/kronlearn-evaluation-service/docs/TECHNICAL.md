@@ -28,3 +28,6 @@
 - `EvaluationAppealRecord` (`evaluation_appeals`): migración `0011_eval_appeals_peer_reviews`; índices en `evaluation_id`, `user_ref`.
 - `PeerReviewRecord` (`peer_reviews`): migración `0011_eval_appeals_peer_reviews`; índices en `evaluation_id`, `reviewer_ref`.
 - `DebatePromptRecord` (`debate_prompts`) y `DebateAnswerRecord` (`debate_answers`).
+
+## Consentimiento de IA externa
+`POST /evaluation/evaluate-rubric` consulta `ai_external_processing` con `ConsentChecker` (`PROFILE_URL` y la clave `evaluation:` de `INTERNAL_API_KEYS`). Sin ese consentimiento, la entrega se evalúa solo con modelos locales o el evaluador determinista. `generate-level` no envía datos del estudiante (solo tema y objetivos) y no lo consulta.

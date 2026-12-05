@@ -26,3 +26,8 @@
 - `CourseBlueprintRecord` (`course_blueprints`): índices en `user_ref`, `topic`; `id` sincronizado con `CourseBlueprint.course_id`.
 - `CurriculumReviewRecord` (`curriculum_reviews`): índices en `level_id`, `user_ref` (migración `0010_curriculum_reviews_user_ref`).
 - `QuickTrainingRecord` (`quick_training`): índices en `topic`, `active`; seeding idempotente en `lifespan`.
+
+## Perfil y consentimiento
+- `POST /curriculum/courses/design` y `/courses/recalibrate` leen el perfil de learner-profile (`GET /profile/me` con el JWT del usuario); el perfil del cuerpo se ignora. Sin perfil o con el diagnóstico pendiente → 409 (`profile_required`, `diagnostic_pending`); learner-profile caído → 503.
+- Sin consentimiento `ai_external_processing`, el diseño, la recalibración y `routes/generate` usan solo modelos locales (`ConsentChecker`, `PROFILE_URL`).
+

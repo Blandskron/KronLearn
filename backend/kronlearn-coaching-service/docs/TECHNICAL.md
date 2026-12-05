@@ -14,6 +14,8 @@
 | `GET` | `/api/v1/coaching/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación ARCO para learner-profile: contexto (incluye `emotional_state`, dato sensible), conversación e interacciones |
 | `DELETE` | `/api/v1/coaching/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión ARCO en una transacción, idempotente: `{service, deleted: {tabla: filas}}` (contexto, turnos de conversación e interacciones) |
 
+Consentimientos (vía `ConsentChecker` y `PROFILE_URL`): sin `affective_coaching` el chat no detecta ni guarda el estado emocional; sin `ai_external_processing` responde solo con modelos locales. Revocar se aplica en 60 s como máximo.
+
 Los endpoints internos usan `kronlearn_shared.privacy.create_internal_privacy_router` y solo aceptan `INTERNAL_API_KEYS` (un JWT de estudiante responde `401`). `JWT_PUBLIC_KEY_PATH` se lee en cada petición.
 
 ## Modelos de Datos (`app/models/coaching.py`)

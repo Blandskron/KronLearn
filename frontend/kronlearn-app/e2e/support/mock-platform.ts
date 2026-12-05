@@ -179,7 +179,16 @@ export async function mockPlatform(page: Page, game: FakeGamification, opts: { r
     }
 
     // learning-paths: perfil, preguntas y evaluación del nivel (aprueba y otorga XP en gamificación).
-    if (path === '/api/v1/profile/me') return json(route, { user_ref: USER, segment: 'alfa', target_topic: 'Python' });
+    if (path === '/api/v1/profile/me') {
+      return json(route, {
+        schema_version: '1.1.0', profile_id: 'p-1', user_ref: USER, target_topic: 'Python', learning_goals: ['Automatizar'],
+        age_band: 'adult', prior_knowledge_level: 'beginner', experience_summary: null, interests: [], motivations: [],
+        preferred_modalities: ['interactive'], pace: 'moderate', language: 'es', status: 'diagnosed',
+        cognitive_profile: { learning_style: 'kinesthetic', analytical_vs_practical: 'practical', attention_span_minutes: 20,
+          preferred_complexity: 'project_based', notes: null },
+        updated_at: '2026-12-05T00:00:00Z',
+      });
+    }
     if (path === '/api/v1/levels/lvl-1/questions') {
       return json(route, [
         { id: 'q1', level_id: 'lvl-1', prompt: '¿Qué imprime print(1 + 1)?', options: { A: '2', B: '11', C: 'Error', D: '1' } },
