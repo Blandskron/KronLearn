@@ -4,10 +4,12 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import logging
 import os
+import time
 
 from fastapi import HTTPException, status
+from kronlearn_shared.contracts import PointsAwardContract, gamification_url
 from kronlearn_shared.http import InternalServiceClient
-from kronlearn_shared.security import AuthUser, pseudonymize_ref
+from kronlearn_shared.security import AuthUser, pseudonymize_ref, resolve_internal_api_key
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,13 +33,17 @@ class ChallengeService:
     async def aclose_http_client(cls) -> None:
         await cls._http_client.aclose()
 
-    @staticmethod
-    def _internal_api_key(settings) -> str:
-        raw_internal = (getattr(settings, "INTERNAL_API_KEYS", "") or os.getenv("INTERNAL_API_KEYS", "")).strip()
-        internal_keys = [k.strip() for k in raw_internal.split(",") if k.strip()]
-        if internal_keys:
-            return internal_keys[0]
-        return (getattr(settings, "IA_CHALLENGES_TOKEN", "") or "").strip()
+    SERVICE_NAME = "challenges"
+    HIDDEN_HANDLES_TTL_SECONDS = 60.0
+    # (vence_en, handles): última lista conocida de quienes pidieron no aparecer en rankings.
+    _hidden_handles_cache: tuple[float, frozenset[str]] | None = None
+
+    @classmethod
+    def _internal_api_key(cls, settings) -> str:
+        raw_internal = getattr(settings, "INTERNAL_API_KEYS", "") or os.getenv("INTERNAL_API_KEYS", "")
+        return resolve_internal_api_key(
+            raw_internal, cls.SERVICE_NAME, legacy_token=getattr(settings, "IA_CHALLENGES_TOKEN", "")
+        )
 
     @classmethod
     async def _award_duel_points(
@@ -65,16 +71,21 @@ class ChallengeService:
                     else f"Participación en duelo 1v1 ({challenge_id})"
                 )
             )
+            award = PointsAwardContract(
+                user_ref=item.user_ref,
+                points=points,
+                reason=reason,
+                source="duel_result",
+                source_ref=challenge_id,
+                idempotency_key=f"challenge-duel:{challenge_id}:{item.user_ref}",
+            )
+            # Reintentos seguros: gamification deduplica por (emisor, usuario, idempotency_key).
             res = await cls._http_client.post_json(
-                f"{settings.GAMIFICATION_URL}/api/v1/gamification/points/add-internal",
-                payload={
-                    "user_ref": item.user_ref,
-                    "points": points,
-                    "reason": reason,
-                    "idempotency_key": f"challenge-duel:{challenge_id}:{item.user_ref}",
-                },
+                gamification_url(settings.GAMIFICATION_URL, "award"),
+                payload=award.model_dump(mode="json"),
                 api_key=api_key,
                 default={},
+                retries=2,
             )
             if not res.ok:
                 logger.warning(
@@ -314,7 +325,45 @@ class ChallengeService:
         }
 
     @classmethod
-    def get_weekly_league(cls, db: Session, *, limit: int = 20) -> list[WeeklyLeagueEntryOut]:
+    async def hidden_league_handles(cls) -> frozenset[str]:
+        """Handles de quienes eligieron no aparecer (preferencia en gamification-service).
+
+        Caché de 60 s. Si gamificación no responde se usa la última lista conocida; sin ninguna, no
+        se excluye a nadie y se registra una advertencia (la liga solo muestra handles seudonimizados).
+        """
+        now = time.monotonic()
+        cached = cls._hidden_handles_cache
+        if cached and cached[0] > now:
+            return cached[1]
+        settings = get_settings()
+        api_key = cls._internal_api_key(settings)
+        res = await cls._http_client.get_json(
+            gamification_url(settings.GAMIFICATION_URL, "hidden_handles"),
+            api_key=api_key or None,
+            default={},
+        )
+        if res.ok and isinstance(res.data, dict):
+            handles = frozenset(res.data.get("handles") or [])
+            cls._hidden_handles_cache = (now + cls.HIDDEN_HANDLES_TTL_SECONDS, handles)
+            return handles
+        if cached:
+            logger.warning("Liga semanal: gamificación no respondió; se usa la última lista de ocultos")
+            return cached[1]
+        logger.warning("Liga semanal: sin lista de ocultos (gamificación no respondió); no se excluye a nadie")
+        return frozenset()
+
+    @classmethod
+    def get_weekly_league(
+        cls,
+        db: Session,
+        *,
+        limit: int = 20,
+        viewer_ref: str | None = None,
+        hidden_handles: frozenset[str] = frozenset(),
+    ) -> list[WeeklyLeagueEntryOut]:
+        """Liga de los últimos 7 días: ranking de competición (empates comparten posición) por
+        puntaje de liga y victorias; dentro de un empate, handle ascendente para un orden estable.
+        Quienes pidieron no aparecer se excluyen antes de numerar (no dejan huecos)."""
         since = datetime.now(timezone.utc) - timedelta(days=7)
         rows = ChallengeRepository.list_weekly_duel_scores(db, since=since)
 
@@ -331,8 +380,25 @@ class ChallengeService:
                 if not is_tie and winner == handle:
                     entry["wins"] += 1
 
-        ordered = sorted(totals.items(), key=lambda item: (item[1]["points"], item[1]["wins"]), reverse=True)[:limit]
-        return [
-            WeeklyLeagueEntryOut(rank=idx, handle=handle, wins=stats["wins"], points=stats["points"])
-            for idx, (handle, stats) in enumerate(ordered, start=1)
-        ]
+        ordered = sorted(
+            ((handle, stats) for handle, stats in totals.items() if handle not in hidden_handles),
+            key=lambda item: (-item[1]["points"], -item[1]["wins"], item[0]),
+        )
+        viewer_handle = pseudonymize_ref(viewer_ref) if viewer_ref else None
+        entries: list[WeeklyLeagueEntryOut] = []
+        previous: tuple[int, int] | None = None
+        rank = 0
+        for idx, (handle, stats) in enumerate(ordered[:limit], start=1):
+            key = (stats["points"], stats["wins"])
+            if key != previous:
+                rank, previous = idx, key
+            entries.append(
+                WeeklyLeagueEntryOut(
+                    rank=rank,
+                    handle=handle,
+                    wins=stats["wins"],
+                    points=stats["points"],
+                    is_me=handle == viewer_handle,
+                )
+            )
+        return entries

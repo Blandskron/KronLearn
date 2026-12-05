@@ -6,11 +6,19 @@ export type ToastType = 'success' | 'error' | 'info' | 'warning';
 export class ToastService {
   message = signal<string | null>(null);
   type = signal<ToastType>('info');
+  private hideTimer: ReturnType<typeof setTimeout> | null = null;
 
   show(msg: string, type: ToastType = 'info') {
+    // Un aviso nuevo reinicia el temporizador: el anterior ya no puede ocultarlo antes de tiempo.
+    if (this.hideTimer !== null) {
+      clearTimeout(this.hideTimer);
+    }
     this.message.set(msg);
     this.type.set(type);
-    setTimeout(() => this.message.set(null), 3500);
+    this.hideTimer = setTimeout(() => {
+      this.message.set(null);
+      this.hideTimer = null;
+    }, 3500);
   }
 
   success(msg: string) {

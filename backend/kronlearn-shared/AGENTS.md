@@ -8,6 +8,8 @@
 - **Seguridad estricta**:
   - Nunca aceptar `"*"` en `build_cors_config(..., allow_credentials=True)`.
   - `APIKeyValidator` debe usar siempre comparación en tiempo constante (`hmac.compare_digest`) y rechazar listas vacías (`503`).
+  - Las entradas de `INTERNAL_API_KEYS` son opacas y se envían completas; el prefijo `servicio:` solo identifica al emisor. No exigir el prefijo (rompería despliegues existentes).
+  - `InternalServiceClient.post_json(retries=...)` solo en peticiones idempotentes (con `idempotency_key`).
 - **Transparencia de IA**: Los contratos y el orquestador usan identificadores funcionales (`profiling_engine`, `curriculum_engine`, `evaluation_engine`), nunca nombres propios ni topologías fijas visibles al usuario.
 
 ## Protocolo de Trabajo para Agentes

@@ -1,70 +1,144 @@
-<h2 class="titulo">Ranking de Líderes</h2>
+<div class="leaderboard-page">
+  <header class="page-header">
+    <h1 id="leaderboard-title">Leaderboard</h1>
+    <p class="page-lead">Compara tu avance con el resto. Nadie ve tu nombre: cada persona aparece con un alias anónimo.</p>
+    <a class="page-link" routerLink="/gamification/points">
+      <lucide-icon [img]="icons.Trophy" [size]="16" aria-hidden="true" />
+      Ver mi progreso
+    </a>
+  </header>
 
-<section *ngIf="loading(); else ready"><app-loader /></section>
-
-<ng-template #ready>
-  <div class="max-w-4xl mx-auto">
-    <!-- Mi posición -->
-    <div
-      class="card bg-blue-100 border border-primary mb-8"
-      *ngIf="myPosition() as pos"
-    >
-      <h3 class="text-xl font-extrabold text-primary mb-4 text-center">
-        Tu Posición Actual
-      </h3>
-      <div class="flex items-center justify-between text-lg">
-        <span class="font-extrabold text-primary">
-          #{{ pos.position }} - {{ pos.user_ref }}
-        </span>
-        <span class="font-extrabold text-primary">
-          {{ pos.points }} PL
-        </span>
-      </div>
-    </div>
-
-    <!-- Top 10 -->
-    <div class="card">
-      <h3 class="text-2xl font-extrabold text-text_primary mb-4">
-        Top 10 Global
-      </h3>
-      <div class="space-y-3">
-        <div
-          *ngFor="let leader of top10()"
-          class="flex items-center p-4 rounded-xl hover:bg-gray-100"
-        >
-          <span
-            class="w-6 text-center font-bold text-lg"
-            [ngClass]="{
-              'text-yellow-600 text-2xl': leader.position === 1,
-              'text-gray-600 text-2xl': leader.position === 2,
-              'text-orange-600 text-2xl': leader.position === 3,
-              'text-text_secondary': leader.position > 3
-            }"
-          >
-            {{
-              leader.position === 1
-                ? '🥇'
-                : leader.position === 2
-                ? '🥈'
-                : leader.position === 3
-                ? '🥉'
-                : leader.position
-            }}
-          </span>
-          <img
-            *ngIf="leader.avatar"
-            [src]="leader.avatar"
-            class="w-10 h-10 rounded-full mx-4"
-            alt="avatar"
-          />
-          <span class="flex-1 font-bold">
-            {{ leader.user_ref }}
-          </span>
-          <span class="font-semibold text-text_secondary">
-            {{ leader.points }} PL
-          </span>
-        </div>
-      </div>
-    </div>
+  <div class="tabs" role="tablist" aria-labelledby="leaderboard-title">
+    @for (t of tabs; track t.id; let i = $index) {
+      <button
+        #tabButton
+        type="button"
+        role="tab"
+        class="tabs__tab"
+        [id]="'tab-' + t.id"
+        [attr.aria-selected]="tab() === t.id"
+        [attr.aria-controls]="'panel-' + t.id"
+        [attr.tabindex]="tab() === t.id ? 0 : -1"
+        (click)="select(t.id)"
+        (keydown)="onTabKeydown($event, i)"
+      >
+        {{ t.label }}
+      </button>
+    }
   </div>
+
+  @if (tab() === 'global') {
+    <section id="panel-global" role="tabpanel" aria-labelledby="tab-global" tabindex="0">
+      <kl-bento-card title="Top 10 global" subtitle="XP acumulados desde que te uniste">
+        @if (board(); as b) {
+          @if (mineHidden()) {
+            <p class="hidden-note" role="note">
+              Elegiste no aparecer en el leaderboard: los demás no ven tu fila. Puedes cambiarlo en
+              <a routerLink="/settings/privacy">Privacidad y Preferencias</a>.
+            </p>
+          }
+          @if (b.top.length === 0) {
+            <kl-state-view state="empty" title="Todavía no hay posiciones" message="Aprueba un nivel para ser la primera persona del leaderboard." />
+          } @else {
+            <div class="table-wrap">
+              <table class="board">
+                <caption class="sr-only">Top 10 global por XP. Los empates comparten posición.</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Posición</th>
+                    <th scope="col">Participante</th>
+                    <th scope="col" class="num">XP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of b.top; track row.handle) {
+                    <ng-container *ngTemplateOutlet="globalRow; context: { $implicit: row }" />
+                  }
+                  @if (b.meOutside; as me) {
+                    <tr class="board__gap" aria-hidden="true"><td colspan="3">⋯</td></tr>
+                    <ng-container *ngTemplateOutlet="globalRow; context: { $implicit: me }" />
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else if (global.status() === 'error') {
+          <kl-state-view state="error" title="No pudimos cargar el leaderboard" (retry)="global.reload()" />
+        } @else {
+          <kl-state-view state="loading" />
+        }
+      </kl-bento-card>
+    </section>
+  } @else {
+    <section id="panel-league" role="tabpanel" aria-labelledby="tab-league" tabindex="0">
+      <kl-bento-card title="Liga semanal" subtitle="Duelos de los últimos 7 días">
+        <p class="league-note">
+          <lucide-icon [img]="icons.Swords" [size]="16" aria-hidden="true" />
+          El <strong>puntaje de liga</strong> suma tu porcentaje de acierto en cada duelo de la semana. Es distinto de tus XP.
+        </p>
+        @if (league.hasValue()) {
+          @if (league.value().length === 0) {
+            <kl-state-view state="empty" title="Aún no hay duelos esta semana" message="Desafía a alguien desde Desafíos para entrar a la liga." />
+          } @else {
+            <div class="table-wrap">
+              <table class="board">
+                <caption class="sr-only">Liga semanal por puntaje de liga y victorias. Los empates comparten posición.</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Posición</th>
+                    <th scope="col">Participante</th>
+                    <th scope="col" class="num">Victorias</th>
+                    <th scope="col" class="num">Puntaje de liga</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of league.value(); track row.handle) {
+                    <tr [class.board__me]="row.is_me" [attr.aria-current]="row.is_me ? 'true' : null">
+                      <td><ng-container *ngTemplateOutlet="position; context: { $implicit: row.rank }" /></td>
+                      <th scope="row" class="who">
+                        @if (row.is_me) { <span class="me-tag">Tú</span> }
+                        <span class="handle">{{ row.handle }}</span>
+                      </th>
+                      <td class="num">{{ numberFormat.format(row.wins) }}</td>
+                      <td class="num">{{ numberFormat.format(row.points) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else if (league.status() === 'error') {
+          <kl-state-view state="error" title="No pudimos cargar la liga semanal" (retry)="league.reload()" />
+        } @else {
+          <kl-state-view state="loading" />
+        }
+      </kl-bento-card>
+    </section>
+  }
+</div>
+
+<ng-template #globalRow let-row>
+  <tr [class.board__me]="row.isMe" [attr.aria-current]="row.isMe ? 'true' : null">
+    <td><ng-container *ngTemplateOutlet="position; context: { $implicit: row.position }" /></td>
+    <th scope="row" class="who">
+      @if (row.isMe) {
+        <span class="me-tag">Tú</span>
+        <span class="sr-only">(tu posición)</span>
+      }
+      <span class="handle">{{ row.handle }}</span>
+    </th>
+    <td class="num">{{ formatXp(row.points) }}</td>
+  </tr>
+</ng-template>
+
+<ng-template #position let-value>
+  @if (podiumLabel(value); as label) {
+    <span class="podium" [attr.data-place]="value">
+      <lucide-icon [img]="icons.Medal" [size]="18" aria-hidden="true" />
+      <span aria-hidden="true">{{ value }}</span>
+      <span class="sr-only">{{ label }}</span>
+    </span>
+  } @else {
+    <span class="place">{{ value }}</span>
+  }
 </ng-template>

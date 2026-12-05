@@ -10,21 +10,26 @@ import {
   CheckCheck,
   Gem,
   Home,
+  Flame,
   LogOut,
   LucideAngularModule,
+  Medal,
   Menu,
   MessageSquare,
   Settings,
   Shield,
   SunMoon,
   Swords,
+  Trophy,
   User,
   X,
 } from 'lucide-angular';
+import { delay } from 'rxjs';
 
 import { NotificationsApi } from '../../../features/notifications/notifications.api';
 import { Notification } from '../../../features/notifications/models';
-import { GamificationApi, MyPoints } from '../../../features/gamification/gamification.api';
+import { ProgressStore } from '../../../features/gamification/progress.store';
+import { formatSignedXp, formatXp } from '../../../features/gamification/xp';
 import { UserStore } from '../../../core/state/user.store';
 import { AuthService } from '../../auth/auth.service';
 import { AppEventsService } from '../../state/app-events.service';
@@ -56,9 +61,13 @@ export class TopbarComponent implements OnInit {
     X,
     User,
     CheckCheck,
+    Trophy,
+    Medal,
+    Flame,
   };
+  readonly formatSignedXp = formatSignedXp;
   private notifsApi = inject(NotificationsApi);
-  private gamificationApi = inject(GamificationApi);
+  readonly progress = inject(ProgressStore);
   private events = inject(AppEventsService);
   private router = inject(Router);
   private authService = inject(AuthService);
@@ -68,7 +77,17 @@ export class TopbarComponent implements OnInit {
 
   notifs = signal<Notification[]>([]);
   unreadCount = computed(() => this.notifs().filter((n) => !n.is_read).length);
-  points = signal<MyPoints | null>(null);
+  /** Un error se muestra como "—", nunca como 0 XP. */
+  readonly xpText = computed(() => {
+    const xp = this.progress.totalXp();
+    if (xp !== null) return formatXp(xp);
+    return this.progress.state() === 'error' ? '— XP' : '… XP';
+  });
+  readonly xpAriaLabel = computed(() => {
+    const xp = this.progress.totalXp();
+    if (xp !== null) return `${formatXp(xp)}. Ver mi progreso`;
+    return this.progress.state() === 'error' ? 'XP no disponible. Ver mi progreso' : 'Cargando XP. Ver mi progreso';
+  });
   showModal = signal(false);
   showBurgerMenu = signal(false);
   loggingOut = signal(false);
@@ -86,7 +105,7 @@ export class TopbarComponent implements OnInit {
     // Close notifications if clicking outside
     if (this.showModal()) {
       const notifModal = target.closest('.notif-modal');
-      const notifTrigger = target.closest('.stat.streak');
+      const notifTrigger = target.closest('.notif-trigger');
 
       if (!notifModal && !notifTrigger) {
         this.showModal.set(false);
@@ -97,9 +116,11 @@ export class TopbarComponent implements OnInit {
   ngOnInit() {
     this.refreshAll();
 
+    // El saldo lo refresca ProgressStore; los avisos de insignia llegan después del commit, por eso se
+    // vuelven a pedir las notificaciones con un pequeño margen.
     this.events.pointsUpdated$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshPoints());
+      .pipe(delay(1500), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshNotifs());
     this.events.notificationsUpdated$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshNotifs());
@@ -141,15 +162,18 @@ export class TopbarComponent implements OnInit {
 
   refreshAll() {
     this.refreshNotifs();
-    this.refreshPoints();
+    this.progress.ensureLoaded();
+  }
+
+  notificationIcon(n: Notification) {
+    if (n.type === 'badge_awarded') return this.icons.Award;
+    if (n.type === 'streak_lost') return this.icons.Flame;
+    if (this.isChallengeNotification(n)) return this.icons.Swords;
+    return this.icons.Bell;
   }
 
   refreshNotifs() {
     this.notifsApi.mine().subscribe((d) => this.notifs.set(d.items || []));
-  }
-
-  refreshPoints() {
-    this.gamificationApi.points().subscribe((d: MyPoints) => this.points.set(d));
   }
 
   markAll() {

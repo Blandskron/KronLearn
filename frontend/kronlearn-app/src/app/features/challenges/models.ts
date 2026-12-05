@@ -49,9 +49,12 @@ export interface ChallengeDuelScoreOut {
   is_tie: boolean;
 }
 
+/** Entrada de la liga semanal. `points` es el puntaje de liga (suma de % de acierto en duelos), no XP. */
 export interface WeeklyLeagueEntryOut {
   rank: number;
   handle: string;
   wins: number;
   points: number;
+  /** Fila de quien consulta (challenges-service ≥ kronlearn-shared 0.4.0). */
+  is_me?: boolean;
 }

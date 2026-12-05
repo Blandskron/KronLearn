@@ -1,19 +1,21 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { NotificationsApi } from '../notifications.api';
+import { Notification, notificationTypeLabel } from '../models';
 
 @Component({
   standalone: true,
   selector: 'app-inbox',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterLink],
   templateUrl: './inbox.page.html',
   styleUrls: ['./inbox.page.css'],
-  providers: [NotificationsApi],
 })
 export class InboxPage {
   private api = inject(NotificationsApi);
-  data = signal<any[]>([]);
+  readonly typeLabel = notificationTypeLabel;
+  data = signal<Notification[]>([]);
   loading = signal(false);
   errorMsg = signal('');
 
@@ -21,8 +23,8 @@ export class InboxPage {
     this.loading.set(true);
     this.errorMsg.set('');
     this.api.mine().subscribe({
-      next: (d: any) => {
-        this.data.set(d?.items || d || []);
+      next: (d) => {
+        this.data.set(d?.items ?? []);
         this.loading.set(false);
       },
       error: () => {

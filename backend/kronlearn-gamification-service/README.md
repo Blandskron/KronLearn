@@ -1,6 +1,6 @@
 # `kronlearn-gamification-service`
 
-Microservicio de **Puntos y Ranking** de **KronLearn** (puerto `8002`).
+Microservicio de **Puntos, Ledger, Ranking, Rangos, Insignias y Rachas** de **KronLearn** (puerto `8002`).
 
 ## Instalación y Ejecución
 
@@ -12,7 +12,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 8002
 
 ## Variables de Entorno
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`
-- `PUBLIC_KEY_PATH`, `INTERNAL_API_KEYS`, `CORS_ALLOW_ORIGINS`
+- `PUBLIC_KEY_PATH`, `INTERNAL_API_KEYS`, `PII_PSEUDONYM_SALT`, `CORS_ALLOW_ORIGINS`
+- `APP_ENV` (`dev` por defecto; en `prod` exige `INTERNAL_API_KEYS` y `PII_PSEUDONYM_SALT`)
+- `ADMIN_ADJUSTMENT_LIMIT` (límite por ajuste administrativo, `5000` por defecto)
 
 ## Pruebas
 

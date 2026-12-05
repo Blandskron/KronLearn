@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { Router } from '@angular/router';
 import {
   AiDisclosureBadgeComponent,
@@ -10,6 +11,7 @@ import {
 } from '../../design-system';
 import { AuthService } from '../../core/auth/auth.service';
 import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api';
+import { GamificationApi } from '../gamification/gamification.api';
 
 @Component({
   selector: 'app-privacy-settings-page',
@@ -40,6 +42,38 @@ import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api
             </button>
           }
         </div>
+      </kl-bento-card>
+
+      <kl-bento-card title="Gamificación y ranking" subtitle="Decide si otras personas ven tu alias en el leaderboard.">
+        @switch (leaderboardState()) {
+          @case ('loading') {
+            <kl-state-view state="loading" />
+          }
+          @case ('error') {
+            <kl-state-view state="error" title="No pudimos cargar esta preferencia" (retry)="loadLeaderboardPreference()" />
+          }
+          @default {
+            <label class="kl-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                [checked]="showInLeaderboard()"
+                [disabled]="savingLeaderboard()"
+                [attr.aria-describedby]="'leaderboard-help'"
+                (change)="toggleLeaderboard($any($event.target))"
+              />
+              <span>Mostrar mi alias en el leaderboard global y en la liga semanal</span>
+            </label>
+            <p id="leaderboard-help" class="kl-muted kl-help">
+              Siempre apareces con un alias anónimo. Si lo desactivas, nadie más verá tu fila y tus XP no
+              cuentan para las posiciones de los demás; tú sigues viendo tu progreso y tu posición estimada.
+              El cambio se aplica al instante en el leaderboard global y en hasta un minuto en la liga semanal.
+            </p>
+            @if (leaderboardMessage()) {
+              <p class="kl-status" role="status">{{ leaderboardMessage() }}</p>
+            }
+          }
+        }
       </kl-bento-card>
 
       <kl-bento-card title="Transparencia y Derechos ARCO / ARCOP" subtitle="Aviso de privacidad versionado, portabilidad JSON y supresión.">
@@ -113,6 +147,22 @@ import { PrivacyApiService, PrivacyNotice } from '../../core/privacy/privacy.api
       gap: var(--space-2);
     }
     .kl-muted { color: var(--text-muted); font-size: 0.85rem; }
+    .kl-switch {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      font-weight: 600;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .kl-switch input {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent-primary-solid);
+      flex-shrink: 0;
+    }
+    .kl-switch input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .kl-help { margin: var(--space-2) 0 0; color: var(--text-secondary); }
     .kl-status { margin-top: var(--space-3); color: var(--knowledge-cyan); font-weight: 600; }
   `],
 })
@@ -121,12 +171,17 @@ export class SettingsPrivacyPage implements OnInit {
   private readonly privacyApi = inject(PrivacyApiService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly gamificationApi = inject(GamificationApi);
 
   readonly loading = signal(true);
   readonly errorMsg = signal('');
   readonly statusMessage = signal('');
   readonly confirmingErase = signal(false);
   readonly notice = signal<PrivacyNotice | null>(null);
+  readonly leaderboardState = signal<'loading' | 'ready' | 'error'>('loading');
+  readonly showInLeaderboard = signal(true);
+  readonly savingLeaderboard = signal(false);
+  readonly leaderboardMessage = signal('');
 
   readonly themeOptions: Array<{ value: ThemeMode; label: string }> = [
     { value: 'dark', label: 'Dark (Kron Midnight)' },
@@ -136,6 +191,39 @@ export class SettingsPrivacyPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadNotice();
+    void this.loadLeaderboardPreference();
+  }
+
+  async loadLeaderboardPreference(): Promise<void> {
+    this.leaderboardState.set('loading');
+    try {
+      const prefs = await firstValueFrom(this.gamificationApi.preferences());
+      this.showInLeaderboard.set(prefs.show_in_leaderboard);
+      this.leaderboardState.set('ready');
+    } catch {
+      this.leaderboardState.set('error');
+    }
+  }
+
+  async toggleLeaderboard(input: HTMLInputElement): Promise<void> {
+    const show = input.checked;
+    const previous = this.showInLeaderboard();
+    this.showInLeaderboard.set(show);
+    this.savingLeaderboard.set(true);
+    try {
+      const saved = await firstValueFrom(this.gamificationApi.updatePreferences({ show_in_leaderboard: show }));
+      this.showInLeaderboard.set(saved.show_in_leaderboard);
+      this.leaderboardMessage.set(
+        saved.show_in_leaderboard ? 'Tu alias vuelve a aparecer en el leaderboard.' : 'Ya no apareces en el leaderboard.'
+      );
+    } catch {
+      this.showInLeaderboard.set(previous);
+      // El binding [checked] no se reescribe si su valor no cambió desde el último render: se restaura a mano.
+      input.checked = previous;
+      this.leaderboardMessage.set('No pudimos guardar el cambio. Intenta nuevamente.');
+    } finally {
+      this.savingLeaderboard.set(false);
+    }
   }
 
   setTheme(mode: ThemeMode): void {
@@ -168,7 +256,12 @@ export class SettingsPrivacyPage implements OnInit {
       a.download = 'kronlearn-personal-data.json';
       a.click();
       URL.revokeObjectURL(url);
-      this.statusMessage.set('Exportación completada y descargada.');
+      const missing = (profile['unavailable_services'] as string[] | undefined) ?? [];
+      this.statusMessage.set(
+        missing.length
+          ? `Exportación descargada, pero sin datos de: ${missing.join(', ')} (no respondieron). Intenta más tarde.`
+          : 'Exportación completada y descargada.'
+      );
     } catch {
       this.statusMessage.set('Error al exportar datos. Verifica tu sesión activa.');
     }

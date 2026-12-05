@@ -161,6 +161,10 @@ def test_profile_universal_diagnosis_outbox_and_ia_update(tmp_path, monkeypatch)
         assert r_minor.status_code == 403
 
         # 7. Portabilidad y Supresión ARCO/ARCOP (DSAR)
+        # Los servicios de dominio responden bien: la exportación y la supresión quedan completas.
+        from test_privacy_orchestration import install_fake_services
+
+        install_fake_services(monkeypatch)
         r_exp = client.get("/api/v1/privacy/export", headers=headers)
         assert r_exp.status_code == 200
         assert r_exp.json()["user_ref"] == "user-101"

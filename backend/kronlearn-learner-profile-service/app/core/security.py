@@ -5,8 +5,8 @@ from kronlearn_shared.security import APIKeyValidator, AuthUser, create_jwt_depe
 
 from app.core.config import get_settings
 
-settings = get_settings()
-get_current_user = create_jwt_dependency(public_key_path=settings.JWT_PUBLIC_KEY_PATH)
+# La ruta se resuelve en cada petición (no al importar), como en activities-service.
+get_current_user = create_jwt_dependency(public_key_path_provider=lambda: get_settings().JWT_PUBLIC_KEY_PATH)
 
 
 def get_internal_api_key_dep():

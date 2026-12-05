@@ -94,12 +94,13 @@ async def submit_duel_score(
 
 
 @router.get("/leagues/weekly", response_model=list[WeeklyLeagueEntryOut])
-def get_weekly_league(
+async def get_weekly_league(
     limit: int = Query(default=20, ge=1, le=50),
     db: Session = Depends(get_db),
-    _user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
 ):
-    return ChallengeService.get_weekly_league(db, limit=limit)
+    hidden = await ChallengeService.hidden_league_handles()
+    return ChallengeService.get_weekly_league(db, limit=limit, viewer_ref=user.user_ref, hidden_handles=hidden)
 
 
 @router.post("/internal/erasure/{user_ref}")

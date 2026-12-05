@@ -8,7 +8,6 @@ import { NotificationsApi } from '../notifications.api';
   imports: [CommonModule],
   templateUrl: './mark-all.page.html',
   styleUrls: ['./mark-all.page.css'],
-  providers: [NotificationsApi],
 })
 export class MarkAllPage {
   private api = inject(NotificationsApi);

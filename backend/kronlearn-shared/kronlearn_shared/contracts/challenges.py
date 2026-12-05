@@ -67,9 +67,14 @@ class ChallengeDuelScoreContract(KronLearnBaseModel):
 
 
 class WeeklyLeagueEntryContract(KronLearnBaseModel):
-    """Entrada anonimizada en la liga semanal (últimos 7 días)."""
+    """Entrada anonimizada en la liga semanal (últimos 7 días).
+
+    ``points`` es el puntaje de liga (suma de porcentajes de acierto en duelos), no XP de gamificación.
+    Los empates comparten ``rank``. ``is_me`` (desde 0.4.0) marca la fila de quien consulta.
+    """
 
     rank: int
     handle: str
     wins: int
     points: int
+    is_me: bool = False

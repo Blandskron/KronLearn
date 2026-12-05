@@ -10,7 +10,7 @@
 | `PATCH` | `/api/v1/challenges/{challenge_id}/status` | JWT RS256 (participante) | Transiciona estado (`accepted`/`rejected` solo retado, `cancelled` solo retador, `completed` participantes) y notifica `challenge_status` |
 | `GET` | `/api/v1/challenges/me` | JWT RS256 | Lista retos del usuario con paginación (`limit`, `offset`) y filtros (`role=all\|sent\|received`, `status`) |
 | `POST` | `/api/v1/challenges/{challenge_id}/submit-score` | JWT RS256 (participante) | Persiste puntaje 1v1 (`409` en duplicado o tras `completed`), resuelve ganador/empate, autocompleta y otorga XP best-effort en `gamification` |
-| `GET` | `/api/v1/challenges/leagues/weekly` | JWT RS256 | Ranking anonimizado (`pseudonymize_ref`) calculado sobre los últimos 7 días desde `challenge_duel_scores` |
+| `GET` | `/api/v1/challenges/leagues/weekly` | JWT RS256 | Ranking anonimizado (`pseudonymize_ref`) calculado sobre los últimos 7 días desde `challenge_duel_scores`. `points` es el puntaje de liga (suma de % de acierto), no XP. Los empates comparten `rank` (orden estable por `handle`) e `is_me` marca la fila de quien consulta. Excluye a quienes se ocultaron en gamification (`internal/leaderboard/hidden-handles`, caché de 60 s; si gamification falla se usa la última lista conocida y, sin ella, se muestra a todos con una advertencia en el log) |
 | `POST` | `/api/v1/challenges/internal/erasure/{user_ref}` | `X-API-KEY` interna | GDPR Art. 17: seudonimiza referencias y redacta mensajes personales (bloqueado externamente en Nginx) |
 
 > En `ENV=prod` / `production`, `/docs`, `/redoc` y `/openapi.json` se deshabilitan automáticamente.

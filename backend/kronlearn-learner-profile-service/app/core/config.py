@@ -16,6 +16,18 @@ class Settings(BaseSettings):
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
     INTERNAL_API_KEYS: str = ""
 
+    # Servicios de dominio a los que se propagan exportación y supresión (DSAR / ARCO).
+    GAMIFICATION_URL: str = "http://gamification:8002"
+    CURRICULUM_URL: str = "http://curriculum:8007"
+    EVALUATION_URL: str = "http://evaluation:8006"
+    CHALLENGES_URL: str = "http://challenges:8030"
+    CERTIFICATES_URL: str = "http://certificates:8008"
+    COACHING_URL: str = "http://coaching:8020"
+    ACTIVITIES_URL: str = "http://activities:8004"
+    LEARNING_PATHS_URL: str = "http://levels:8003"
+    NOTIFICATIONS_URL: str = "http://notifications:8005"
+    PRIVACY_HTTP_TIMEOUT_SECONDS: float = 10.0
+
     LLM_PROVIDER: str = ""
     LLM_BASE_URL: str = ""
     LLM_MODEL: str = ""

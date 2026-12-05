@@ -31,8 +31,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 11
-    assert revs[0].revision == "0011_eval_appeals_peer_reviews"
+    assert len(revs) == 14
+    assert revs[0].revision == "0014_gamification_privacy_abuse"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -54,12 +54,36 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert "notifications" in tables_after_up
     assert "user_points" in tables_after_up
 
-    # Verificar tablas 0011, rollback -1 y regreso a head, luego rollback total a base
+    # Verificar tablas 0011 y 0012
     assert "evaluation_appeals" in tables_after_up
     assert "peer_reviews" in tables_after_up
+    assert "points_transactions" in tables_after_up
     review_indexes_up = {idx["name"] for idx in inspect(engine).get_indexes("curriculum_reviews")}
     assert "ix_curriculum_reviews_user_ref" in review_indexes_up
+    points_indexes_up = {idx["name"] for idx in inspect(engine).get_indexes("user_points")}
+    assert "ix_user_points_ranking" in points_indexes_up
+    assert {"user_streaks", "user_study_days", "user_badges", "points_award_rejections"} <= tables_after_up
+    assert "hidden_from_leaderboard" in {c["name"] for c in inspect(engine).get_columns("user_points")}
 
+    # Rollback de 0014: quita la preferencia y los rechazos, conserva saldos
+    command.downgrade(cfg, "-1")
+    assert "points_award_rejections" not in set(inspect(engine).get_table_names())
+    assert "hidden_from_leaderboard" not in {c["name"] for c in inspect(engine).get_columns("user_points")}
+
+    # Rollback de 0013: elimina rachas e insignias y conserva puntos y ledger
+    command.downgrade(cfg, "-1")
+    tables_after_progress_down = set(inspect(engine).get_table_names())
+    assert not ({"user_streaks", "user_study_days", "user_badges"} & tables_after_progress_down)
+    assert {"user_points", "points_transactions"} <= tables_after_progress_down
+
+    # Rollback de 0012: elimina el ledger y conserva los saldos
+    command.downgrade(cfg, "-1")
+    tables_after_ledger_down = set(inspect(engine).get_table_names())
+    assert "points_transactions" not in tables_after_ledger_down
+    assert "user_points" in tables_after_ledger_down
+    assert "ix_user_points_ranking" not in {idx["name"] for idx in inspect(engine).get_indexes("user_points")}
+
+    # Rollback de 0011
     command.downgrade(cfg, "-1")
     tables_after_down1 = set(inspect(engine).get_table_names())
     assert "evaluation_appeals" not in tables_after_down1
@@ -109,6 +133,7 @@ def test_unified_schema_create_and_roundtrip():
         "challenges",
         "challenge_duel_scores",
         "user_points",
+        "points_transactions",
         "notifications",
         "certificates",
         "consent_records",
@@ -218,3 +243,175 @@ def test_retention_manager_purges_expired_records():
         assert summary["ai_traces_deleted"] == 1
         assert summary["outbox_events_deleted"] == 1
         assert session.query(CoachingConversationTurnRecord).count() == 1
+
+
+def test_points_ledger_backfill_matches_existing_balances(tmp_path, monkeypatch):
+    """0012 crea un movimiento de apertura por saldo existente: la suma del ledger iguala el saldo."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import text
+
+    db_file = tmp_path / "test_ledger_backfill.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    db_root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(db_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(db_root / "alembic"))
+
+    command.upgrade(cfg, "0011_eval_appeals_peer_reviews")
+    engine = create_engine(f"sqlite:///{db_file}")
+    now = datetime.now(timezone.utc)
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO user_points (user_ref, total_points, last_updated) VALUES (:u, :p, :t)"),
+            [{"u": "ana", "p": 120, "t": now}, {"u": "beto", "p": 0, "t": now}, {"u": "carla", "p": 45, "t": now}],
+        )
+
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT user_ref, delta_applied, balance_after, source, issuer_service, idempotency_key "
+                "FROM points_transactions ORDER BY user_ref"
+            )
+        ).all()
+        mismatches = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM user_points up LEFT JOIN ("
+                "  SELECT user_ref, SUM(delta_applied) AS s FROM points_transactions GROUP BY user_ref"
+                ") l ON l.user_ref = up.user_ref WHERE COALESCE(l.s, 0) <> up.total_points"
+            )
+        ).scalar_one()
+
+    assert [(r.user_ref, r.delta_applied, r.balance_after) for r in rows] == [("ana", 120, 120), ("carla", 45, 45)]
+    assert {(r.source, r.issuer_service, r.idempotency_key) for r in rows} == {
+        ("migration", "migration", "opening-balance")
+    }
+    assert mismatches == 0
+
+
+def test_tier_badges_backfill_matches_existing_balances(tmp_path, monkeypatch):
+    """0013 otorga las insignias de rango que ya corresponden a cada saldo (5000 puntos por rango)."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import text
+
+    db_file = tmp_path / "test_badges_backfill.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    db_root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(db_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(db_root / "alembic"))
+
+    command.upgrade(cfg, "0012_points_ledger")
+    engine = create_engine(f"sqlite:///{db_file}")
+    now = datetime.now(timezone.utc)
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO user_points (user_ref, total_points, last_updated) VALUES (:u, :p, :t)"),
+            [
+                {"u": "ana", "p": 4999, "t": now},
+                {"u": "beto", "p": 5000, "t": now},
+                {"u": "carla", "p": 12000, "t": now},
+                {"u": "dani", "p": 25000, "t": now},
+            ],
+        )
+
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT user_ref, badge_code FROM user_badges ORDER BY user_ref, badge_code")).all()
+
+    assert [(r.user_ref, r.badge_code) for r in rows] == [
+        ("beto", "BADGE-TIER-2-PRACTICANTE"),
+        ("carla", "BADGE-TIER-2-PRACTICANTE"),
+        ("carla", "BADGE-TIER-3-ESPECIALISTA"),
+        ("dani", "BADGE-TIER-2-PRACTICANTE"),
+        ("dani", "BADGE-TIER-3-ESPECIALISTA"),
+        ("dani", "BADGE-TIER-4-ESTRATEGA"),
+        ("dani", "BADGE-TIER-5-MAESTRO"),
+    ]
+
+
+def test_retention_consolidates_points_ledger_without_breaking_balances():
+    """Los movimientos de XP vencidos se consolidan en uno por usuario: saldo y cadena intactos."""
+    from datetime import datetime, timedelta, timezone
+
+    from models.unified_schema import (
+        PointsAwardRejectionRecord,
+        PointsTransactionRecord,
+        UserBadgeRecord,
+        UserPointsRecord,
+        UserStudyDayRecord,
+    )
+    from scripts.retention_manager import purge_expired_records
+
+    engine = create_engine("sqlite:///:memory:")
+    UnifiedBase.metadata.create_all(engine)
+    now = datetime(2026, 12, 4, tzinfo=timezone.utc)
+    old = now - timedelta(days=500)
+
+    def tx(id_, delta, after, when, key):
+        return PointsTransactionRecord(
+            id=id_, user_ref="ana", delta_requested=delta, delta_applied=delta, balance_after=after,
+            source="level_passed", issuer_service="levels", idempotency_key=key, created_at=when,
+        )
+
+    with Session(engine) as session:
+        session.add(UserPointsRecord(user_ref="ana", total_points=5080))
+        session.add_all([
+            tx("t1", 3000, 3000, old, "k1"),
+            tx("t2", 2000, 5000, old + timedelta(days=1), "k2"),
+            tx("t3", 80, 5080, now - timedelta(days=10), "k3"),
+        ])
+        session.add(UserBadgeRecord(user_ref="ana", badge_code="BADGE-TIER-2-PRACTICANTE", source_transaction_id="t2"))
+        session.add_all([
+            UserStudyDayRecord(user_ref="ana", study_date=(now - timedelta(days=400)).date(), first_source="level_passed"),
+            UserStudyDayRecord(user_ref="ana", study_date=(now - timedelta(days=3)).date(), first_source="level_passed"),
+            PointsAwardRejectionRecord(user_ref="ana", issuer_service="levels", source="level_passed", points=50,
+                                       reason="daily_cap", created_at=now - timedelta(days=100)),
+        ])
+        session.commit()
+
+        preview = purge_expired_records(session, now=now, dry_run=True)
+        assert preview["points_transactions_consolidated"] == 2
+        assert session.query(PointsTransactionRecord).count() == 3  # el ensayo no modifica nada
+
+        summary = purge_expired_records(session, now=now)
+        assert summary["points_ledger_users_consolidated"] == 1
+        assert summary["study_days_deleted"] == 1
+        assert summary["award_rejections_deleted"] == 1
+
+        rows = session.query(PointsTransactionRecord).order_by(PointsTransactionRecord.created_at).all()
+        assert [(r.source, r.delta_applied, r.balance_after) for r in rows] == [
+            ("consolidated", 5000, 5000),
+            ("level_passed", 80, 5080),
+        ]
+        assert sum(r.delta_applied for r in rows) == session.get(UserPointsRecord, "ana").total_points
+        assert session.query(UserBadgeRecord).one().source_transaction_id is None
+
+        # Idempotente: una segunda corrida no vuelve a consolidar el mismo movimiento.
+        again = purge_expired_records(session, now=now)
+        assert again["points_ledger_users_consolidated"] == 0
+
+
+def test_offline_sql_export_covers_every_migration(monkeypatch):
+    """`db_manager.py export-sql` genera SQL sin conexión hasta head y de vuelta (antes fallaba en 0011)."""
+    import io
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pass@offline-host:5432/kronlearn_db")
+    db_root = Path(__file__).resolve().parents[1]
+
+    def run(action, revision):
+        cfg = Config(str(db_root / "alembic.ini"))
+        cfg.set_main_option("script_location", str(db_root / "alembic"))
+        cfg.output_buffer = io.StringIO()
+        getattr(command, action)(cfg, revision, sql=True)
+        return cfg.output_buffer.getvalue()
+
+    up = run("upgrade", "head")
+    assert "ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS evaluations_course_id_fkey" in up
+    assert "CREATE INDEX IF NOT EXISTS ix_evaluations_course_id" in up
+    assert "CREATE TABLE points_award_rejections" in up
+    assert up.count("CREATE TABLE ") == 45  # 44 tablas + alembic_version
+
+    down = run("downgrade", "head:base")
+    assert "DROP TABLE points_award_rejections" in down
+    assert "DROP TABLE learner_profiles" in down

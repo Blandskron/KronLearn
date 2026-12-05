@@ -32,6 +32,11 @@
         <span class="kl-nav-label">Desafíos</span>
       </button>
 
+      <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/gamification/points']" title="Mi progreso y leaderboard" aria-label="Ir a Mi progreso">
+        <lucide-icon [img]="icons.Trophy" [size]="17" />
+        <span class="kl-nav-label">Progreso</span>
+      </button>
+
       <button type="button" class="home-btn kl-nav-btn" (click)="goToEntrenamiento()" title="Ir a Práctica" aria-label="Ir a Práctica">
         <lucide-icon [img]="icons.BrainCircuit" [size]="17" />
         <span class="kl-nav-label">Práctica</span>
@@ -71,19 +76,19 @@
 
       <button
         type="button"
-        class="stat streak"
+        class="stat notif-trigger"
         (click)="toggleModal()"
         [attr.aria-expanded]="showModal()"
-        aria-label="Abrir notificaciones"
+        [attr.aria-label]="'Abrir notificaciones, ' + unreadCount() + ' sin leer'"
       >
-        <lucide-icon [img]="icons.Bell" [size]="16" />
-        <span>{{ unreadCount() }}</span>
+        <lucide-icon [img]="icons.Bell" [size]="16" aria-hidden="true" />
+        <span aria-hidden="true">{{ unreadCount() }}</span>
       </button>
 
-      <div class="stat points" aria-label="Puntos acumulados">
-        <lucide-icon [img]="icons.Gem" [size]="16" />
-        <span>{{ points()?.total_points ?? 0 }}</span>
-      </div>
+      <a class="stat points" routerLink="/gamification/points" [attr.aria-label]="xpAriaLabel()" [title]="xpAriaLabel()">
+        <lucide-icon [img]="icons.Gem" [size]="16" aria-hidden="true" />
+        <span aria-hidden="true">{{ xpText() }}</span>
+      </a>
 
       <ng-container *ngIf="userStore.user() as user">
         <div class="user">
@@ -139,6 +144,18 @@
       </button>
     </li>
     <li>
+      <button type="button" [routerLink]="['/gamification/points']" (click)="closeBurgerMenu()">
+        <lucide-icon [img]="icons.Trophy" [size]="18" />
+        <span>Mi progreso</span>
+      </button>
+    </li>
+    <li>
+      <button type="button" [routerLink]="['/gamification/ranking']" (click)="closeBurgerMenu()">
+        <lucide-icon [img]="icons.Medal" [size]="18" />
+        <span>Leaderboard</span>
+      </button>
+    </li>
+    <li>
       <button type="button" (click)="goToEntrenamiento(); closeBurgerMenu()">
         <lucide-icon [img]="icons.BrainCircuit" [size]="18" />
         <span>Práctica</span>
@@ -186,10 +203,10 @@
 
   <div class="burger-footer">
     <div class="burger-stats">
-      <div class="stat-item">
-        <lucide-icon [img]="icons.Gem" [size]="16" />
-        <span>{{ points()?.total_points ?? 0 }} puntos</span>
-      </div>
+      <a class="stat-item" routerLink="/gamification/points" (click)="closeBurgerMenu()" [attr.aria-label]="xpAriaLabel()">
+        <lucide-icon [img]="icons.Gem" [size]="16" aria-hidden="true" />
+        <span aria-hidden="true">{{ xpText() }}</span>
+      </a>
       <ng-container *ngIf="userStore.user() as user">
         <div class="stat-item">
           <lucide-icon [img]="icons.User" [size]="16" />
@@ -217,13 +234,13 @@
 
   <ul class="notif-list">
     <li *ngFor="let n of notifs()" [class.read]="n.is_read">
-      <div class="notif-icon">
-        <lucide-icon [img]="icons.Bell" [size]="16" />
+      <div class="notif-icon" aria-hidden="true">
+        <lucide-icon [img]="notificationIcon(n)" [size]="16" />
       </div>
       <div class="notif-body">
         <p class="notif-msg">{{ n.payload.message || n.payload['topic'] || 'Actualización de notificación' }}</p>
         <p *ngIf="n.payload.points_awarded" class="notif-points">
-          +{{ n.payload.points_awarded }} puntos
+          {{ formatSignedXp(n.payload.points_awarded) }}
         </p>
         <small class="notif-date">{{ n.created_at | date: 'short' }}</small>
       </div>

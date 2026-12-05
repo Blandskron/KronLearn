@@ -24,6 +24,10 @@ class ErrorResponse(KronLearnBaseModel):
     message: str = Field(..., description="Mensaje descriptivo del error")
     trace_id: str | None = Field(default=None, description="ID de trazabilidad de la petición")
     details: dict[str, Any] | None = Field(default=None)
+    detail: Any = Field(
+        default=None,
+        description="Compatibilidad: mismo contenido que devolvía FastAPI en 'detail' antes de adoptar este contrato",
+    )
 
 
 class HealthResponse(KronLearnBaseModel):

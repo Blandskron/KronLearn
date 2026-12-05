@@ -166,6 +166,33 @@ def test_levels_per_course_unlocking_server_eval_and_cert(tmp_path, monkeypatch)
             == 202
         )
 
+        # ARCO: profile exporta y suprime cursos personalizados y progreso; el catálogo compartido queda
+        import app.db.session as session_mod
+        from app.models.level import Course
+
+        with session_mod.SessionLocal() as db:
+            db.add(Course(user_ref="user-88", topic="Catálogo", title="Curso semilla", is_catalog_seed=True))
+            db.commit()
+
+        privacy = "/api/v1/levels/internal/privacy"
+        internal = {"X-API-KEY": "curriculum-secret"}
+        assert client.get(f"{privacy}/export/user-88", headers=headers).status_code == 401
+        exported = client.get(f"{privacy}/export/user-88", headers=internal).json()
+        assert exported["service"] == "learning-paths"
+        assert {c["title"] for c in exported["courses"]} == {"Compiladores I", c2_tree["title"]}
+        assert any(p["passed"] for p in exported["level_progress"])
+        assert exported["course_completions"][0]["certificate_code"] == "CERT-2026-COMP1"
+
+        erased = client.delete(f"{privacy}/erasure/user-88", headers=internal).json()["deleted"]
+        assert erased["courses"] == 2 and erased["course_levels"] == 2 and erased["level_questions"] >= 2
+        assert erased["user_level_progress"] >= 1 and erased["user_course_completions"] == 1
+        remaining = client.get("/api/v1/levels/me", headers=headers).json()
+        assert [c["title"] for c in remaining] == ["Curso semilla"]  # el catálogo no se borra
+        with session_mod.SessionLocal() as db:
+            assert db.query(Course).filter(Course.is_catalog_seed.is_(True)).count() == 1
+        again = client.delete(f"{privacy}/erasure/user-88", headers=internal).json()["deleted"]
+        assert set(again.values()) == {0}
+
 
 def test_levels_security_locked_and_duplicate_answers(tmp_path, monkeypatch):
     import importlib

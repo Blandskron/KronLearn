@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./coaching.db"
     JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
+    # Claves `servicio:secreto` aceptadas en los endpoints internos (exportación/supresión ARCO).
+    INTERNAL_API_KEYS: str = ""
 
     LLM_PROVIDER: str = ""
     LLM_BASE_URL: str = ""

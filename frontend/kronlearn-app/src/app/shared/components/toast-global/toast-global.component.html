@@ -1,10 +1,14 @@
-@if (toast.message()) {
-  <div
-    class="toast"
-    [class]="toast.type()"
-    [attr.role]="toast.type() === 'error' ? 'alert' : 'status'"
-    [attr.aria-live]="toast.type() === 'error' ? 'assertive' : 'polite'"
-  >
-    {{ toast.message() }}
-  </div>
-}
+<!--
+  Las regiones vivas existen desde el inicio (vacías): los lectores de pantalla solo anuncian
+  cambios dentro de una región que ya estaba en el DOM. Una para avisos y otra para errores.
+-->
+<div class="toast-region" role="status" aria-live="polite" aria-atomic="true">
+  @if (toast.message() && toast.type() !== 'error') {
+    <div class="toast" [class]="toast.type()">{{ toast.message() }}</div>
+  }
+</div>
+<div class="toast-region" role="alert" aria-live="assertive" aria-atomic="true">
+  @if (toast.message() && toast.type() === 'error') {
+    <div class="toast" [class]="toast.type()">{{ toast.message() }}</div>
+  }
+</div>

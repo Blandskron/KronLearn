@@ -1,5 +1,178 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Gamificación, Ciclo 5 (calidad continua y escalado)
+> Entregado sin ejecutar: las pruebas nuevas y los jobs de CI quedan para verificarse en Docker y en el primer PR.
+
+### CI (`.github/workflows/kronlearn-ci.yml`)
+- `frontend-quality`: lint, typecheck, pruebas unitarias (Vitest) y build; `npm audit --omit=dev --audit-level=high` ya no lleva `|| true`.
+- `frontend-e2e`: Playwright (gamificación, privacidad, smoke y la nueva suite de accesibilidad con axe) en cada PR a `develop` y `main`.
+- `gamification-postgres`: la suite de gamification sobre PostgreSQL 16 (concurrencia, idempotencia y tope diario reales).
+- `e2e-http-privacy`: las E2E HTTP del Ciclo 4 pasan a `tests/e2e_http/` y corren con 10 servicios reales sobre PostgreSQL.
+- Corregidos los 4 avisos de ruff que hacían fallar `backend-and-db-tests` (`os` sin uso en certificates, import fuera de lugar en learning-paths y dos falsos positivos S107 en `jwt.py`).
+
+### Frontend
+- `vitest` fijado en `^3.2.4` (el rango que acepta `@angular/build` 20; con 5.x `npm ci` fallaba por peers); se retiran karma y jasmine, que no se usaban, y `tsconfig.spec.json` usa `vitest/globals`.
+- `@playwright/test` y `@axe-core/playwright` declarados; scripts `test:ci`, `e2e`, `e2e:install`. `playwright.config.ts` apunta al stack Docker con `KRONLEARN_E2E_URL`.
+- Los mocks de plataforma de las E2E pasan a `e2e/support/mock-platform.ts`; nueva `e2e/a11y.spec.ts`.
+
+### Contratos (`kronlearn-shared` 0.7.0)
+- `GAMIFICATION_ENDPOINTS` y `gamification_url`: registro único de las rutas de gamification. learning-paths, challenges, activities y learner-profile construyen sus URL desde ahí.
+- `kronlearn_shared.contracts.testing.assert_matches_contract`; los consumidores validan sus payloads y gamification verifica (`tests/test_contracts_provider.py`) que expone cada ruta con los modelos compartidos y que sus respuestas no traen campos fuera del contrato.
+
+### Métricas (`gamification-service` 1.4.0)
+- `GET /metrics` (Prometheus, `kronlearn_shared.observability.metrics`, sin dependencias nuevas): movimientos por resultado (`applied`, `duplicate`, `daily_cap`, `error`), XP otorgados y descontados por `source` y emisor, latencia del ranking y uso de su caché. `METRICS_TOKEN` opcional; nginx bloquea `/metrics` desde fuera.
+
+### Prueba de carga
+- `backend/kronlearn-gamification-service/loadtest/`: siembra de 100.000 usuarios, generador de tokens y script k6 con umbral p95 < 150 ms para `/ranking` y `/ranking/me`.
+
+### Otros
+- certificates reutiliza `SlidingWindowRateLimiter` de shared en lugar de su copia.
+- SPDX unificado en MIT (el Dockerfile de gamification declaraba una licencia propietaria, a diferencia de `LICENSE`).
+
+### Pendiente
+- Renombrar los módulos `base_*` de gamification (requiere borrar archivos en tu copia).
+- Fijar versiones exactas en los `requirements.txt` y las 19 diferencias previas entre modelos y migraciones.
+- E2E de Playwright contra el stack Docker completo en CI (hoy corre con mocks de contrato; contra Docker, en local con `KRONLEARN_E2E_URL`).
+
+## [Sin publicar] — Gamificación, Ciclo 4 (privacidad, retención y antiabuso)
+> **Requiere aprobación humana** antes de aplicar en producción la migración `0014_gamification_privacy_abuse` (y `0012`/`0013` si aún no se aplicaron).
+
+### Decisiones aplicadas
+- **Retención**: el ledger de más de 365 días se consolida por usuario en un movimiento `consolidated` (el saldo y las insignias se conservan); días de estudio, 365 días; rechazos por tope, 90 días.
+- **Tope diario**: 2000 XP por servicio emisor y usuario por día UTC (`POINTS_DAILY_CAP_PER_ISSUER`, `0` lo desactiva). Los ajustes administrativos no tienen tope.
+- **Límite por usuario** en endpoints del estudiante: 120 lecturas y 20 escrituras por minuto y réplica.
+- **Ocultarse del leaderboard** excluye al usuario del ranking global y de la liga semanal. En la liga el cambio tarda hasta 60 s (caché); si gamification no responde se usa la última lista conocida y, sin lista previa, se muestra a todos con una advertencia.
+
+### Base de datos
+- `0014_gamification_privacy_abuse`: `user_points.hidden_from_leaderboard` (`false` por defecto) y tabla `points_award_rejections`. El esquema pasa a 44 tablas.
+- `retention_manager.py`: `consolidate_points_ledger` y plazos para `user_study_days` y `points_award_rejections` (`--points-ledger-days`, `--study-days-days`, `--award-rejections-days`).
+
+### `kronlearn-shared` 0.5.0 (retrocompatible)
+- `SlidingWindowRateLimiter` pasa a `security.rate_limit` (challenges lo reutiliza en vez de duplicarlo).
+- `InternalServiceClient.delete_json` (acepta `204`); los reintentos respetan `Retry-After` y no reintentan esperas de más de 30 s.
+- Contratos `GamificationPreferencesContract`, `GamificationExportContract`, `GamificationErasureResultContract`, `HiddenLeaderboardHandlesContract` y `LeaderboardEntryContract.hidden`.
+
+### `gamification-service` 1.3.0
+- `GET`/`PUT /preferences/me`; `ranking/me` informa `hidden`.
+- `internal/users/{user_ref}/export`, `DELETE internal/users/{user_ref}` e `internal/leaderboard/hidden-handles` (`X-API-KEY`).
+- `add-internal` responde `429` con `Retry-After` al superar el tope y registra el intento.
+
+### Consumidores
+- **learner-profile**: la exportación ARCO reúne gamification, curriculum y evaluation (`unavailable_services` si alguno falla) y `DELETE /privacy/me` suprime en cascada en gamification, curriculum, evaluation, challenges y certificates. Los fallidos quedan pendientes en el outbox y `POST /privacy/internal/erasure/retry` los reintenta. Antes la supresión solo borraba el perfil local.
+- **challenges**: la liga semanal excluye a los usuarios ocultos; la ruta pasa a `async`.
+- **Frontend**: interruptor "Mostrar mi alias en el leaderboard" en Privacidad y Preferencias; aviso en el leaderboard cuando estás oculto; la exportación avisa qué servicios no respondieron; etiqueta "Saldo consolidado".
+- **nginx** bloquea `gamification/.../internal/`, `gamification/.../streak/events` y `profile/.../privacy/internal/`.
+- **docker-compose**: variables del tope y de los límites en gamification; URLs de la cascada ARCO en profile.
+
+### Pruebas
+- Backend: 12 suites en verde (gamification 80 en SQLite y 85 en PostgreSQL, incluida la concurrencia del tope: 50 × 100 XP → 20 aplicados, 30 rechazados).
+- Migración `0014` en PostgreSQL: upgrade, downgrade y upgrade sin pérdida de datos; consolidación del ledger verificada en PostgreSQL (saldo intacto, idempotente).
+- E2E HTTP con gamification, learner-profile, challenges, curriculum, evaluation y certificates reales sobre PostgreSQL: 31/31.
+- Frontend: 71 pruebas unitarias; Playwright 25/25 (incluye el flujo de ocultarse y axe en tema claro y oscuro).
+
+### Cierre de brechas (misma entrega)
+- **`kronlearn-shared` 0.6.0**: `kronlearn_shared.privacy.create_internal_privacy_router`, router interno de exportación y supresión ARCO (solo `INTERNAL_API_KEYS`, supresión en una transacción e idempotente, auditoría sin `user_ref`). Lo usan los cuatro servicios siguientes, que solo aportan sus funciones de exportar y borrar.
+- **coaching**: exporta y suprime contexto (con estado emocional), conversación e interacciones. Agrega `INTERNAL_API_KEYS` (también en `docker-compose`) y lee la clave JWT en cada petición.
+- **activities**: progreso por actividad y repasos de flashcards; actividades y glosario compartidos se conservan.
+- **learning-paths**: cursos personalizados (con niveles y preguntas), progreso por nivel y cursos completados; los cursos de catálogo no se borran.
+- **notifications**: avisos del usuario; los tokens `IA_*` heredados no dan acceso a estas rutas.
+- **learner-profile**: la cascada pasa de 5 a 9 servicios (`COACHING_URL`, `ACTIVITIES_URL`, `LEARNING_PATHS_URL`, `NOTIFICATIONS_URL`).
+- **nginx** bloquea `/internal/` de coaching, activities, levels y notifications.
+- **Migración `0011`**: rama sin conexión para `export-sql` (la ruta con conexión no cambia). `db/sql/schema_up.sql` y `schema_down.sql` regenerados hasta `0014`.
+- Pruebas: 12 suites en verde (shared 45, db 7 con la regresión de `export-sql`); E2E HTTP con los 10 servicios reales sobre PostgreSQL 15/15 (ninguna fila del usuario en 24 tablas con `user_ref`, datos de otro usuario y contenido compartido intactos) y la E2E anterior 31/31; el SQL exportado produce el mismo esquema que Alembic.
+
+### Pendiente conocido
+- `ai_traces` y `user_course_progress` tienen `user_ref` pero ningún servicio las escribe ni las borra (`ai_traces` se purga por antigüedad).
+
+## [Sin publicar] — Gamificación, Ciclo 3 (experiencia en el frontend)
+### Decisiones aplicadas
+- La unidad visible es **XP** en todas las vistas (topbar, dashboard, notificaciones, Mi progreso, leaderboard). Los "Puntos" de la liga semanal pasan a llamarse **puntaje de liga**, porque son una suma de porcentajes de acierto y no XP.
+- Se conserva el ranking global y se suma la liga semanal como segunda pestaña del leaderboard.
+
+### Frontend
+- **Mi progreso** (`/gamification/points`) reemplaza la tarjeta "Mis Puntos": saldo, rango con barra hacia el siguiente, racha con los últimos 7 días en la zona horaria del usuario, insignias e historial paginado. Cada sección tiene sus estados de carga, vacío y error con "Reintentar"; un error ya no se muestra como 0.
+- **Leaderboard** (`/gamification/ranking`): tabla semántica con `caption`, top 10 más una fila "Tu posición" si estás fuera de él, pestañas Global y Liga semanal (patrón WAI-ARIA, operables con flechas, Inicio y Fin) y medallas con texto accesible.
+- Aviso **"+N XP · motivo"** tras aprobar un nivel o cerrar un duelo, y "¡Nuevo rango!" al subir. El monto y el motivo salen del historial del ledger, no de restar saldos.
+- `ProgressStore` es la fuente única del saldo. El topbar se actualiza sin recargar, muestra "— XP" si gamificación falla y el indicador enlaza a Mi progreso. Se agregó la entrada "Progreso" en la navegación y en el menú móvil.
+- **Topbar sin destinos fuera de pantalla** (defecto previo): con etiquetas la navegación mide unos 1.780 px y ya dejaba "Inicio" y "Cursos" fuera a 1280 px. Ahora muestra etiquetas desde 1840 px, solo iconos entre 1025 y 1839 px (con etiqueta accesible y tooltip) y menú hamburguesa hasta 1024 px; la barra inferior de tablet, que tampoco cabía, se reemplazó por ese menú. Colores fijos reemplazados por tokens; el botón "Salir" pasa a contraste AA (antes 3,76:1).
+- Avisos globales: las regiones `aria-live` existen desde el inicio, para que los lectores de pantalla las anuncien, y un aviso nuevo ya no se oculta antes de tiempo por el temporizador del anterior.
+- Bandeja de notificaciones con etiquetas en español por tipo; antes mostraba el identificador, por ejemplo "Badge awarded".
+- Control flow `@if`/`@for`, `OnPush`, `rxResource`, solo tokens semánticos del Design System y componentes `kl-*`; se eliminaron las clases de utilidades inexistentes.
+
+### Backend
+- `gamification-service`: `GET /ranking` paginado (`offset`) con ranking de competición (`RANK()`: los empates comparten posición). Se agregan `GET /ranking/me` y una caché de 30 s por réplica (`RANKING_CACHE_SECONDS`) que se invalida con cada movimiento.
+- `challenges-service`: la liga semanal marca `is_me`, los empates comparten posición y el orden es estable (antes, a igual puntaje, las posiciones eran distintas y arbitrarias).
+- `kronlearn-shared` 0.4.0: `WeeklyLeagueEntryContract.is_me` (aditivo).
+
+### Pruebas
+- Frontend: 66 pruebas unitarias (18 nuevas) y `e2e/gamification.spec.ts` (Playwright, con servicios simulados según los contratos). La spec cubre los recorridos del roadmap: nivel aprobado → "+N XP" → topbar → Mi progreso; "Tu posición" fuera del top; error con reintento; leaderboard con teclado.
+- Verificado con axe-core (sin violaciones serias ni críticas en Mi progreso, leaderboard global y liga semanal, en tema claro y oscuro) y sin desborde horizontal a 360, 768 y 1280 px.
+- `certificate-wallet`: iconos agrupados en un objeto. Con campos sueltos (`AwardIcon = Award`), el bundler de pruebas los dejaba `undefined` cuando otra spec también usaba Lucide.
+
+## [Sin publicar] — Gamificación, Ciclo 2 (rachas persistentes, rangos e insignias)
+### Base de datos
+- **Migración `0013_gamification_progress`** (reversible): `user_streaks`, `user_study_days` y `user_badges`. El backfill otorga las insignias de rango que ya corresponden a cada saldo. Las rachas parten en cero: antes vivían en memoria del proceso. Verificada en SQLite y PostgreSQL 16 (upgrade con datos, rollback a `0012` sin tocar puntos y reinstalación). El esquema pasa a 43 tablas. **Aplicarla en producción requiere aprobación humana.**
+
+### `kronlearn-shared` 0.3.0 (retrocompatible)
+- Nuevos contratos: `PointsBalanceContract`, `TierContract`, `BadgesContract`, `BadgeContract`, `StudyEventContract`, `StudyEventResultContract` y `STUDY_SOURCES`.
+
+### `gamification-service` 1.2.0
+- **Rachas persistentes derivadas de actividad real**: solo cuentan eventos de estudio de otros servicios (`level_passed`, `course_completed`, `duel_result`, `activity_completed`), contados por día en la zona horaria del usuario y respetando el horario de verano. Los protectores se aplican solos: se gana uno cada 7 días, con un máximo de 2. Un reinicio ya no borra rachas.
+- **Cambio de comportamiento**: `POST /streak/checkin` queda obsoleto y ya no suma días; los minutos y el protector que declara el cliente se ignoran. `StreakStatusOut` deja `minutes_today` y `daily_goal_minutes` y agrega `timezone`, `last_study_date`, `studied_today` y `at_risk`. No hay consumidores en el frontend.
+- Endpoints nuevos: `PUT /streak/settings`, `POST /streak/events` (interno) y `GET /badges/me`. `GET /points/me` devuelve `PointsBalanceContract` (agrega rango y avance; conserva `user_ref` y `total_points`).
+- Gamificación es la única fuente de rangos e insignias. Las insignias se guardan en la misma transacción del movimiento, una vez por usuario, con la transacción que las originó.
+- Notificaciones `badge_awarded` y `streak_lost` a `notifications-service`, enviadas después del commit: un fallo nunca revierte puntos.
+- Corregido antes de publicar: con psycopg 3, `rowcount` vale -1 en `INSERT … ON CONFLICT`. Las inserciones idempotentes usan `RETURNING`; sin esto, en PostgreSQL no se habría contado ningún día ni insignia nueva.
+
+### Consumidores
+- `activities-service`: se eliminan `MASTERY_TIERS` y `POINTS_PER_TIER`. `progress-summary` y `achievements` leen rango e insignias de gamificación, con la misma forma de respuesta; si gamificación falla, el rango es "No disponible" en lugar de uno inventado. Completar una actividad por primera vez envía un evento de estudio.
+- **Corrección de umbrales de logros**: el logro de nivel L se desbloqueaba recién con L×5000 puntos, desfasado un nivel respecto del rango mostrado ("Maestro" pedía 25.000 puntos aunque el rango empieza en 20.000). Ahora cada insignia se obtiene al alcanzar su rango.
+- `notifications-service`: acepta los tipos `badge_awarded` y `streak_lost`.
+- Frontend: `NotificationType` sincronizado con el backend; le faltaban `challenge_sent`, `course_designed`, `evaluation_ready` y `route_adapted`.
+
+### Configuración
+- `STREAK_DEFAULT_TIMEZONE` en `.env.example` y en el compose (por defecto `UTC`). La imagen de gamificación incluye `tzdata`.
+
+## [Sin publicar] — Gamificación, Ciclo 1 (ledger, contratos e integración confiable)
+### Base de datos
+- **Migración `0012_points_ledger`** (reversible): tabla `points_transactions` con idempotencia única por `(issuer_service, user_ref, idempotency_key)`, `CHECK balance_after >= 0` e índice `ix_user_points_ranking`. El backfill crea un movimiento de apertura por saldo existente. Verificada en SQLite y PostgreSQL 16 (upgrade con datos, rollback a base y reinstalación). **Aplicarla en producción requiere aprobación humana.**
+
+### `kronlearn-shared` 0.2.0 (retrocompatible)
+- `contracts/gamification.py`: `PointsAwardContract`, `PointsAwardResultContract`, `PointsHistoryContract`, `LeaderboardEntryContract`.
+- `APIKeyValidator.verify_service` y `resolve_internal_api_key`: identidad opcional del emisor con entradas `servicio:secreto` en `INTERNAL_API_KEYS`; las entradas sin prefijo siguen siendo válidas.
+- `install_error_handlers`: errores con el contrato `ErrorResponse` (`error_code` estable, `trace_id`) conservando `detail`.
+- `InternalServiceClient.post_json(retries=…)`: reintentos con backoff solo para errores transitorios (desactivado por defecto).
+
+### `gamification-service` 1.1.0
+- Cada movimiento de puntos es una transacción atómica: bloqueo de fila (`FOR UPDATE`), saldo y movimiento en el ledger. La idempotencia en memoria se reemplaza por idempotencia persistente; probado con 50 hilos concurrentes en PostgreSQL.
+- `add-internal` y `add` responden `PointsAwardResultContract` (`requested_delta`, `applied_delta`, `duplicate`, `transaction_id`; `delta_points` queda como alias obsoleto de `applied_delta`).
+- **Cambio de contrato** en `POST /points/add` (solo administradores): `target_user_ref` y `reason` obligatorios, límite `ADMIN_ADJUSTMENT_LIMIT` (5000) y `actor_ref` auditado.
+- Nuevo `GET /points/me/history` paginado.
+- Capa de servicios, engine perezoso con `URL.create` y `pool_pre_ping`, errores estándar, OpenAPI deshabilitado en producción, healthcheck de Docker sobre `/ready` e imagen sin `gcc`/`libpq-dev`/`requests`.
+
+### Consumidores
+- `learning-paths-service`: otorga puntos con `PointsAwardContract`, claves idempotentes `level-pass:{level_id}` y `course-complete:{course_id}`, cliente compartido con reintentos y registro de cada fallo.
+- `challenges-service`: usa el contrato compartido (`source=duel_result`) y reintentos seguros.
+- Frontend: `AdminPointsAdjustmentDto` incluye `reason`.
+
+### Documentación
+- `DATA_SCHEMA.md` y `RUNBOOK.md`: el esquema tiene 40 tablas (antes decían 33).
+
+## [Sin publicar] — Gamificación, Ciclo 0 (contención)
+### Corregido
+- **Topbar y zona autenticada**: `GamificationApi` y `NotificationsApi` ahora son `@Injectable({ providedIn: 'root' })`. Antes el topbar lanzaba `NG0201` al no tener proveedor en su árbol de inyección.
+- **Ranking para estudiantes**: el frontend consume `GET /gamification/ranking` (antes `/ranking/admin`, que devolvía `403` y redirigía a `/forbidden`) y mapea el contrato real del backend.
+- **Idempotencia de `add-internal`**: la clave se registra solo tras una escritura exitosa; un fallo de base de datos ya no hace que el reintento pierda los puntos.
+
+### Seguridad y privacidad
+- **Ranking seudonimizado**: `/gamification/ranking` devuelve `handle` (`pseudonymize_ref`, misma sal que la liga semanal) e `is_me`, nunca `user_ref`; `/ranking/admin` conserva `user_ref` para administradores. Desempate determinista.
+- **Arranque seguro**: con `APP_ENV=prod`, `gamification-service` no arranca sin `INTERNAL_API_KEYS` ni `PII_PSEUDONYM_SALT`; en desarrollo registra una advertencia.
+- **Mínimo privilegio**: `docker-compose` deja de inyectar `CERT_SIGNING_SECRET` y `APP_BASE_URL` en `gamification`.
+
+### Calidad
+- Suite de `gamification-service` separada por comportamiento (28 pruebas, antes 1) con regresiones de idempotencia, ranking y configuración.
+- Prueba unitaria de `GamificationApi` en el frontend (inyección raíz y contratos).
+
 ## [1.2.0] — Hardening Integral, UX/UI WCAG AA y Evolución E-Learning (Ciclos 0–5)
 ### Seguridad y Estabilidad
 - **Hardening de Backend**: Protección contra manipulación de rúbricas/umbrales y prompt injection (`evaluation-service`), bloqueo de IDOR/auto-emisión/revocación en `certificates-service`, deduplicación de `question_id` y verificación de niveles bloqueados en `learning-paths-service`, actualización atómica de XP con idempotencia en `gamification-service`, validación de contraseñas y revocación de `OutstandingToken` en `auth-service`, verificación HMAC de consentimiento parental y cifrado `FieldEncryptor` en `learner-profile-service`.

@@ -22,6 +22,10 @@
 | `GET` | `/api/v1/glossary/{topic}` | JWT | Términos de un tema (coincidencia exacta prioritaria; alias `/glosario/{topic}`) |
 | `GET` | `/api/v1/glossary/flashcards/due` | JWT | Tarjetas SM-2 del usuario (`due_only`, `topic`, `limit`; alias `/glosario/flashcards/due`) |
 | `POST` | `/api/v1/glossary/flashcards/{term_id}/review` | JWT | Registra calificación SM-2 (`quality: 1..5`) y actualiza intervalo/próximo repaso (alias `/glosario/flashcards/{term_id}/review`) |
+| `GET` | `/api/v1/activities/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación ARCO para learner-profile: progreso por actividad (con título, artefactos y notas) y repasos de flashcards |
+| `DELETE` | `/api/v1/activities/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión ARCO en una transacción, idempotente: `{service, deleted: {tabla: filas}}` (`user_activity_progress`, `user_flashcard_progress`; actividades y glosario son contenido compartido y se conservan) |
+
+Los endpoints de privacidad solo aceptan `INTERNAL_API_KEYS` (no `IA_ACTIVITIES_TOKEN` ni JWT de administrador).
 
 ## Modelos de Datos (`app/models/activity.py`)
 - `Activity` (`course_activities`, índice compuesto `(course_id, level_id)`)

@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 import { UserStore } from '../../../core/state/user.store';
 import { BadgeComponent, BadgeTone } from '../../../design-system';
 import { ToastService } from '../../../shared/services/toast.service';
+import { AppEventsService } from '../../../core/state/app-events.service';
 import {
   AvailableChallengesOut,
   ChallengeDuelScoreOut,
@@ -36,6 +37,7 @@ export type ChallengesTab = 'all' | 'received' | 'sent' | 'completed' | 'league'
 export class MyChallengesPage implements OnInit {
   private readonly api = inject(ChallengesApi);
   private readonly toast = inject(ToastService);
+  private readonly events = inject(AppEventsService);
   private readonly userStore = inject(UserStore);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -298,6 +300,8 @@ export class MyChallengesPage implements OnInit {
           this.scoringChallengeId.set(null);
           this.busyChallengeId.set(null);
           if (res.status === 'completed') {
+            // Duelo cerrado: gamificación otorgó XP a ambos participantes.
+            this.events.emitPointsRefresh();
             this.toast.success(
               res.is_tie
                 ? 'Duelo completado: empate exacto.'

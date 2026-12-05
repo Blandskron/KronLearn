@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 # ===========================================
 # Dockerfile para Gamification Service
@@ -11,7 +11,7 @@ FROM python:3.12-slim
 # Metadata
 LABEL maintainer="KRONLEARN Team"
 LABEL service="gamification"
-LABEL version="1.0"
+LABEL version="1.4.0"
 
 # Environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,11 +22,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Working directory
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+# psycopg[binary] y cryptography se instalan como wheels: no se necesitan gcc ni libpq-dev.
 
 # Copy requirements and install Python dependencies
 COPY kronlearn-shared /kronlearn-shared
@@ -41,9 +37,9 @@ COPY kronlearn-gamification-service/app ./app
 RUN useradd -m -u 1000 kronlearn && chown -R kronlearn:kronlearn /app
 USER kronlearn
 
-# Health check
+# Health check: /ready verifica la base de datos; urlopen lanza excepción ante cualquier código >= 400.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:8002/health')" || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8002/ready', timeout=5)" || exit 1
 
 # Expose port
 EXPOSE 8002

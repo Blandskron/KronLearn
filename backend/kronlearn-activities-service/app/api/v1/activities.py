@@ -1,6 +1,8 @@
 """Rutas REST v1 para Actividades y Progreso."""
 
-from fastapi import APIRouter, Depends, Query, status
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from kronlearn_shared.contracts import ActivityBatchSyncIn
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,7 @@ from app.schemas.activity import (
     ProgressSummaryOut,
 )
 from app.services.activity_service import ActivityService
+from app.services.clients import ServiceClients
 
 router = APIRouter(prefix="/activities", tags=["activities"])
 
@@ -114,7 +117,14 @@ def get_activity_progress(
 def post_activity_progress(
     activity_id: str,
     payload: ProgressIn,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    return ActivityService.submit_progress(db, user.user_ref, activity_id, payload)
+    submission = ActivityService.submit_progress(db, user.user_ref, activity_id, payload)
+    if submission.completed_now:
+        # Después del commit: un fallo de gamificación nunca impide guardar el progreso.
+        background_tasks.add_task(
+            ServiceClients.post_study_event, user.user_ref, activity_id, datetime.now(timezone.utc)
+        )
+    return submission.progress

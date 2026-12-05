@@ -2,14 +2,15 @@
 
 import asyncio
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import HTTPException, status
 from kronlearn_shared.contracts import ActivityBatchSyncIn, GlossaryBatchSyncIn
 from kronlearn_shared.security import AuthUser
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.repositories.activity_repo import ActivityRepository, FlashcardRepository, GlossaryRepository
 from app.schemas.activity import (
     AchievementItemOut,
@@ -30,7 +31,15 @@ from app.schemas.activity import (
 )
 from app.services.clients import ServiceClients
 
-MASTERY_TIERS = ["Explorador", "Practicante", "Especialista", "Estratega", "Maestro"]
+# Rangos e insignias pertenecen a gamification-service (ver kronlearn_shared.contracts.gamification).
+TIER_UNAVAILABLE = "No disponible"
+COMPLETED_RATIO = 100.0
+
+
+@dataclass
+class ProgressSubmission:
+    progress: Any
+    completed_now: bool
 
 
 class ActivityService:
@@ -96,9 +105,12 @@ class ActivityService:
         return ActivityRepository.list_user_progress(db, user_ref, limit=limit, offset=offset)
 
     @staticmethod
-    def submit_progress(db: Session, user_ref: str, activity_id: str, payload: ProgressIn):
+    def submit_progress(db: Session, user_ref: str, activity_id: str, payload: ProgressIn) -> ProgressSubmission:
+        """Guarda el progreso e indica si esta entrega completó la actividad por primera vez."""
         ActivityService.get_activity_or_404(db, activity_id)
-        return ActivityRepository.upsert_progress(
+        previous = ActivityRepository.get_progress(db, user_ref, activity_id)
+        was_completed = previous is not None and previous.progress_ratio >= COMPLETED_RATIO
+        row = ActivityRepository.upsert_progress(
             db=db,
             user_ref=user_ref,
             activity_id=activity_id,
@@ -106,19 +118,14 @@ class ActivityService:
             artifacts=payload.artifacts,
             notes=payload.notes,
         )
-
-    @staticmethod
-    def _tier_for_points(points: int) -> tuple[int, str]:
-        settings = get_settings()
-        tier_idx = min(points // settings.POINTS_PER_TIER, len(MASTERY_TIERS) - 1)
-        return tier_idx + 1, MASTERY_TIERS[tier_idx]
+        return ProgressSubmission(progress=row, completed_now=not was_completed and row.progress_ratio >= COMPLETED_RATIO)
 
     @classmethod
     async def get_progress_summary(cls, db: Session, user: AuthUser) -> ProgressSummaryOut:
         token = user.raw_token or ""
         profile_res, points_res, levels_res = await asyncio.gather(
             ServiceClients.get_profile(token),
-            ServiceClients.get_points(token),
+            ServiceClients.get_points_balance(token),
             ServiceClients.get_levels(token),
         )
         degraded: list[str] = []
@@ -130,7 +137,9 @@ class ActivityService:
             degraded.append("levels")
 
         profile = profile_res.data
-        points = points_res.data
+        balance = points_res.data or {}
+        points = int(balance.get("total_points", 0) or 0)
+        tier_name = (balance.get("tier") or {}).get("name") or TIER_UNAVAILABLE
         levels = levels_res.data
 
         completed = 0
@@ -149,7 +158,6 @@ class ActivityService:
             else 0.0
         )
 
-        _, tier_name = cls._tier_for_points(points)
         return ProgressSummaryOut(
             user_ref=user.user_ref,
             learning_topic=profile.get("target_topic"),
@@ -165,80 +173,81 @@ class ActivityService:
 
     @classmethod
     async def get_achievements(cls, user: AuthUser) -> AchievementsOut:
-        settings = get_settings()
+        """Logros de rango leídos de gamification-service; aquí solo se cruzan con los certificados."""
         token = user.raw_token or ""
-        points_res, certs_res = await asyncio.gather(
-            ServiceClients.get_points(token),
+        badges_res, certs_res = await asyncio.gather(
+            ServiceClients.get_badges(token),
             ServiceClients.get_user_certificates(token),
         )
         degraded: list[str] = []
-        if points_res.degraded:
+        if badges_res.degraded:
             degraded.append("gamification")
         if certs_res.degraded:
             degraded.append("certificates")
 
-        points = points_res.data
+        badges = badges_res.data or {}
         valid_certs = [
             c for c in (certs_res.data or []) if isinstance(c, dict) and c.get("valid", True) and c.get("certificate_code")
         ]
         items: list[AchievementItemOut] = []
-        for idx, tier_name in enumerate(MASTERY_TIERS, start=1):
-            req_points = idx * settings.POINTS_PER_TIER
-            unlocked = points >= req_points
+        for badge in badges.get("items") or []:
+            title = str(badge.get("title", ""))
             matched_cert = next(
                 (
                     c
                     for c in valid_certs
-                    if tier_name.lower() in str(c.get("course_name", "")).lower()
-                    or tier_name.lower() in str(c.get("discipline", "")).lower()
+                    if title.lower() in str(c.get("course_name", "")).lower()
+                    or title.lower() in str(c.get("discipline", "")).lower()
                 ),
                 None,
             )
+            unlocked = bool(badge.get("unlocked"))
             items.append(
                 AchievementItemOut(
-                    level=idx,
-                    title=tier_name,
-                    required_points=req_points,
+                    level=int(badge.get("level", 0)),
+                    title=title,
+                    required_points=int(badge.get("required_points", 0)),
                     unlocked=unlocked,
-                    badge_code=f"BADGE-TIER-{idx}-{tier_name.upper()}" if unlocked else None,
+                    badge_code=badge.get("code") if unlocked else None,
                     certificate_issued=matched_cert is not None,
                     certificate_code=matched_cert.get("certificate_code") if matched_cert else None,
                 )
             )
-        return AchievementsOut(points=points, achievements=items, degraded_services=degraded)
+        return AchievementsOut(
+            points=int(badges.get("total_points", 0) or 0), achievements=items, degraded_services=degraded
+        )
 
     @classmethod
     async def issue_achievement_certificate(cls, user: AuthUser, level: int) -> CertificateIssueOut:
-        """Reclama insignia de hito por puntaje (los certificados académicos requieren 10x10 + rúbrica en levels)."""
-        settings = get_settings()
-        if level < 1 or level > len(MASTERY_TIERS):
+        """Confirma una insignia de rango ya otorgada por gamificación (no emite certificados académicos)."""
+        if level < 1:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nivel de logro inválido")
 
-        token = user.raw_token or ""
-        points_res = await ServiceClients.get_points(token)
-        if points_res.degraded:
+        badges_res = await ServiceClients.get_badges(user.raw_token or "")
+        if badges_res.degraded:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="No se pudo verificar tu puntaje actual en gamification-service",
+                detail="No se pudo verificar tus insignias en gamification-service",
             )
-
-        points = points_res.data
-        required = level * settings.POINTS_PER_TIER
-        if points < required:
+        badges = badges_res.data or {}
+        badge = next((b for b in badges.get("items") or [] if b.get("level") == level), None)
+        if badge is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nivel de logro inválido")
+        if not badge.get("unlocked"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Requiere {required} puntos para desbloquear esta insignia (actual: {points}).",
+                detail=(
+                    f"Requiere {badge.get('required_points')} puntos para desbloquear esta insignia "
+                    f"(actual: {badges.get('total_points', 0)})."
+                ),
             )
-
-        tier_name = MASTERY_TIERS[level - 1]
-        badge_code = f"BADGE-TIER-{level}-{tier_name.upper()}"
         return CertificateIssueOut(
             success=True,
             message=(
-                f"Insignia '{tier_name}' desbloqueada. Los certificados académicos PDF se emiten "
+                f"Insignia '{badge.get('title')}' desbloqueada. Los certificados académicos PDF se emiten "
                 "al completar mínimo 10 lecciones de 10 preguntas con aprobación de rúbrica."
             ),
-            badge_code=badge_code,
+            badge_code=badge.get("code"),
             certificate_code=None,
         )
 

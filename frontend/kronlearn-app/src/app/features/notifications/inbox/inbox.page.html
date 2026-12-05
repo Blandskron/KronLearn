@@ -13,8 +13,8 @@
 <ul class="notifications">
   <li *ngFor="let n of data()" [class.read]="n.is_read">
     <div class="notif-icon">
-      <span *ngIf="n.type === 'module_completed'">🎉</span>
-      <span *ngIf="n.type !== 'module_completed'">📢</span>
+      <span *ngIf="n.type === 'module_completed' || n.type === 'badge_awarded'" aria-hidden="true">🎉</span>
+      <span *ngIf="n.type !== 'module_completed' && n.type !== 'badge_awarded'" aria-hidden="true">📢</span>
     </div>
 
     <div class="notif-content">
@@ -23,11 +23,11 @@
       </p>
 
       <div *ngIf="n.payload.points_awarded" class="notif-points">
-        <span>💎 +{{ n.payload.points_awarded }} puntos</span>
+        <span>+{{ n.payload.points_awarded }} XP</span>
       </div>
 
       <div class="notif-meta">
-        <small>{{ n.type.replace('_', ' ') | titlecase }}</small>
+        <small>{{ typeLabel(n.type) }}</small>
         <small>· {{ n.created_at | date:'short' }}</small>
       </div>
     </div>
@@ -36,7 +36,7 @@
       @if (n.type === 'challenge_received' || n.type === 'challenge_status') {
         <a [routerLink]="['/challenges/me']" class="btn small">Ver reto</a>
       }
-      <button type="button" *ngIf="!n.is_read" (click)="mark(n.id)" class="btn small">Marcar leído</button>
+      <button type="button" *ngIf="!n.is_read && n.id" (click)="mark(n.id!)" class="btn small">Marcar leído</button>
     </div>
   </li>
 </ul>

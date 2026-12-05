@@ -7,6 +7,8 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from kronlearn_shared.contracts import GAMIFICATION_ENDPOINTS, PointsAwardContract
+from kronlearn_shared.contracts.testing import assert_matches_contract
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -253,6 +255,22 @@ def test_cycle1_tie_cancellation_and_weekly_window(tmp_path, monkeypatch):
         league_now = client.get("/api/v1/challenges/leagues/weekly", headers={"Authorization": f"Bearer {t1}"}).json()
         assert len(league_now) == 2
         assert all(entry["wins"] == 0 for entry in league_now)
+        # Empate exacto: ambos comparten la posición 1 y solo la fila de quien consulta lleva is_me.
+        assert [entry["rank"] for entry in league_now] == [1, 1]
+        assert sum(entry["is_me"] for entry in league_now) == 1
+        assert league_now == sorted(league_now, key=lambda e: e["handle"])
+
+        # Quien pidió no aparecer (preferencia en gamificación) se excluye y no deja hueco.
+        hidden = frozenset({league_now[0]["handle"]})
+        with patch(
+            "app.services.challenge_service.ChallengeService.hidden_league_handles",
+            new=AsyncMock(return_value=hidden),
+        ):
+            league_hidden = client.get(
+                "/api/v1/challenges/leagues/weekly", headers={"Authorization": f"Bearer {t1}"}
+            ).json()
+        assert [e["handle"] for e in league_hidden] == [league_now[1]["handle"]]
+        assert league_hidden[0]["rank"] == 1
 
         # Ventana semanal: scores de hace 10 días quedan excluidos
         from app.models.challenge import ChallengeDuelScore
@@ -341,11 +359,16 @@ def test_cycle2_rate_limit_gdpr_erasure_gamification_and_prod_openapi(tmp_path, 
             == 200
         )
 
-        gamif_calls = [kwargs["json"] for url, kwargs in post_calls if "gamification/points/add-internal" in url]
+        award_path = GAMIFICATION_ENDPOINTS["award"][1]
+        gamif_calls = [kwargs["json"] for url, kwargs in post_calls if url.endswith(award_path)]
         assert len(gamif_calls) == 2
+        for item in gamif_calls:  # contrato: lo que challenges envía es exactamente lo que gamification acepta
+            assert_matches_contract(PointsAwardContract, item)
         points_by_user = {item["user_ref"]: item["points"] for item in gamif_calls}
         assert points_by_user == {"u1": 50, "u2": 25}
         assert all(item["idempotency_key"].startswith(f"challenge-duel:{ch_id}:") for item in gamif_calls)
+        assert all(item["source"] == "duel_result" and item["source_ref"] == ch_id for item in gamif_calls)
+        assert all(item["schema_version"] == "1.0.0" for item in gamif_calls)
 
         # 3. GDPR Art. 17 endpoint protegido con X-API-KEY
         assert client.post("/api/v1/challenges/internal/erasure/u1").status_code == 401
@@ -509,3 +532,35 @@ def test_cycle4_available_degradation_error_paths_and_ready_503(tmp_path, monkey
         # /ready devuelve 503 cuando la DB falla
         with patch("app.db.session.engine.connect", side_effect=RuntimeError("db down")):
             assert client.get("/ready").status_code == 503
+
+
+def test_hidden_handles_are_cached_and_fall_back_to_last_known_list(monkeypatch):
+    import asyncio
+
+    from kronlearn_shared.http import ServiceResult
+
+    from app.services.challenge_service import ChallengeService
+
+    responses = [
+        ServiceResult(ok=True, data={"handles": ["anon:oculto"]}, status_code=200),
+        ServiceResult(ok=False, data={}, status_code=503, degraded=True, error="HTTP 503"),
+    ]
+    calls = []
+
+    async def fake_get_json(url, **kwargs):
+        calls.append(url)
+        return responses[min(len(calls), len(responses)) - 1]
+
+    monkeypatch.setattr(ChallengeService._http_client, "get_json", fake_get_json)
+    monkeypatch.setattr(ChallengeService, "_hidden_handles_cache", None)
+
+    assert asyncio.run(ChallengeService.hidden_league_handles()) == {"anon:oculto"}
+    assert asyncio.run(ChallengeService.hidden_league_handles()) == {"anon:oculto"}
+    assert len(calls) == 1  # segunda lectura desde la caché
+    assert calls[0].endswith("/api/v1/gamification/internal/leaderboard/hidden-handles")
+
+    # Caché vencida y gamificación caída: se usa la última lista conocida.
+    expired = (0.0, ChallengeService._hidden_handles_cache[1])
+    monkeypatch.setattr(ChallengeService, "_hidden_handles_cache", expired)
+    assert asyncio.run(ChallengeService.hidden_league_handles()) == {"anon:oculto"}
+    assert len(calls) == 2

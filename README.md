@@ -54,6 +54,9 @@ KronLearn/
 ```bash
 # 1. Configurar variables de entorno locales (plantilla sin secretos)
 cp .env.example .env
+#    Completar en .env al menos INTERNAL_API_KEYS y PII_PSEUDONYM_SALT; sin la clave
+#    interna ningún servicio puede otorgar puntos ni enviar notificaciones:
+#    python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 # 2. Construir, migrar, crear superusuario (admin_kron) y levantar todo el ecosistema
 docker compose --env-file .env -f deploy/docker-compose.yml up --build -d

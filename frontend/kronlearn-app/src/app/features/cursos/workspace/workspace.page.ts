@@ -21,6 +21,7 @@ import { ActivitiesApi, CourseActivity } from '../activities.api';
 import { Curso, CursosApi, Nivel } from '../cursos.api';
 import { LessonRendererComponent } from '../components/lesson-renderer.component';
 import { InteractiveSandboxComponent } from '../components/interactive-sandbox.component';
+import { AppEventsService } from '../../../core/state/app-events.service';
 
 type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
 
@@ -281,6 +282,7 @@ export class CourseWorkspacePage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly events = inject(AppEventsService);
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -433,6 +435,8 @@ export class CourseWorkspacePage implements OnInit {
       });
       this.patchActivityProgress(act.level_id, saved);
       this.noteSyncState.set('saved_cloud');
+      // Actividad completada: cuenta para la racha en gamificación.
+      this.events.emitPointsRefresh();
     } catch {
       this.noteSyncState.set('saved_local');
     }

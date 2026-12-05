@@ -7,7 +7,7 @@ Create Date: 2026-12-03
 
 from typing import Sequence, Union
 
-from alembic import op
+from alembic import context, op
 import sqlalchemy as sa
 
 revision: str = "0011_eval_appeals_peer_reviews"
@@ -16,7 +16,34 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+# Nombres que PostgreSQL asignó a las FK de evaluations (0001/0003 no les dio nombre explícito).
+_LEGACY_EVALUATION_FKS = ("evaluations_course_id_fkey", "evaluations_level_id_fkey", "evaluations_rubric_id_fkey")
+
+
+def _widen_evaluation_columns() -> None:
+    op.alter_column("evaluations", "course_id", existing_type=sa.String(length=36), type_=sa.String(length=64), nullable=False)
+    op.alter_column("evaluations", "level_id", existing_type=sa.String(length=36), type_=sa.String(length=64), nullable=False)
+    op.alter_column("evaluations", "rubric_id", existing_type=sa.String(length=36), type_=sa.String(length=64), nullable=True)
+
+
+def _upgrade_evaluations_offline() -> None:
+    """SQL sin conexión (``db_manager.py export-sql``): no hay BD que inspeccionar, así que se usan los
+    nombres conocidos con ``IF EXISTS`` / ``IF NOT EXISTS``. Solo PostgreSQL, el destino de la exportación."""
+    for name in _LEGACY_EVALUATION_FKS:
+        op.execute(f"ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS {name}")
+    _widen_evaluation_columns()
+    op.execute("CREATE INDEX IF NOT EXISTS ix_evaluations_course_id ON evaluations (course_id)")
+
+
 def upgrade() -> None:
+    if context.is_offline_mode():
+        _upgrade_evaluations_offline()
+    else:
+        _upgrade_evaluations_online()
+    _create_appeal_and_review_tables()
+
+
+def _upgrade_evaluations_online() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     dialect = bind.dialect.name
@@ -32,14 +59,14 @@ def upgrade() -> None:
             cols = set(fk.get("constrained_columns") or [])
             if cols & {"course_id", "level_id", "rubric_id"} and fk.get("name"):
                 op.drop_constraint(fk["name"], "evaluations", type_="foreignkey")
-        op.alter_column("evaluations", "course_id", existing_type=sa.String(length=36), type_=sa.String(length=64), nullable=False)
-        op.alter_column("evaluations", "level_id", existing_type=sa.String(length=36), type_=sa.String(length=64), nullable=False)
-        op.alter_column("evaluations", "rubric_id", existing_type=sa.String(length=36), type_=sa.String(length=64), nullable=True)
+        _widen_evaluation_columns()
 
     existing_eval_indexes = {idx["name"] for idx in inspector.get_indexes("evaluations")}
     if "ix_evaluations_course_id" not in existing_eval_indexes:
         op.create_index("ix_evaluations_course_id", "evaluations", ["course_id"])
 
+
+def _create_appeal_and_review_tables() -> None:
     op.create_table(
         "evaluation_appeals",
         sa.Column("id", sa.String(length=36), primary_key=True),

@@ -15,7 +15,10 @@
     "lint": "eslint \"src/**/*.{ts,html}\"",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "test": "ng test",
-    "serve:ssr:kronlearn": "node dist/kronlearn/server/server.mjs"
+    "serve:ssr:kronlearn": "node dist/kronlearn/server/server.mjs",
+    "test:ci": "ng test --watch=false",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install --with-deps chromium"
   },
   "prettier": {
     "printWidth": 100,
@@ -51,21 +54,16 @@
     "@angular/build": "^20.3.43",
     "@angular/cli": "^20.3.43",
     "@angular/compiler-cli": "^20.3.36",
+    "@axe-core/playwright": "^4.11.0",
+    "@playwright/test": "^1.56.1",
     "@types/express": "^5.0.1",
-    "@types/jasmine": "~5.1.0",
     "@types/node": "^20.17.19",
     "angular-eslint": "^20.7.0",
     "baseline-browser-mapping": "^2.8.31",
     "eslint": "^9.39.5",
-    "jasmine-core": "~5.9.0",
     "jsdom": "^27.4.0",
-    "karma": "~6.4.0",
-    "karma-chrome-launcher": "~3.2.0",
-    "karma-coverage": "~2.2.0",
-    "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.1.0",
     "typescript": "~5.9.2",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^3.2.4"
   }
 }

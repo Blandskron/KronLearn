@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from kronlearn_shared.contracts import CourseBlueprint
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.security import AuthUser, get_current_user, get_internal_api_key_dep
@@ -101,8 +102,6 @@ async def evaluate_level(
 ):
     return await LevelsService.evaluate_level(db, user, payload)
 
-
-from pydantic import BaseModel
 
 
 class GenerateNextLevelIn(BaseModel):

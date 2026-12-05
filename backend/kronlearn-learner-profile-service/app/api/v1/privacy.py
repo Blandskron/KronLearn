@@ -1,16 +1,24 @@
 """Endpoints de Aviso de Privacidad y Registro de Consentimiento (ISO/IEC 29184 & TS 27560)."""
 
 import hashlib
+import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from kronlearn_shared.security import APIKeyValidator
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import AuthUser, get_current_user
 from app.db.session import get_db
 from app.models.profile import ConsentRecord, DSARRequestRecord, LearnerProfileRecord, OutboxEventRecord
+from app.services.privacy_orchestrator import PrivacyOrchestrator
+
+logger = logging.getLogger(__name__)
+
+ERASURE_EVENT = "privacy.user_erasure_requested"
 
 router = APIRouter(prefix="/privacy", tags=["privacy-compliance"])
 
@@ -165,11 +173,15 @@ def revoke_consent(
 
 
 @router.get("/export")
-def export_my_data(
+async def export_my_data(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Portabilidad ARCO/ARCOP: exporta perfil, escenarios diagnósticos y consentimientos en JSON."""
+    """Portabilidad ARCO/ARCOP: exporta perfil, consentimientos y los datos de cada servicio de dominio.
+
+    Los servicios que no respondan figuran en ``unavailable_services`` y la solicitud queda ``partial``.
+    """
+    services = await PrivacyOrchestrator.export_all(user.user_ref)
     now = datetime.now(timezone.utc)
     profile = db.scalar(select(LearnerProfileRecord).where(LearnerProfileRecord.user_ref == user.user_ref))
     consents = db.scalars(
@@ -179,9 +191,9 @@ def export_my_data(
     dsar = DSARRequestRecord(
         user_ref=user.user_ref,
         request_type="export",
-        status="completed",
+        status="completed" if services.complete else "partial",
         requested_at=now,
-        completed_at=now,
+        completed_at=now if services.complete else None,
     )
     db.add(dsar)
     db.commit()
@@ -222,6 +234,8 @@ def export_my_data(
             }
             for c in consents
         ],
+        "services": services.ok,
+        "unavailable_services": sorted(services.failed),
     }
 
 
@@ -248,11 +262,17 @@ def list_dsar_requests(
 
 
 @router.delete("/me")
-def delete_my_profile_and_request_erasure(
+async def delete_my_profile_and_request_erasure(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
-    """Derecho de Supresión: elimina perfil/escenarios, revoca consentimientos y emite Outbox de borrado."""
+    """Derecho de Supresión: elimina perfil y escenarios, revoca consentimientos y propaga el borrado.
+
+    Pide la supresión a cada servicio de dominio. Si alguno falla, la solicitud queda ``partial`` y el
+    evento outbox queda ``pending`` con los servicios faltantes, para reintentarlo con
+    ``POST /privacy/internal/erasure/retry`` aunque la cuenta ya no exista.
+    """
+    services = await PrivacyOrchestrator.erase_all(user.user_ref)
     now = datetime.now(timezone.utc)
     profile = db.scalar(select(LearnerProfileRecord).where(LearnerProfileRecord.user_ref == user.user_ref))
     deleted_profile = False
@@ -273,23 +293,69 @@ def delete_my_profile_and_request_erasure(
     dsar = DSARRequestRecord(
         user_ref=user.user_ref,
         request_type="delete",
-        status="completed",
+        status="completed" if services.complete else "partial",
         requested_at=now,
-        completed_at=now,
+        completed_at=now if services.complete else None,
     )
     db.add(dsar)
+    db.flush()
     db.add(
         OutboxEventRecord(
-            event_type="privacy.user_erasure_requested",
+            event_type=ERASURE_EVENT,
             aggregate_id=user.user_ref,
-            payload={"user_ref": user.user_ref, "dsar_id": dsar.id, "requested_at": now.isoformat()},
-            status="pending",
+            payload={
+                "user_ref": user.user_ref,
+                "dsar_id": dsar.id,
+                "requested_at": now.isoformat(),
+                "pending_services": sorted(services.failed),
+            },
+            status="processed" if services.complete else "pending",
         )
     )
     db.commit()
     return {
-        "status": "erased",
+        "status": "erased" if services.complete else "partial",
         "dsar_id": dsar.id,
         "deleted_profile": deleted_profile,
-        "outbox_event": "privacy.user_erasure_requested",
+        "services": {**{name: "erased" for name in services.ok}, **{name: "pending" for name in services.failed}},
+        "outbox_event": ERASURE_EVENT,
     }
+
+
+@router.post("/internal/erasure/retry")
+async def retry_pending_erasures(
+    limit: int = Query(default=50, ge=1, le=500),
+    db: Session = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+) -> dict:
+    """Reintenta supresiones parciales (X-API-KEY; para un job programado u operación manual).
+
+    Solo vuelve a llamar a los servicios que quedaron pendientes. Cuando todos responden, la solicitud
+    DSAR pasa a ``completed`` y el evento a ``processed``.
+    """
+    APIKeyValidator(get_settings().INTERNAL_API_KEYS).verify_service(x_api_key)
+    events = db.scalars(
+        select(OutboxEventRecord)
+        .where(OutboxEventRecord.event_type == ERASURE_EVENT, OutboxEventRecord.status == "pending")
+        .order_by(OutboxEventRecord.created_at)
+        .limit(limit)
+    ).all()
+    completed = still_pending = 0
+    for event in events:
+        pending = set(event.payload.get("pending_services") or [])
+        result = await PrivacyOrchestrator.erase_all(event.aggregate_id, only=pending or None)
+        remaining = sorted(result.failed)
+        event.payload = {**event.payload, "pending_services": remaining}
+        if remaining:
+            still_pending += 1
+            continue
+        event.status = "processed"
+        dsar = db.get(DSARRequestRecord, event.payload.get("dsar_id"))
+        if dsar:
+            dsar.status = "completed"
+            dsar.completed_at = datetime.now(timezone.utc)
+        completed += 1
+    db.commit()
+    if still_pending:
+        logger.warning("DSAR: %d supresiones siguen pendientes tras el reintento", still_pending)
+    return {"processed": len(events), "completed": completed, "still_pending": still_pending}

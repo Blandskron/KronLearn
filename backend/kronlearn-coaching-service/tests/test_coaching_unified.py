@@ -42,10 +42,14 @@ def _build_test_app(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
+    monkeypatch.setenv("INTERNAL_API_KEYS", "profile:coaching-secret")
+
+    from kronlearn_shared.security import load_public_key_cached
 
     from app.core.config import get_settings
 
     get_settings.cache_clear()
+    load_public_key_cached.cache_clear()  # cada prueba firma con un par de claves nuevo
 
     engine = create_engine(
         "sqlite:///:memory:",
@@ -137,3 +141,40 @@ def test_coaching_persistence_bias_guard_coach_and_fatigue(tmp_path, monkeypatch
         )
         assert r_fat_break.json()["suggest_break"] is True
         assert "5-minute break" in r_fat_break.json()["message"]
+
+
+def test_internal_privacy_export_and_erasure(tmp_path, monkeypatch):
+    """ARCO: profile exporta y suprime la conversación y el estado emocional (dato sensible) del usuario."""
+    app, token = _build_test_app(tmp_path, monkeypatch)
+    headers = {"Authorization": f"Bearer {token}"}
+    internal = {"X-API-KEY": "profile:coaching-secret"}
+    base = "/api/v1/coaching/internal/privacy"
+
+    with TestClient(app) as client:
+        client.post("/api/v1/chat/init", headers=headers, json={"topic": "Química"})
+        client.post("/api/v1/chat/continue", headers=headers, json={"message": "Me siento estresado"})
+        client.post(
+            "/api/v1/coaching/feedback",
+            headers=headers,
+            json={"module_id": "m-1", "topic": "Química", "summary": "Bien"},
+        )
+
+        # El JWT del propio estudiante no sirve: solo servicios con X-API-KEY.
+        assert client.get(f"{base}/export/user-33", headers=headers).status_code == 401
+        assert client.get(f"{base}/export/user-33", headers={"X-API-KEY": "otra"}).status_code == 403
+
+        exported = client.get(f"{base}/export/user-33", headers=internal).json()
+        assert exported["service"] == "coaching"
+        assert exported["context"]["emotional_state"] == "estresado"
+        assert any("estresado" in t["content"] for t in exported["conversation"])
+        assert exported["interactions"][0]["context_type"] == "feedback"
+
+        erased = client.delete(f"{base}/erasure/user-33", headers=internal).json()
+        assert erased["deleted"]["coaching_user_context"] == 1
+        assert erased["deleted"]["coaching_conversation_turns"] >= 2
+        assert erased["deleted"]["coaching_interactions"] >= 1
+
+        after = client.get(f"{base}/export/user-33", headers=internal).json()
+        assert after["context"] is None and after["conversation"] == [] and after["interactions"] == []
+        again = client.delete(f"{base}/erasure/user-33", headers=internal).json()
+        assert set(again["deleted"].values()) == {0}

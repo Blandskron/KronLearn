@@ -1,8 +1,9 @@
-import { inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { Notification } from './models';
 
+@Injectable({ providedIn: 'root' })
 export class NotificationsApi {
   private http = inject(HttpClient);
   private endpoints = inject(ENV_SERVICES);

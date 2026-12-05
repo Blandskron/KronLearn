@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     CERTIFICATES_URL: str = "http://certificates:8008"
 
     HTTP_TIMEOUT_SECONDS: float = 8.0
-    POINTS_PER_TIER: int = 5000
 
 
 @lru_cache

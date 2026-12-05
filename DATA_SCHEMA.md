@@ -6,7 +6,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 
 ---
 
-## Inventario de Tablas (`kronlearn_db` — 33 Tablas)
+## Inventario de Tablas (`kronlearn_db` — 44 Tablas)
 
 ### Núcleo Educativo Universal y Gobernanza IA
 | Tabla | Propósito |
@@ -36,7 +36,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `evaluations`, `evaluation_appeals`, `peer_reviews`, `debate_prompts`, `debate_answers` | `kronlearn-evaluation-service` |
 | `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `kronlearn-coaching-service` |
 | `challenges`, `challenge_duel_scores` | `kronlearn-challenges-service` |
-| `user_points` | `kronlearn-gamification-service` |
+| `user_points`, `points_transactions`, `user_streaks`, `user_study_days`, `user_badges`, `points_award_rejections` | `kronlearn-gamification-service` (saldo, ledger, rachas, insignias, preferencia de visibilidad y rechazos por tope diario; única fuente de rangos) |
 | `notifications` | `kronlearn-notifications-service` |
 | `certificates` | `kronlearn-certificates-service` |
 

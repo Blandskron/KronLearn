@@ -29,7 +29,7 @@ import { CertificatePublic } from '../models';
             <article class="kl-wallet-item">
               <div class="kl-wallet-item__head">
                 <div class="kl-wallet-item__icon" aria-hidden="true">
-                  <lucide-icon [img]="AwardIcon" [size]="20" />
+                  <lucide-icon [img]="icons.Award" [size]="20" />
                 </div>
                 @if (cert.status === 'revoked' || cert.valid === false) {
                   <kl-badge [tone]="cert.status === 'expired' ? 'gold' : 'danger'">
@@ -60,7 +60,7 @@ import { CertificatePublic } from '../models';
                   class="kl-btn kl-btn--primary"
                   (click)="preview.emit(cert.certificate_code)"
                 >
-                  <lucide-icon [img]="EyeIcon" [size]="16" aria-hidden="true" />
+                  <lucide-icon [img]="icons.Eye" [size]="16" aria-hidden="true" />
                   <span>Vista previa</span>
                 </button>
                 <button
@@ -68,7 +68,7 @@ import { CertificatePublic } from '../models';
                   class="kl-btn kl-btn--ghost"
                   (click)="download.emit(cert.certificate_code)"
                 >
-                  <lucide-icon [img]="DownloadIcon" [size]="16" aria-hidden="true" />
+                  <lucide-icon [img]="icons.Download" [size]="16" aria-hidden="true" />
                   <span>PDF</span>
                 </button>
                 <a
@@ -76,7 +76,7 @@ import { CertificatePublic } from '../models';
                   [routerLink]="['/verify']"
                   [queryParams]="{ code: cert.certificate_code }"
                 >
-                  <lucide-icon [img]="ShieldCheckIcon" [size]="16" aria-hidden="true" />
+                  <lucide-icon [img]="icons.ShieldCheck" [size]="16" aria-hidden="true" />
                   <span>Verificar</span>
                 </a>
               </div>
@@ -182,10 +182,7 @@ import { CertificatePublic } from '../models';
   `],
 })
 export class CertificateWalletComponent {
-  readonly AwardIcon = Award;
-  readonly DownloadIcon = Download;
-  readonly EyeIcon = Eye;
-  readonly ShieldCheckIcon = ShieldCheck;
+  readonly icons = { Award, Download, Eye, ShieldCheck };
 
   certificates = input<CertificatePublic[]>([]);
   loading = input(false);

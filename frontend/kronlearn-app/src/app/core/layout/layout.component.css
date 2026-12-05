@@ -47,26 +47,8 @@
   }
 }
 
-/* Tablet (641px - 1024px): Bottom bar completo */
-@media (max-width: 1024px) and (min-width: 641px) {
-  .layout {
-    flex-direction: column;
-    height: 100vh;
-  }
-
-  .layout app-sidebar {
-    display: none;
-  }
-
-  .dashboard-content {
-    margin-top: 0;
-    margin-bottom: 70px;
-    padding-bottom: 2rem;
-  }
-}
-
-/* Mobile (<640px): Burger menu with topbar at top */
-@media (max-width: 640px) {
+/* ≤1024px: menú hamburguesa con topbar arriba (la barra inferior de tablet no cabía con la navegación actual) */
+@media (max-width: 1024px) {
   .layout {
     flex-direction: column;
     height: 100vh;

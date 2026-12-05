@@ -14,6 +14,8 @@ NotificationType = Literal[
     "course_designed",
     "evaluation_ready",
     "route_adapted",
+    "badge_awarded",
+    "streak_lost",
 ]
 
 

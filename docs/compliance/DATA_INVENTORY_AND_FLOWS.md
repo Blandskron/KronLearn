@@ -14,7 +14,7 @@
 | **Progreso y Desempeño Académico** | `overall_score`, `objective_met`, `signal_payload`, `score`, `passed`, `feedback`, `progress_ratio`, `artifacts`, `notes` | `evaluation-service`, `learning-paths-service`, `activities-service` (`evaluations`, `user_level_progress`, `user_activity_progress`, `user_course_progress`) | **PII Académica / Perfilamiento** | Ejecución de contrato + Transparencia IA |
 | **Acompañamiento y Estado Emocional** | `display_name`, `emotional_state`, `key_points`, `coaching_conversation_turns.content`, `emotion`, `coaching_interactions.message` | `kronlearn-coaching-service` (`coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions`) | **PII Sensible / Afectiva (alto riesgo)** | Consentimiento explícito, granular y revocable (GDPR Art. 6.1.a / 9) |
 | **Certificación Pública** | `student_name`, `course_name`, `certificate_code`, `pdf_url`, `issued_at` | `kronlearn-certificates-service` (`certificates`, `user_course_completions`) | **PII Verificable** | Ejecución de contrato / Interés legítimo verificable |
-| **Interacción Social y Gamificación** | `challenger_ref`, `challenged_ref`, `message`, `author_name`, `debate_answers.content`, `total_points` | `challenges-service`, `evaluation-service`, `gamification-service` | **PII Seudonimizada / Contenido de usuario** | Ejecución de contrato |
+| **Interacción Social y Gamificación** | `challenger_ref`, `challenged_ref`, `message`, `author_name`, `debate_answers.content`, `total_points`, ledger de XP (`points_transactions`: origen, emisor, `actor_ref` de administradores), `user_streaks` (incluye zona horaria), `user_study_days`, `user_badges`, `hidden_from_leaderboard`, `points_award_rejections` | `challenges-service`, `evaluation-service`, `gamification-service` | **PII Seudonimizada / Perfilamiento de hábitos** (los días de estudio y la zona horaria revelan rutina y ubicación aproximada) | Ejecución de contrato; la exposición pública en el leaderboard es opcional (`show_in_leaderboard`) |
 | **Telemetría y Trazabilidad** | `trace_id`, `user_ref`, `model_name`, `latency_ms`, `total_tokens` | `kronlearn_db`: `ai_traces`, `outbox_events`, logs JSON stdout | **Metadatos Técnicos + Identificador** | Interés legítimo de seguridad y auditoría (Art. 6.1.f) |
 | **Estado en Cliente (Navegador)** | `kronlearn.auth` (`accessToken`, `refreshToken`), `kronlearn.user`, `profile`, `perfil_segmento`, `last_evaluation`, `token` | `frontend/kronlearn-app` (`localStorage` en `token.store.ts`, `user.store.ts`, `dashboard.page.ts`, `actividad.api.ts`) | **Credencial + PII en Cliente** | Requiere migración a cookies `HttpOnly` |
 
@@ -26,7 +26,7 @@
 flowchart LR
     U["Estudiante (Angular 20 SPA/SSR)"] -->|HTTPS + JWT / Cookies| AUTH["auth-service (user_kronlearn_db)"]
     U -->|HTTPS + Bearer JWT| API["Microservicios FastAPI (8001-8030)"]
-    API -->|SQLAlchemy / psycopg| DB[("PostgreSQL kronlearn_db (30 tablas)")]
+    API -->|SQLAlchemy / psycopg| DB[("PostgreSQL kronlearn_db (44 tablas)")]
     API -->|Prompts vía LLMGateway| GW{"LLMGateway (kronlearn-shared)"}
     GW -->|Modo Remoto (US/Global)| EXT["Groq API / Google Gemini"]
     GW -->|Modo Local / Privado| LOC["Ollama Local (Contenedor local-ai)"]
@@ -38,3 +38,18 @@ flowchart LR
 1. **Superficie externa (`Groq` / `Gemini`)**: Cuando `LLM_PROVIDER` apunta a APIs externas, los mensajes enviados desde `profile_service.py`, `coaching_service.py`, `curriculum_service.py` y `ai_evaluator.py` salen de la infraestructura local hacia jurisdicciones fuera de Chile/UE.
 2. **Mitigación arquitectónica nativa disponible**: El ecosistema ya soporta `Ollama` local (`profiles: ["local-ai"]` en `deploy/docker-compose.yml`), lo que permite operar **sin transferencias internacionales** cuando se exige soberanía de datos.
 3. **Ausencia de RAG / Embeddings actualmente**: En la inspección actual del repositorio no existen bases vectoriales ni pipelines de entrenamiento de modelos propios sobre datos de usuarios (riesgo de reentrenamiento externo depende exclusivamente de los términos del proveedor API elegido).
+
+## 3. Derechos ARCO en gamificación y retención
+
+- **Acceso / portabilidad**: `GET /api/v1/privacy/export` (profile) incluye una sección por servicio: `gamification` (saldo, preferencias, ledger sin `actor_ref`, insignias, racha, días de estudio y rechazos), `curriculum`, `evaluation`, `coaching` (contexto con estado emocional, conversación e interacciones), `activities` (progreso y repasos de flashcards), `learning-paths` (cursos personalizados, progreso por nivel y cursos completados) y `notifications`. Si un servicio no responde, la respuesta lo lista en `unavailable_services` y el DSAR queda `partial`.
+- **Supresión**: `DELETE /api/v1/privacy/me` llama en paralelo a los 9 servicios con datos del usuario: gamification, curriculum, evaluation, coaching, activities, learning-paths, notifications, challenges y certificates. En gamification se borran las seis tablas del usuario y su `actor_ref` en ajustes a terceros se reemplaza por `erased`. Los servicios que fallen quedan en un evento `privacy.user_erasure_requested` pendiente que `POST /privacy/internal/erasure/retry` reintenta.
+- **Contenido compartido**: no se borran las actividades ni el glosario (son de todos) ni los cursos de catálogo; sí los cursos personalizados del usuario, con lo que cuelga de ellos.
+- **Sin dueño**: `ai_traces` y `user_course_progress` tienen `user_ref` pero ningún servicio las escribe; `ai_traces` se purga por antigüedad (`retention_manager.py`). Si algún servicio empieza a escribirlas, debe sumarlas a su supresión.
+- **Registro de la solicitud**: `dsar_requests` y `consent_records` conservan el `user_ref` como evidencia de cumplimiento de la propia solicitud.
+- **Oposición a la exposición pública**: el estudiante puede ocultarse del leaderboard global y de la liga semanal (Ajustes → Privacidad). En la liga, si gamification no responde, challenges usa la última lista conocida (60 s); sin lista previa, muestra a todos y registra una advertencia.
+
+| Dato | Plazo | Acción (`db/scripts/retention_manager.py`) |
+| --- | --- | --- |
+| `points_transactions` | 365 días | Consolidación por usuario en un movimiento `consolidated` (el saldo no cambia) |
+| `user_study_days` | 365 días | Borrado |
+| `points_award_rejections` | 90 días | Borrado |

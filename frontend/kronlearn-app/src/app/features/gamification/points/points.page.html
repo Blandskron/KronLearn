@@ -1,14 +1,187 @@
-<h2 class="titulo">Mis Puntos</h2>
+<div class="progress-page">
+  <header class="page-header">
+    <h1 id="progress-title">Mi progreso</h1>
+    <p class="page-lead">Tu experiencia acumulada, tu rango, tu racha de estudio y cada movimiento de XP.</p>
+    <a class="page-link" routerLink="/gamification/ranking">
+      <lucide-icon [img]="icons.Trophy" [size]="16" aria-hidden="true" />
+      Ver leaderboard
+    </a>
+  </header>
 
-<section *ngIf="loading(); else ready">
-  <app-loader />
-</section>
+  <div class="progress-grid">
+    <!-- Saldo y rango -->
+    <kl-bento-card class="area-level" title="Tu nivel">
+      @switch (store.state()) {
+        @case ('error') {
+          <kl-state-view
+            state="error"
+            title="No pudimos cargar tu XP"
+            message="El servicio de gamificación no respondió. Tu progreso no se perdió."
+            (retry)="retryBalance()"
+          />
+        }
+        @case ('ready') {
+          @if (store.balance(); as balance) {
+            <div class="level">
+              <p class="level__xp">
+                <span class="level__value">{{ formatXp(balance.total_points) }}</span>
+              </p>
+              <p class="level__tier">
+                <kl-badge tone="gold">Rango {{ balance.tier.level }}</kl-badge>
+                <strong>{{ balance.tier.name }}</strong>
+              </p>
+              @if (balance.next_tier && tierSpan(); as span) {
+                <kl-progress-tracker
+                  [label]="'Avance hacia ' + balance.next_tier.name"
+                  [completed]="span.done"
+                  [total]="span.total"
+                />
+                <p class="muted">
+                  Te faltan <strong>{{ formatXp(balance.points_to_next_tier) }}</strong> para {{ balance.next_tier.name }}.
+                </p>
+              } @else {
+                <p class="muted">Alcanzaste el rango máximo. Cada XP que ganes sigue sumando en el leaderboard.</p>
+              }
+            </div>
+          }
+        }
+        @default {
+          <kl-state-view state="loading" />
+        }
+      }
+    </kl-bento-card>
 
-<ng-template #ready>
-  <div class="card">
-    <h3>Total acumulado</h3>
-    <p class="text-xl font-bold text-primary">
-      {{ points()?.total_points ?? 0 }} PL
-    </p>
+    <!-- Racha -->
+    <kl-bento-card class="area-streak" title="Racha de estudio">
+      @if (streak.hasValue()) {
+        @let s = streak.value();
+        <div class="streak">
+          <p class="streak__count">
+            <lucide-icon [img]="icons.Flame" [size]="28" aria-hidden="true" class="streak__icon" [class.streak__icon--on]="s.current_streak > 0" />
+            <span class="streak__value">{{ s.current_streak }}</span>
+            <span class="streak__unit">{{ s.current_streak === 1 ? 'día seguido' : 'días seguidos' }}</span>
+          </p>
+          <p class="streak__status" role="status">
+            @if (s.studied_today) {
+              Ya estudiaste hoy. ¡Bien!
+            } @else if (s.at_risk) {
+              Estudia hoy para mantener tu racha.
+            } @else if (s.current_streak === 0) {
+              Completa una actividad, aprueba un nivel o juega un duelo para empezar una racha.
+            }
+          </p>
+          <ol class="week" aria-label="Últimos 7 días">
+            @for (day of studyDays(); track day.iso) {
+              <li class="week__day" [class.week__day--on]="day.studied" [class.week__day--today]="day.today">
+                <span class="week__dot" aria-hidden="true"></span>
+                <span class="week__label" aria-hidden="true">{{ day.weekday }}</span>
+                <span class="sr-only">{{ day.label }}</span>
+              </li>
+            }
+          </ol>
+          <dl class="streak__facts">
+            <div>
+              <dt>Récord</dt>
+              <dd>{{ s.longest_streak }} {{ s.longest_streak === 1 ? 'día' : 'días' }}</dd>
+            </div>
+            <div>
+              <dt>
+                <lucide-icon [img]="icons.Snowflake" [size]="14" aria-hidden="true" />
+                Protectores
+              </dt>
+              <dd>{{ s.freeze_available }}</dd>
+            </div>
+          </dl>
+          <p class="hint">Un protector cubre un día sin estudio. Ganas uno cada 7 días seguidos.</p>
+        </div>
+      } @else if (streak.status() === 'error') {
+        <kl-state-view state="error" title="No pudimos cargar tu racha" (retry)="streak.reload()" />
+      } @else {
+        <kl-state-view state="loading" />
+      }
+    </kl-bento-card>
+
+    <!-- Insignias -->
+    <kl-bento-card class="area-badges" title="Insignias de rango">
+      @if (badges.hasValue()) {
+        <p class="muted">{{ unlockedBadges() }} de {{ badges.value().items.length }} desbloqueadas</p>
+        <ul class="badges" role="list">
+          @for (badge of badges.value().items; track badge.code) {
+            <li class="badge" [class.badge--locked]="!badge.unlocked">
+              <lucide-icon
+                [img]="badge.unlocked ? icons.Award : icons.Lock"
+                [size]="26"
+                aria-hidden="true"
+                class="badge__icon"
+              />
+              <span class="badge__title">{{ badge.title }}</span>
+              <span class="badge__meta">
+                @if (badge.unlocked) {
+                  @if (badge.awarded_at) {
+                    Obtenida el {{ formatDay(badge.awarded_at) }}
+                  } @else {
+                    Desbloqueada
+                  }
+                } @else {
+                  Desde {{ formatXp(badge.required_points) }}
+                }
+              </span>
+              <span class="sr-only">{{ badge.unlocked ? 'Desbloqueada' : 'Bloqueada' }}</span>
+            </li>
+          }
+        </ul>
+      } @else if (badges.status() === 'error') {
+        <kl-state-view state="error" title="No pudimos cargar tus insignias" (retry)="badges.reload()" />
+      } @else {
+        <kl-state-view state="loading" />
+      }
+    </kl-bento-card>
+
+    <!-- Historial -->
+    <kl-bento-card class="area-history" title="Historial de XP">
+      @switch (historyState()) {
+        @case ('error') {
+          <kl-state-view state="error" title="No pudimos cargar tu historial" (retry)="loadHistory(true)" />
+        }
+        @case ('loading') {
+          <kl-state-view state="loading" />
+        }
+        @default {
+          @if (history().length === 0) {
+            <kl-state-view
+              state="empty"
+              title="Aún no tienes movimientos"
+              message="Aprueba un nivel o gana un duelo para sumar tus primeros XP."
+            />
+          } @else {
+            <ol class="history" aria-label="Movimientos de XP, del más reciente al más antiguo">
+              @for (tx of history(); track tx.id) {
+                <li class="history__item">
+                  <div class="history__main">
+                    <span class="history__label">{{ transactionLabel(tx) }}</span>
+                    <span class="history__meta">
+                      {{ sourceLabel(tx.source) }} ·
+                      <time [attr.datetime]="tx.created_at">{{ formatDateTime(tx.created_at) }}</time>
+                    </span>
+                  </div>
+                  <span
+                    class="history__delta"
+                    [class.history__delta--up]="tx.delta > 0"
+                    [class.history__delta--down]="tx.delta < 0"
+                  >{{ formatSignedXp(tx.delta) }}</span>
+                </li>
+              }
+            </ol>
+            @if (historyNextOffset() !== null) {
+              <div class="history__more">
+                <kl-button variant="secondary" size="sm" [loading]="loadingMore()" (click)="loadHistory()">
+                  Ver más movimientos
+                </kl-button>
+              </div>
+            }
+          }
+        }
+      }
+    </kl-bento-card>
   </div>
-</ng-template>
+</div>

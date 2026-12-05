@@ -6,8 +6,6 @@ import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../shared/services/toast.service';
 import { EvaluationApi } from '../features/evaluation/evaluation.api';
 import { CurriculumApi, CurriculumRecommendation } from '../features/curriculum/curriculum.api';
-import { NotificationsApi } from '../features/notifications/notifications.api';
-import { GamificationApi } from '../features/gamification/gamification.api';
 import { UserStore } from '../core/state/user.store';
 import { ProfileApi } from '../features/profile/profile.api';
 import { CursosApi, Curso, Nivel } from '../features/cursos/cursos.api';
@@ -23,13 +21,11 @@ import { AiDisclosureBadgeComponent } from '../design-system';
   imports: [CommonModule, RouterModule, AiCourseGeneratorComponent, AiDisclosureBadgeComponent],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.css'],
-  providers: [NotificationsApi, GamificationApi, EntrenamientoApi],
+  providers: [EntrenamientoApi],
 })
 export class DashboardPage implements OnInit {
   private evaluationApi = inject(EvaluationApi);
   private curriculumApi = inject(CurriculumApi);
-  private notificationsApi = inject(NotificationsApi);
-  private gamificationApi = inject(GamificationApi);
   private profileApi = inject(ProfileApi);
   private toast = inject(ToastService);
   private router = inject(Router);

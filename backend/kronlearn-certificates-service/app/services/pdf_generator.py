@@ -1,7 +1,6 @@
 """Motor de generación PDF vectorial en memoria (WeasyPrint con url_fetcher anti-SSRF + fallback A4)."""
 
 import logging
-import os
 from pathlib import Path
 from urllib.parse import urlparse
 

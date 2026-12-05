@@ -8,6 +8,7 @@ import { tokenStore } from '../../../core/auth/token.store';
 import { Profile } from '../../profile/models';
 import { FeedbackModalComponent, FeedbackData } from '../components/feedback-modal/feedback-modal.component';
 import { ToastService } from '../../../shared/services/toast.service';
+import { AppEventsService } from '../../../core/state/app-events.service';
 
 @Component({
   standalone: true,
@@ -24,6 +25,7 @@ export class PreguntasPage implements OnInit {
   public router = inject(Router);
   private tokens = tokenStore();
   private toast = inject(ToastService);
+  private events = inject(AppEventsService);
 
   nivelId = signal<string | null>(null);
   preguntas = signal<Pregunta[]>([]);
@@ -173,6 +175,8 @@ export class PreguntasPage implements OnInit {
         });
         this.showFeedbackModal.set(true);
       } else {
+        // Nivel aprobado: el saldo de XP cambió en el servidor (anuncio "+N XP" y topbar al día).
+        this.events.emitPointsRefresh();
         // Si superó, navegar a resultado como antes
         this.router.navigate([`/cursos/niveles/${nivelId}/resultado`], {
           queryParams: { superado: result.superado, feedback: result.feedback },

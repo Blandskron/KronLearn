@@ -299,8 +299,6 @@ CREATE TABLE curriculum_reviews (
 
 CREATE INDEX ix_curriculum_reviews_level_id ON curriculum_reviews (level_id);
 
-CREATE INDEX ix_curriculum_reviews_user_ref ON curriculum_reviews (user_ref);
-
 CREATE TABLE quick_training (
     id VARCHAR(36) NOT NULL, 
     topic VARCHAR(255) NOT NULL, 
@@ -344,7 +342,7 @@ CREATE TABLE user_level_progress (
     feedback TEXT NOT NULL, 
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
     PRIMARY KEY (id), 
-    CONSTRAINT uq_user_level_progress UNIQUE (user_ref, level_id), 
+    CONSTRAINT uq_user_lvl_progress UNIQUE (user_ref, level_id), 
     FOREIGN KEY(course_id) REFERENCES courses (id) ON DELETE CASCADE, 
     FOREIGN KEY(level_id) REFERENCES course_levels (id) ON DELETE CASCADE
 );
@@ -547,6 +545,302 @@ CREATE INDEX ix_privacy_audit_logs_actor_ref_hash ON privacy_audit_logs (actor_r
 CREATE INDEX idx_privacy_audit_action ON privacy_audit_logs (action, created_at);
 
 UPDATE alembic_version SET version_num='0006_privacy_audit_logs' WHERE alembic_version.version_num = '0005_privacy_dsar_requests';
+
+-- Running upgrade 0006_privacy_audit_logs -> 0007_activities_flashcards
+
+CREATE INDEX ix_course_activities_course_level ON course_activities (course_id, level_id);
+
+ALTER TABLE glossary_terms ADD CONSTRAINT uq_glossary_topic_term UNIQUE (topic, term);
+
+CREATE TABLE user_flashcard_progress (
+    id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    term_id VARCHAR(36) NOT NULL, 
+    repetitions INTEGER DEFAULT '0' NOT NULL, 
+    interval_days INTEGER DEFAULT '0' NOT NULL, 
+    ease_factor FLOAT DEFAULT '2.5' NOT NULL, 
+    next_review_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_user_flashcard_progress UNIQUE (user_ref, term_id), 
+    FOREIGN KEY(term_id) REFERENCES glossary_terms (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_user_flashcard_progress_user_ref ON user_flashcard_progress (user_ref);
+
+CREATE INDEX ix_user_flashcard_progress_next_review ON user_flashcard_progress (user_ref, next_review_at);
+
+UPDATE alembic_version SET version_num='0007_activities_flashcards' WHERE alembic_version.version_num = '0006_privacy_audit_logs';
+
+-- Running upgrade 0007_activities_flashcards -> 0008_cert_credentials_audit
+
+CREATE TABLE certificate_credentials (
+    id SERIAL NOT NULL, 
+    certificate_id INTEGER NOT NULL, 
+    certificate_code VARCHAR(64) NOT NULL, 
+    idempotency_key VARCHAR(128), 
+    certificate_type VARCHAR(32) DEFAULT 'completion' NOT NULL, 
+    discipline VARCHAR(128), 
+    difficulty_level VARCHAR(64), 
+    language VARCHAR(8) DEFAULT 'es' NOT NULL, 
+    course_id VARCHAR(64), 
+    course_version VARCHAR(32), 
+    rubric_id VARCHAR(64), 
+    rubric_version VARCHAR(32), 
+    evaluation_score FLOAT, 
+    duration_hours FLOAT, 
+    competencies_json TEXT DEFAULT '[]' NOT NULL, 
+    issuer_name VARCHAR(128) DEFAULT 'KronLearn · BLANDSKRON' NOT NULL, 
+    template_version VARCHAR(32) DEFAULT '2.0.0' NOT NULL, 
+    status VARCHAR(24) DEFAULT 'valid' NOT NULL, 
+    revoked_at TIMESTAMP WITH TIME ZONE, 
+    revocation_reason VARCHAR(512), 
+    expires_at TIMESTAMP WITH TIME ZONE, 
+    integrity_sha256 VARCHAR(64), 
+    pdf_sha256 VARCHAR(64), 
+    signature_hmac VARCHAR(128), 
+    credential_snapshot_json TEXT, 
+    PRIMARY KEY (id), 
+    UNIQUE (certificate_id), 
+    FOREIGN KEY(certificate_id) REFERENCES certificates (id) ON DELETE CASCADE, 
+    UNIQUE (certificate_code), 
+    UNIQUE (idempotency_key)
+);
+
+CREATE UNIQUE INDEX ix_certificate_credentials_code ON certificate_credentials (certificate_code);
+
+CREATE UNIQUE INDEX ix_certificate_credentials_idempotency_key ON certificate_credentials (idempotency_key);
+
+CREATE INDEX ix_certificate_credentials_course_id ON certificate_credentials (course_id);
+
+CREATE INDEX ix_certificate_credentials_status ON certificate_credentials (status);
+
+CREATE TABLE certificate_audit_events (
+    id SERIAL NOT NULL, 
+    certificate_code VARCHAR(64) NOT NULL, 
+    event_type VARCHAR(32) NOT NULL, 
+    actor_ref VARCHAR(128), 
+    detail VARCHAR(512), 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_certificate_audit_events_code ON certificate_audit_events (certificate_code);
+
+CREATE INDEX ix_certificate_audit_events_type ON certificate_audit_events (event_type);
+
+CREATE INDEX idx_cert_audit_code_created ON certificate_audit_events (certificate_code, created_at);
+
+UPDATE alembic_version SET version_num='0008_cert_credentials_audit' WHERE alembic_version.version_num = '0007_activities_flashcards';
+
+-- Running upgrade 0008_cert_credentials_audit -> 0009_challenge_duel_scores
+
+CREATE INDEX ix_challenges_created_at ON challenges (created_at);
+
+CREATE INDEX ix_challenges_status ON challenges (status);
+
+CREATE TABLE challenge_duel_scores (
+    id VARCHAR(36) NOT NULL, 
+    challenge_id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    pseudonym_handle VARCHAR(128) NOT NULL, 
+    correct_answers INTEGER NOT NULL, 
+    total_questions INTEGER NOT NULL, 
+    accuracy FLOAT NOT NULL, 
+    submitted_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_challenge_duel_scores_challenge_user UNIQUE (challenge_id, user_ref), 
+    CONSTRAINT ck_challenge_duel_scores_bounds CHECK (correct_answers >= 0 AND total_questions >= 1), 
+    FOREIGN KEY(challenge_id) REFERENCES challenges (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_challenge_duel_scores_challenge_id ON challenge_duel_scores (challenge_id);
+
+CREATE INDEX ix_challenge_duel_scores_user_ref ON challenge_duel_scores (user_ref);
+
+CREATE INDEX ix_challenge_duel_scores_pseudonym_handle ON challenge_duel_scores (pseudonym_handle);
+
+CREATE INDEX ix_challenge_duel_scores_submitted_at ON challenge_duel_scores (submitted_at);
+
+UPDATE alembic_version SET version_num='0009_challenge_duel_scores' WHERE alembic_version.version_num = '0008_cert_credentials_audit';
+
+-- Running upgrade 0009_challenge_duel_scores -> 0010_curriculum_reviews_user_ref
+
+CREATE INDEX ix_curriculum_reviews_user_ref ON curriculum_reviews (user_ref);
+
+UPDATE alembic_version SET version_num='0010_curriculum_reviews_user_ref' WHERE alembic_version.version_num = '0009_challenge_duel_scores';
+
+-- Running upgrade 0010_curriculum_reviews_user_ref -> 0011_eval_appeals_peer_reviews
+
+ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS evaluations_course_id_fkey;
+
+ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS evaluations_level_id_fkey;
+
+ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS evaluations_rubric_id_fkey;
+
+ALTER TABLE evaluations ALTER COLUMN course_id TYPE VARCHAR(64);
+
+ALTER TABLE evaluations ALTER COLUMN course_id SET NOT NULL;
+
+ALTER TABLE evaluations ALTER COLUMN level_id TYPE VARCHAR(64);
+
+ALTER TABLE evaluations ALTER COLUMN level_id SET NOT NULL;
+
+ALTER TABLE evaluations ALTER COLUMN rubric_id TYPE VARCHAR(64);
+
+ALTER TABLE evaluations ALTER COLUMN rubric_id DROP NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_evaluations_course_id ON evaluations (course_id);
+
+CREATE TABLE evaluation_appeals (
+    id VARCHAR(36) NOT NULL, 
+    evaluation_id VARCHAR(64) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    reason TEXT NOT NULL, 
+    status VARCHAR(32) DEFAULT 'queued_for_human_review' NOT NULL, 
+    reviewer_ref VARCHAR(128), 
+    resolution_note TEXT, 
+    resolved_at TIMESTAMP WITH TIME ZONE, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_evaluation_appeals_evaluation_id ON evaluation_appeals (evaluation_id);
+
+CREATE INDEX ix_evaluation_appeals_user_ref ON evaluation_appeals (user_ref);
+
+CREATE TABLE peer_reviews (
+    id VARCHAR(36) NOT NULL, 
+    evaluation_id VARCHAR(64) NOT NULL, 
+    reviewer_ref VARCHAR(128) NOT NULL, 
+    clarity_score FLOAT NOT NULL, 
+    depth_score FLOAT NOT NULL, 
+    overall_score FLOAT NOT NULL, 
+    feedback TEXT NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_peer_reviews_evaluation_id ON peer_reviews (evaluation_id);
+
+CREATE INDEX ix_peer_reviews_reviewer_ref ON peer_reviews (reviewer_ref);
+
+UPDATE alembic_version SET version_num='0011_eval_appeals_peer_reviews' WHERE alembic_version.version_num = '0010_curriculum_reviews_user_ref';
+
+-- Running upgrade 0011_eval_appeals_peer_reviews -> 0012_points_ledger
+
+CREATE TABLE points_transactions (
+    id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    delta_requested INTEGER NOT NULL, 
+    delta_applied INTEGER NOT NULL, 
+    balance_after INTEGER NOT NULL, 
+    source VARCHAR(32) NOT NULL, 
+    source_ref VARCHAR(128), 
+    reason VARCHAR(255) DEFAULT '' NOT NULL, 
+    issuer_service VARCHAR(64) NOT NULL, 
+    actor_ref VARCHAR(128), 
+    idempotency_key VARCHAR(128), 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_points_transactions_issuer_user_key UNIQUE (issuer_service, user_ref, idempotency_key), 
+    CONSTRAINT ck_points_transactions_balance_non_negative CHECK (balance_after >= 0)
+);
+
+CREATE INDEX ix_points_transactions_user_created ON points_transactions (user_ref, created_at);
+
+CREATE INDEX ix_user_points_ranking ON user_points (total_points DESC, user_ref);
+
+INSERT INTO points_transactions (
+    id, user_ref, delta_requested, delta_applied, balance_after, source, source_ref,
+    reason, issuer_service, actor_ref, idempotency_key, created_at
+)
+SELECT CAST(gen_random_uuid() AS VARCHAR(36)), user_ref, total_points, total_points, total_points, 'migration', NULL,
+       'Saldo de apertura al crear el ledger', 'migration', NULL, 'opening-balance', last_updated
+FROM user_points
+WHERE total_points <> 0;
+
+UPDATE alembic_version SET version_num='0012_points_ledger' WHERE alembic_version.version_num = '0011_eval_appeals_peer_reviews';
+
+-- Running upgrade 0012_points_ledger -> 0013_gamification_progress
+
+CREATE TABLE user_streaks (
+    user_ref VARCHAR(128) NOT NULL, 
+    current_streak INTEGER DEFAULT '0' NOT NULL, 
+    longest_streak INTEGER DEFAULT '0' NOT NULL, 
+    last_study_date DATE, 
+    freezes_available INTEGER DEFAULT '1' NOT NULL, 
+    timezone VARCHAR(64) DEFAULT 'UTC' NOT NULL, 
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    PRIMARY KEY (user_ref), 
+    CONSTRAINT ck_user_streaks_current_non_negative CHECK (current_streak >= 0), 
+    CONSTRAINT ck_user_streaks_longest_gte_current CHECK (longest_streak >= current_streak), 
+    CONSTRAINT ck_user_streaks_freezes_non_negative CHECK (freezes_available >= 0)
+);
+
+CREATE TABLE user_study_days (
+    user_ref VARCHAR(128) NOT NULL, 
+    study_date DATE NOT NULL, 
+    first_source VARCHAR(32) NOT NULL, 
+    first_source_ref VARCHAR(128), 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    PRIMARY KEY (user_ref, study_date)
+);
+
+CREATE TABLE user_badges (
+    id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    badge_code VARCHAR(64) NOT NULL, 
+    awarded_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    source_transaction_id VARCHAR(36), 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_user_badges_user_code UNIQUE (user_ref, badge_code), 
+    FOREIGN KEY(source_transaction_id) REFERENCES points_transactions (id) ON DELETE SET NULL
+);
+
+INSERT INTO user_badges (id, user_ref, badge_code, awarded_at, source_transaction_id)
+SELECT CAST(gen_random_uuid() AS VARCHAR(36)), user_ref, NULL, last_updated, NULL
+FROM user_points
+WHERE total_points >= NULL;
+
+INSERT INTO user_badges (id, user_ref, badge_code, awarded_at, source_transaction_id)
+SELECT CAST(gen_random_uuid() AS VARCHAR(36)), user_ref, NULL, last_updated, NULL
+FROM user_points
+WHERE total_points >= NULL;
+
+INSERT INTO user_badges (id, user_ref, badge_code, awarded_at, source_transaction_id)
+SELECT CAST(gen_random_uuid() AS VARCHAR(36)), user_ref, NULL, last_updated, NULL
+FROM user_points
+WHERE total_points >= NULL;
+
+INSERT INTO user_badges (id, user_ref, badge_code, awarded_at, source_transaction_id)
+SELECT CAST(gen_random_uuid() AS VARCHAR(36)), user_ref, NULL, last_updated, NULL
+FROM user_points
+WHERE total_points >= NULL;
+
+UPDATE alembic_version SET version_num='0013_gamification_progress' WHERE alembic_version.version_num = '0012_points_ledger';
+
+-- Running upgrade 0013_gamification_progress -> 0014_gamification_privacy_abuse
+
+ALTER TABLE user_points ADD COLUMN hidden_from_leaderboard BOOLEAN DEFAULT false NOT NULL;
+
+CREATE TABLE points_award_rejections (
+    id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    issuer_service VARCHAR(64) NOT NULL, 
+    source VARCHAR(32) NOT NULL, 
+    points INTEGER NOT NULL, 
+    idempotency_key VARCHAR(128), 
+    reason VARCHAR(64) NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_points_award_rejections_issuer_created ON points_award_rejections (issuer_service, created_at);
+
+CREATE INDEX ix_points_award_rejections_user ON points_award_rejections (user_ref);
+
+UPDATE alembic_version SET version_num='0014_gamification_privacy_abuse' WHERE alembic_version.version_num = '0013_gamification_progress';
 
 COMMIT;
 

@@ -76,6 +76,16 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      # Destinos de la cascada ARCO (export/supresión) orquestada por profile.
+      GAMIFICATION_URL: http://gamification:8002
+      CURRICULUM_URL: http://curriculum:8007
+      EVALUATION_URL: http://evaluation:8006
+      CHALLENGES_URL: http://challenges:8030
+      CERTIFICATES_URL: http://certificates:8008
+      COACHING_URL: http://coaching:8020
+      ACTIVITIES_URL: http://activities:8004
+      LEARNING_PATHS_URL: http://levels:8003
+      NOTIFICATIONS_URL: http://notifications:8005
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
@@ -95,9 +105,13 @@ services:
       POSTGRES_HOST: postgres
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
-      CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
+      APP_ENV: ${APP_ENV:-dev}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
+      PII_PSEUDONYM_SALT: ${PII_PSEUDONYM_SALT:-}
+      STREAK_DEFAULT_TIMEZONE: ${STREAK_DEFAULT_TIMEZONE:-UTC}
+      POINTS_DAILY_CAP_PER_ISSUER: ${POINTS_DAILY_CAP_PER_ISSUER:-2000}
+      RATE_LIMIT_READS_PER_MINUTE: ${GAMIFICATION_RATE_LIMIT_READS_PER_MINUTE:-120}
+      RATE_LIMIT_WRITES_PER_MINUTE: ${GAMIFICATION_RATE_LIMIT_WRITES_PER_MINUTE:-20}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
@@ -268,6 +282,7 @@ services:
       LLM_FALLBACK_CHAIN: ${LLM_FALLBACK_CHAIN:-groq,ollama,deterministic}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }

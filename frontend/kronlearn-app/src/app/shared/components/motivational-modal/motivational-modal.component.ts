@@ -7,8 +7,7 @@ import { NotificationsApi } from '../../../features/notifications/notifications.
   standalone: true,
   imports: [CommonModule],
   templateUrl: './motivational-modal.component.html',
-  styleUrls: ['./motivational-modal.component.css'],
-  providers: [NotificationsApi] // 👈 agregado aquí
+  styleUrls: ['./motivational-modal.component.css']
 })
 export class MotivationalModalComponent implements OnInit, OnDestroy {
   @Input() visible = false;

@@ -31,6 +31,7 @@ def test_notifications_send_list_read_and_health(tmp_path, monkeypatch):
     monkeypatch.setenv("POSTGRES_HOST", "localhost")
     monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("IA_CHALLENGES_TOKEN", "challenges-secret")
+    monkeypatch.setenv("INTERNAL_API_KEYS", "profile:notif-secret")
 
     from app.core import config as cfg_mod
 
@@ -99,3 +100,28 @@ def test_notifications_send_list_read_and_health(tmp_path, monkeypatch):
 
         r_latest = client.get("/api/v1/notifications/me/latest", headers={"Authorization": f"Bearer {token}"})
         assert r_latest.status_code == 200
+
+        # Tipos emitidos por gamification-service (Ciclo 2): insignia de rango y racha perdida
+        for notif_type, payload in (
+            ("badge_awarded", {"message": "¡Alcanzaste el rango Practicante!", "badge_code": "BADGE-TIER-2-PRACTICANTE"}),
+            ("streak_lost", {"message": "Tu racha de 5 días terminó.", "previous_streak": 5}),
+        ):
+            r_gamification = client.post(
+                "/api/v1/notifications/send",
+                headers={"X-API-KEY": "challenges-secret"},
+                json={"user_ref": "user-44", "type": notif_type, "payload": payload},
+            )
+            assert r_gamification.status_code == 201, r_gamification.text
+            assert r_gamification.json()["type"] == notif_type
+
+        # ARCO: profile exporta y suprime los avisos del usuario; el token IA_* heredado no sirve aquí
+        privacy = "/api/v1/notifications/internal/privacy"
+        internal = {"X-API-KEY": "profile:notif-secret"}
+        assert client.get(f"{privacy}/export/user-44", headers={"X-API-KEY": "challenges-secret"}).status_code == 403
+        exported = client.get(f"{privacy}/export/user-44", headers=internal).json()
+        assert exported["service"] == "notifications"
+        assert {n["type"] for n in exported["notifications"]} == {"course_designed", "badge_awarded", "streak_lost"}
+        erased = client.delete(f"{privacy}/erasure/user-44", headers=internal).json()
+        assert erased == {"service": "notifications", "deleted": {"notifications": 3}}
+        me = client.get("/api/v1/notifications/me", headers={"Authorization": f"Bearer {token}"}).json()
+        assert me["total"] == 0

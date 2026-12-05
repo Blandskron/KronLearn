@@ -1,5 +1,6 @@
 """Repositorio con commit explícito para contexto conversacional e interacciones COACHING."""
 
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -110,3 +111,65 @@ class CoachingRepository:
             .order_by(CoachingInteraction.created_at.desc())
             .first()
         )
+
+    # --- Derechos ARCO (los invoca learner-profile por X-API-KEY) ---------------------------------------
+
+    @staticmethod
+    def export_user_data(db: Session, user_ref: str) -> dict:
+        """Contexto, conversación e interacciones del usuario. Incluye su estado emocional: dato sensible."""
+        ctx = db.scalar(select(CoachingUserContext).where(CoachingUserContext.user_ref == user_ref))
+        turns = (
+            db.scalars(
+                select(CoachingConversationTurn)
+                .where(CoachingConversationTurn.context_id == ctx.id)
+                .order_by(CoachingConversationTurn.created_at, CoachingConversationTurn.id)
+            ).all()
+            if ctx
+            else []
+        )
+        interactions = db.scalars(
+            select(CoachingInteraction)
+            .where(CoachingInteraction.user_ref == user_ref)
+            .order_by(CoachingInteraction.created_at, CoachingInteraction.id)
+        ).all()
+        return {
+            "context": {
+                "display_name": ctx.display_name,
+                "current_topic": ctx.current_topic,
+                "emotional_state": ctx.emotional_state,
+                "key_points": ctx.key_points,
+                "updated_at": ctx.updated_at.isoformat(),
+            }
+            if ctx
+            else None,
+            "conversation": [
+                {"role": t.role, "content": t.content, "emotion": t.emotion, "created_at": t.created_at.isoformat()}
+                for t in turns
+            ],
+            "interactions": [
+                {
+                    "module_id": i.module_id,
+                    "context_type": i.context_type,
+                    "message": i.message,
+                    "metadata": i.metadata_json,
+                    "created_at": i.created_at.isoformat(),
+                }
+                for i in interactions
+            ],
+        }
+
+    @staticmethod
+    def erase_user_data(db: Session, user_ref: str) -> dict[str, int]:
+        """Borra todo lo del usuario sin hacer commit. Los turnos se borran explícitamente (no se confía en
+        el ``ON DELETE CASCADE``, que SQLite no aplica sin ``PRAGMA foreign_keys``)."""
+        context_ids = select(CoachingUserContext.id).where(CoachingUserContext.user_ref == user_ref)
+        turns = db.execute(
+            delete(CoachingConversationTurn).where(CoachingConversationTurn.context_id.in_(context_ids))
+        ).rowcount
+        contexts = db.execute(delete(CoachingUserContext).where(CoachingUserContext.user_ref == user_ref)).rowcount
+        interactions = db.execute(delete(CoachingInteraction).where(CoachingInteraction.user_ref == user_ref)).rowcount
+        return {
+            "coaching_conversation_turns": turns,
+            "coaching_user_context": contexts,
+            "coaching_interactions": interactions,
+        }

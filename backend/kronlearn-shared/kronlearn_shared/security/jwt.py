@@ -71,7 +71,7 @@ def decode_rs256_token(
     audience: str | None = None,
     issuer: str | None = None,
     leeway: int = 0,
-    expected_token_type: str | None = "access",
+    expected_token_type: str | None = "access",  # noqa: S107 - tipo de token, no una contraseña
 ) -> AuthUser:
     """Decodifica y valida un JWT RS256, rechazando refresh tokens y normalizando claims."""
     try:
@@ -128,7 +128,7 @@ def create_jwt_dependency(
     audience: str | None = None,
     issuer: str | None = None,
     leeway: int = 0,
-    expected_token_type: str | None = "access",
+    expected_token_type: str | None = "access",  # noqa: S107 - tipo de token, no una contraseña
 ) -> Callable:
     """Fábrica de dependencia FastAPI para autenticar peticiones con Bearer JWT RS256."""
 

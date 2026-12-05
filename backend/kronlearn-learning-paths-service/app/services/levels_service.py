@@ -5,10 +5,11 @@ import logging
 
 import httpx
 from fastapi import HTTPException, status
-from kronlearn_shared.contracts import CourseBlueprint
+from kronlearn_shared.contracts import CourseBlueprint, PointsAwardContract, PointsSourceLiteral, gamification_url
+from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.orchestration import MIN_LESSONS_FOR_CERTIFICATE
-from kronlearn_shared.security import AuthUser
+from kronlearn_shared.security import AuthUser, resolve_internal_api_key
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
@@ -29,7 +30,13 @@ logger = logging.getLogger(__name__)
 
 
 class LevelsService:
+    SERVICE_NAME = "levels"
     MIN_QUESTIONS_PER_LEVEL = 10
+    _http_client: InternalServiceClient = InternalServiceClient(timeout_seconds=5.0)
+
+    @classmethod
+    async def aclose_http_client(cls) -> None:
+        await cls._http_client.aclose()
     MIN_LEVELS_FOR_CERTIFICATE = MIN_LESSONS_FOR_CERTIFICATE
 
     _LESSON_EXPANSION_TEMPLATES: tuple[tuple[str, str], ...] = (
@@ -524,28 +531,59 @@ class LevelsService:
             )
         return trees
 
-    @staticmethod
-    def _internal_api_key(settings) -> str:
-        internal_keys = [k.strip() for k in getattr(settings, "INTERNAL_API_KEYS", "").split(",") if k.strip()]
-        if internal_keys:
-            return internal_keys[0]
-        return (getattr(settings, "IA_LEVELS_TOKEN", "") or "").strip()
+    @classmethod
+    def _internal_api_key(cls, settings) -> str:
+        return resolve_internal_api_key(
+            getattr(settings, "INTERNAL_API_KEYS", ""),
+            cls.SERVICE_NAME,
+            legacy_token=getattr(settings, "IA_LEVELS_TOKEN", ""),
+        )
 
     @classmethod
-    async def _award_points(cls, user_ref: str, points: int, reason: str) -> None:
+    async def _award_points(
+        cls,
+        user_ref: str,
+        points: int,
+        reason: str,
+        *,
+        source: PointsSourceLiteral,
+        source_ref: str,
+        idempotency_key: str,
+    ) -> None:
+        """Otorga puntos en gamification (best-effort): nunca bloquea la evaluación, pero registra cada fallo.
+
+        La idempotency_key es determinista por evento, así que los reintentos y los envíos duplicados
+        del mismo nivel o curso no otorgan dos veces.
+        """
         settings = get_settings()
+        if points == 0:
+            return
         api_key = cls._internal_api_key(settings)
         if not api_key:
+            logger.warning("Puntos omitidos (%s): sin INTERNAL_API_KEYS configurada", idempotency_key)
             return
-        try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                await client.post(
-                    f"{settings.GAMIFICATION_URL}/api/v1/gamification/points/add-internal",
-                    json={"user_ref": user_ref, "points": points, "reason": reason},
-                    headers=cls._headers(api_key=api_key),
-                )
-        except Exception as exc:
-            logger.warning("No se pudo otorgar puntos: %s", exc)
+        award = PointsAwardContract(
+            user_ref=user_ref,
+            points=points,
+            reason=reason[:255],
+            source=source,
+            source_ref=source_ref,
+            idempotency_key=idempotency_key,
+        )
+        res = await cls._http_client.post_json(
+            gamification_url(settings.GAMIFICATION_URL, "award"),
+            payload=award.model_dump(mode="json"),
+            api_key=api_key,
+            default={},
+            retries=2,
+        )
+        if not res.ok:
+            logger.warning(
+                "No se pudieron otorgar puntos (%s, status=%s, error=%s)",
+                idempotency_key,
+                res.status_code,
+                res.error,
+            )
 
     @classmethod
     async def _verify_rubric_approval(
@@ -688,7 +726,14 @@ class LevelsService:
         )
 
         if passed and not was_already_passed:
-            await cls._award_points(user.user_ref, settings.POINTS_PER_LEVEL, f"Nivel completado: {level.title}")
+            await cls._award_points(
+                user.user_ref,
+                settings.POINTS_PER_LEVEL,
+                f"Nivel completado: {level.title}",
+                source="level_passed",
+                source_ref=level.id,
+                idempotency_key=f"level-pass:{level.id}",
+            )
 
         progress_map = LevelsRepository.get_user_progress_map(db, user.user_ref)
         course_completed = all(
@@ -740,7 +785,12 @@ class LevelsService:
                 )
                 if is_new:
                     await cls._award_points(
-                        user.user_ref, settings.POINTS_COURSE_BONUS, f"Curso completado: {level.course.title}"
+                        user.user_ref,
+                        settings.POINTS_COURSE_BONUS,
+                        f"Curso completado: {level.course.title}",
+                        source="course_completed",
+                        source_ref=level.course_id,
+                        idempotency_key=f"course-complete:{level.course_id}",
                     )
                 if not completion.certificate_code:
                     certificate_code = await cls._issue_certificate(

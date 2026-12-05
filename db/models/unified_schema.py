@@ -1,6 +1,6 @@
 """Modelos SQLAlchemy 2.0 del esquema unificado multi-temática de KronLearn."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -8,6 +8,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import false as sa_false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -616,7 +618,7 @@ class ChallengeDuelScoreRecord(UnifiedBase):
 
 
 class UserPointsRecord(UnifiedBase):
-    """Puntos de gamificación por usuario."""
+    """Saldo de puntos de gamificación por usuario (proyección del ledger points_transactions)."""
 
     __tablename__ = "user_points"
 
@@ -624,6 +626,104 @@ class UserPointsRecord(UnifiedBase):
     total_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_updated: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+    # Preferencia del usuario: no aparecer en el ranking público ni en la liga semanal (migración 0014).
+    hidden_from_leaderboard: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
+    )
+
+
+Index("ix_user_points_ranking", UserPointsRecord.total_points.desc(), UserPointsRecord.user_ref)
+
+
+class PointsAwardRejectionRecord(UnifiedBase):
+    """Otorgamiento interno rechazado (por ejemplo, por tope diario del emisor). Auditoría de abuso."""
+
+    __tablename__ = "points_award_rejections"
+    __table_args__ = (
+        Index("ix_points_award_rejections_issuer_created", "issuer_service", "created_at"),
+        Index("ix_points_award_rejections_user", "user_ref"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    issuer_service: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    points: Mapped[int] = mapped_column(Integer, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class PointsTransactionRecord(UnifiedBase):
+    """Movimiento inmutable de puntos: origen, servicio emisor, delta pedido/aplicado e idempotencia."""
+
+    __tablename__ = "points_transactions"
+    __table_args__ = (
+        UniqueConstraint(
+            "issuer_service", "user_ref", "idempotency_key", name="uq_points_transactions_issuer_user_key"
+        ),
+        CheckConstraint("balance_after >= 0", name="ck_points_transactions_balance_non_negative"),
+        Index("ix_points_transactions_user_created", "user_ref", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    delta_requested: Mapped[int] = mapped_column(Integer, nullable=False)
+    delta_applied: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reason: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    issuer_service: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class UserStreakRecord(UnifiedBase):
+    """Racha de estudio por usuario; solo la actualizan eventos de estudio emitidos por servicios."""
+
+    __tablename__ = "user_streaks"
+    __table_args__ = (
+        CheckConstraint("current_streak >= 0", name="ck_user_streaks_current_non_negative"),
+        CheckConstraint("longest_streak >= current_streak", name="ck_user_streaks_longest_gte_current"),
+        CheckConstraint("freezes_available >= 0", name="ck_user_streaks_freezes_non_negative"),
+    )
+
+    user_ref: Mapped[str] = mapped_column(String(128), primary_key=True)
+    current_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    longest_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_study_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    freezes_available: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC", server_default="UTC")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class UserStudyDayRecord(UnifiedBase):
+    """Día local con actividad de estudio registrada (evidencia de la racha)."""
+
+    __tablename__ = "user_study_days"
+
+    user_ref: Mapped[str] = mapped_column(String(128), primary_key=True)
+    study_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    first_source: Mapped[str] = mapped_column(String(32), nullable=False)
+    first_source_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class UserBadgeRecord(UnifiedBase):
+    """Insignia obtenida por un usuario (una por código), con la transacción de puntos que la originó."""
+
+    __tablename__ = "user_badges"
+    __table_args__ = (UniqueConstraint("user_ref", "badge_code", name="uq_user_badges_user_code"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    badge_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    awarded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    source_transaction_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("points_transactions.id", ondelete="SET NULL"), nullable=True
     )
 
 

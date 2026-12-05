@@ -1,208 +1,334 @@
-from collections import OrderedDict
-from datetime import date, timedelta
 import logging
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+import time
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, status
+from kronlearn_shared.contracts import (
+    BadgesContract,
+    GamificationErasureResultContract,
+    GamificationExportContract,
+    GamificationPreferencesContract,
+    HiddenLeaderboardHandlesContract,
+    PointsAwardContract,
+    PointsAwardResultContract,
+    PointsBalanceContract,
+    PointsHistoryContract,
+    StudyEventContract,
+    StudyEventResultContract,
+)
+from kronlearn_shared.security import APIKeyValidator, SlidingWindowRateLimiter
 from sqlalchemy.orm import Session
-from kronlearn_shared.security import APIKeyValidator
+
 from app.core.config import get_settings
-from app.core.security import get_current_user, AuthUser
-from app.models.base_model import SessionLocal, UserPoints
-from app.schemas.base_schema import PointsAddIn, PointsAddOut, UserPointsOut
-from app.repositories.base_repository import PointsRepository
-from pydantic import BaseModel, Field
+from app.core.metrics import RANKING_SECONDS
+from app.core.security import AuthUser, get_current_user
+from app.db.session import get_db
+from app.schemas.base_schema import (
+    AdminPointsAdjustmentIn,
+    RankingAdminEntryOut,
+    RankingEntryOut,
+    StreakCheckinIn,
+    StreakSettingsIn,
+    StreakStatusOut,
+)
+from app.services.notifier import Notifier, PendingNotification
+from app.services.points_service import DailyCapExceeded, PointsService
+from app.services.privacy_service import PrivacyService
+from app.services.streak_service import StreakService, parse_timezone
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/gamification", tags=["gamification"])
 
-_PROCESSED_IDEMPOTENCY_KEYS: OrderedDict[str, None] = OrderedDict()
-_MAX_IDEMPOTENCY_KEYS = 10000
-_USER_STREAKS: dict[str, dict] = {}
+ADMIN_ISSUER = "admin"
 
 
-class StreakCheckinIn(BaseModel):
-    minutes_studied: int = Field(default=15, ge=1, le=600)
-    daily_goal_minutes: int = Field(default=20, ge=5, le=240)
-    use_freeze: bool = False
+# Límite por usuario (por réplica) en endpoints de estudiante: lecturas y escrituras por separado.
+user_read_limiter = SlidingWindowRateLimiter()
+user_write_limiter = SlidingWindowRateLimiter()
 
 
-class StreakStatusOut(BaseModel):
-    user_ref: str
-    current_streak: int
-    longest_streak: int
-    freeze_available: int
-    daily_goal_minutes: int
-    minutes_today: int
-    active_dates: list[str]
+def reading_user(user: AuthUser = Depends(get_current_user)) -> AuthUser:
+    user_read_limiter.check(user.user_ref, limit=get_settings().RATE_LIMIT_READS_PER_MINUTE, window_seconds=60)
+    return user
 
 
-# Schema para endpoints internos
-class InternalPointsAddIn(BaseModel):
-    user_ref: str = Field(..., min_length=1, max_length=128)
-    points: int = Field(..., ge=-10000, le=10000)
-    reason: str = Field(default="", max_length=255)
-    idempotency_key: str | None = Field(default=None, max_length=128)
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+def writing_user(user: AuthUser = Depends(get_current_user)) -> AuthUser:
+    user_write_limiter.check(user.user_ref, limit=get_settings().RATE_LIMIT_WRITES_PER_MINUTE, window_seconds=60)
+    return user
 
 
-@router.get("/points/me", response_model=UserPointsOut)
-def get_my_points(
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-):
-    row = PointsRepository.get_user_points(db, user_ref=user.user_ref)
-    total = row.total_points if row else 0
-    return UserPointsOut(user_ref=user.user_ref, total_points=total)
+def _seconds_until_next_utc_day() -> int:
+    now = datetime.now(timezone.utc)
+    tomorrow = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    return max(1, int((tomorrow - now).total_seconds()))
 
 
-@router.post("/points/add", response_model=PointsAddOut)
-def add_points(
-    payload: PointsAddIn,
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-):
+def _require_admin(user: AuthUser, detail: str) -> None:
     if not user.has_any_role({"admin"}):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+def _verify_internal_issuer(x_api_key: str | None) -> str:
+    return APIKeyValidator(get_settings().internal_api_keys).verify_service(x_api_key)
+
+
+def _notify_after_commit(background_tasks: BackgroundTasks, notifications: list[PendingNotification]) -> None:
+    if notifications:
+        background_tasks.add_task(Notifier.send_all, notifications)
+
+
+@router.get("/points/me", response_model=PointsBalanceContract)
+def get_my_points(db: Session = Depends(get_db), user: AuthUser = Depends(reading_user)):
+    """Saldo con rango actual y avance al siguiente (compatible con la respuesta 1.x)."""
+    return PointsService.balance_contract(db, user.user_ref)
+
+
+@router.get("/badges/me", response_model=BadgesContract)
+def get_my_badges(db: Session = Depends(get_db), user: AuthUser = Depends(reading_user)):
+    """Catálogo de insignias con las obtenidas por el usuario y la fecha en que las obtuvo."""
+    return PointsService.badges(db, user.user_ref)
+
+
+@router.get("/points/me/history", response_model=PointsHistoryContract)
+def get_my_points_history(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10_000),
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(reading_user),
+):
+    """Historial de movimientos del propio usuario, del más reciente al más antiguo."""
+    return PointsService.history(db, user.user_ref, limit=limit, offset=offset)
+
+
+@router.post("/points/add", response_model=PointsAwardResultContract)
+def add_points(
+    payload: AdminPointsAdjustmentIn,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(get_current_user),
+):
+    """Ajuste administrativo auditado: queda en el ledger con el administrador que lo hizo y su motivo."""
+    _require_admin(user, "Solo administradores pueden ajustar puntos")
+    limit = get_settings().ADMIN_ADJUSTMENT_LIMIT
+    if abs(payload.points) > limit:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo administradores o servicios autorizados pueden otorgar puntos",
+            status_code=422,
+            detail=f"El ajuste supera el límite permitido de ±{limit} puntos",
         )
-    target_ref = payload.target_user_ref or user.user_ref
-    row = PointsRepository.add_points(db, user_ref=target_ref, delta=payload.points)
-    return PointsAddOut(user_ref=target_ref, delta_points=payload.points, total_points=row.total_points)
+    outcome = PointsService.award(
+        db,
+        user_ref=payload.target_user_ref,
+        points=payload.points,
+        source="admin_adjustment",
+        issuer_service=ADMIN_ISSUER,
+        reason=payload.reason,
+        actor_ref=user.user_ref,
+        idempotency_key=payload.idempotency_key,
+    )
+    _notify_after_commit(background_tasks, outcome.notifications)
+    return outcome.result
 
 
-@router.get("/ranking")
+@router.post("/points/add-internal", response_model=PointsAwardResultContract)
+def add_points_internal(
+    payload: PointsAwardContract,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+):
+    """Otorgamiento desde otros servicios (X-API-KEY validada en tiempo constante).
+
+    La idempotencia se acota por (servicio emisor, usuario, idempotency_key) y es persistente.
+    """
+    issuer = _verify_internal_issuer(x_api_key)
+    if not payload.idempotency_key:
+        logger.warning(
+            "Otorgamiento sin idempotency_key (emisor=%s, source=%s): un reintento podría duplicar puntos",
+            issuer,
+            payload.source,
+        )
+    try:
+        outcome = PointsService.award(
+            db,
+            user_ref=payload.user_ref,
+            points=payload.points,
+            source=payload.source,
+            issuer_service=issuer,
+            reason=payload.reason,
+            source_ref=payload.source_ref,
+            idempotency_key=payload.idempotency_key,
+            daily_cap=get_settings().POINTS_DAILY_CAP_PER_ISSUER,
+        )
+    except DailyCapExceeded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"El servicio {issuer} alcanzó su tope diario de XP para este usuario "
+                f"({exc.issued_today}/{exc.cap}). El intento quedó registrado."
+            ),
+            headers={"Retry-After": str(_seconds_until_next_utc_day())},
+        ) from exc
+    _notify_after_commit(background_tasks, outcome.notifications)
+    return outcome.result
+
+
+@router.get("/ranking", response_model=list[RankingEntryOut])
 def get_ranking(
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10_000),
     db: Session = Depends(get_db),
-    _user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(reading_user),
 ):
-    rows = db.query(UserPoints).order_by(UserPoints.total_points.desc()).limit(limit).all()
-    return [
-        {"rank": idx, "user_ref": r.user_ref, "total_points": r.total_points}
-        for idx, r in enumerate(rows, start=1)
-    ]
+    """Ranking público paginado, con identificadores seudonimizados. Los empates comparten posición."""
+    started = time.perf_counter()
+    try:
+        return PointsService.ranking(db, limit=limit, offset=offset, viewer_ref=user.user_ref)
+    finally:
+        RANKING_SECONDS.observe(time.perf_counter() - started, endpoint="ranking")
 
 
-@router.get("/ranking/admin")
+@router.get("/ranking/me", response_model=RankingEntryOut)
+def get_my_ranking(db: Session = Depends(get_db), user: AuthUser = Depends(reading_user)):
+    """Posición propia, aunque esté fuera de la página visible del ranking."""
+    started = time.perf_counter()
+    try:
+        return PointsService.my_ranking(db, user.user_ref)
+    finally:
+        RANKING_SECONDS.observe(time.perf_counter() - started, endpoint="ranking_me")
+
+
+@router.get("/ranking/admin", response_model=list[RankingAdminEntryOut])
 def get_ranking_admin(
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10_000),
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    if not user.has_any_role({"admin"}):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo administradores pueden acceder al ranking administrativo",
-        )
-    rows = db.query(UserPoints).order_by(UserPoints.total_points.desc()).limit(limit).all()
-    return [
-        {"rank": idx, "user_ref": r.user_ref, "total_points": r.total_points}
-        for idx, r in enumerate(rows, start=1)
-    ]
-
-
-@router.post("/points/add-internal", response_model=PointsAddOut)
-def add_points_internal(
-    payload: InternalPointsAddIn,
-    db: Session = Depends(get_db),
-    x_api_key: str = Header(None, alias="X-API-KEY"),
-):
-    """
-    Endpoint interno para que otros servicios otorguen puntos.
-    Requiere X-API-KEY configurada y validada en tiempo constante.
-    """
-    settings = get_settings()
-    validator = APIKeyValidator(settings.INTERNAL_API_KEYS.split(","))
-    validator.verify(x_api_key)
-
-    if payload.idempotency_key:
-        idem_key = f"{payload.user_ref}:{payload.idempotency_key}"
-        if idem_key in _PROCESSED_IDEMPOTENCY_KEYS:
-            existing = PointsRepository.get_user_points(db, user_ref=payload.user_ref)
-            return PointsAddOut(
-                user_ref=payload.user_ref,
-                delta_points=0,
-                total_points=existing.total_points if existing else 0,
-            )
-        _PROCESSED_IDEMPOTENCY_KEYS[idem_key] = None
-        if len(_PROCESSED_IDEMPOTENCY_KEYS) > _MAX_IDEMPOTENCY_KEYS:
-            _PROCESSED_IDEMPOTENCY_KEYS.popitem(last=False)
-
-    # Agregar puntos al usuario de forma atómica
-    row = PointsRepository.add_points(db, user_ref=payload.user_ref, delta=payload.points)
-
-    logger.info("Puntos internos actualizados para user_ref=%s delta=%d", payload.user_ref, payload.points)
-
-    return PointsAddOut(
-        user_ref=payload.user_ref,
-        delta_points=payload.points,
-        total_points=row.total_points
-    )
-
-
-def _get_or_init_streak(user_ref: str) -> dict:
-    return _USER_STREAKS.setdefault(
-        user_ref,
-        {
-            "current_streak": 0,
-            "longest_streak": 0,
-            "freeze_available": 1,
-            "daily_goal_minutes": 20,
-            "minutes_by_date": {},
-            "last_active_date": None,
-        },
-    )
+    """Ranking administrativo: incluye user_ref para soporte y moderación (sin caché)."""
+    _require_admin(user, "Solo administradores pueden acceder al ranking administrativo")
+    return PointsService.ranking_admin(db, limit=limit, offset=offset)
 
 
 @router.get("/streak/me", response_model=StreakStatusOut)
-def get_my_streak(user: AuthUser = Depends(get_current_user)):
-    state = _get_or_init_streak(user.user_ref)
-    today = date.today().isoformat()
-    return StreakStatusOut(
-        user_ref=user.user_ref,
-        current_streak=state["current_streak"],
-        longest_streak=state["longest_streak"],
-        freeze_available=state["freeze_available"],
-        daily_goal_minutes=state["daily_goal_minutes"],
-        minutes_today=state["minutes_by_date"].get(today, 0),
-        active_dates=sorted(state["minutes_by_date"].keys())[-30:],
+def get_my_streak(
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(reading_user),
+    x_timezone: str | None = Header(default=None, alias="X-Timezone"),
+):
+    """Racha vigente. Si el usuario no fijó zona horaria, se adopta la del header X-Timezone (IANA válida)."""
+    return StreakService.status(db, user.user_ref, client_timezone=x_timezone)
+
+
+@router.put("/streak/settings", response_model=StreakStatusOut)
+def update_my_streak_settings(
+    payload: StreakSettingsIn,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(writing_user),
+):
+    """Fija la zona horaria con la que se cuentan los días de estudio."""
+    if parse_timezone(payload.timezone) is None:
+        raise HTTPException(
+            status_code=422, detail="timezone debe ser una zona IANA válida (por ejemplo America/Santiago)"
+        )
+    return StreakService.update_timezone(db, user.user_ref, payload.timezone)
+
+
+@router.post("/streak/checkin", response_model=StreakStatusOut, deprecated=True)
+def checkin_streak(
+    payload: StreakCheckinIn,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(writing_user),
+    x_timezone: str | None = Header(default=None, alias="X-Timezone"),
+):
+    """Obsoleto: ya no suma días. La racha solo avanza con estudio registrado por los servicios.
+
+    Se conserva para clientes 1.x: devuelve el estado y, si llega una zona horaria válida, la guarda.
+    """
+    requested_zone = payload.timezone or x_timezone
+    if payload.minutes_studied is not None or payload.use_freeze is not None:
+        logger.info("checkin obsoleto con minutos/protector ignorados (user_ref=%s)", user.user_ref)
+    if parse_timezone(requested_zone):
+        return StreakService.update_timezone(db, user.user_ref, requested_zone)
+    return StreakService.status(db, user.user_ref)
+
+
+@router.post("/streak/events", response_model=StudyEventResultContract)
+def record_study_event(
+    payload: StudyEventContract,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+):
+    """Registro de estudio sin puntos desde otros servicios (X-API-KEY). Idempotente por día local."""
+    issuer = _verify_internal_issuer(x_api_key)
+    outcome = StreakService.record_event(
+        db,
+        user_ref=payload.user_ref,
+        source=payload.source,
+        source_ref=payload.source_ref,
+        occurred_at=payload.occurred_at,
     )
-
-
-@router.post("/streak/checkin", response_model=StreakStatusOut)
-def checkin_streak(payload: StreakCheckinIn, user: AuthUser = Depends(get_current_user)):
-    state = _get_or_init_streak(user.user_ref)
-    state["daily_goal_minutes"] = payload.daily_goal_minutes
-    today_dt = date.today()
-    today = today_dt.isoformat()
-    yesterday = (today_dt - timedelta(days=1)).isoformat()
-    two_days_ago = (today_dt - timedelta(days=2)).isoformat()
-
-    state["minutes_by_date"][today] = state["minutes_by_date"].get(today, 0) + payload.minutes_studied
-    last_date = state["last_active_date"]
-    if last_date != today:
-        if last_date == yesterday:
-            state["current_streak"] += 1
-        elif last_date == two_days_ago and payload.use_freeze and state["freeze_available"] > 0:
-            state["freeze_available"] -= 1
-            state["current_streak"] += 1
-        else:
-            state["current_streak"] = 1
-        state["last_active_date"] = today
-        state["longest_streak"] = max(state["longest_streak"], state["current_streak"])
-
-    return StreakStatusOut(
-        user_ref=user.user_ref,
-        current_streak=state["current_streak"],
-        longest_streak=state["longest_streak"],
-        freeze_available=state["freeze_available"],
-        daily_goal_minutes=state["daily_goal_minutes"],
-        minutes_today=state["minutes_by_date"][today],
-        active_dates=sorted(state["minutes_by_date"].keys())[-30:],
+    logger.info(
+        "Evento de estudio emisor=%s source=%s user_ref=%s dia=%s nuevo=%s",
+        issuer,
+        payload.source,
+        payload.user_ref,
+        outcome.result.study_date,
+        outcome.result.new_day,
     )
+    _notify_after_commit(background_tasks, outcome.notifications)
+    return outcome.result
+
+
+@router.get("/preferences/me", response_model=GamificationPreferencesContract)
+def get_my_preferences(db: Session = Depends(get_db), user: AuthUser = Depends(reading_user)):
+    """Preferencias de visibilidad del usuario (por defecto aparece en el leaderboard)."""
+    return PrivacyService.preferences(db, user.user_ref)
+
+
+@router.put("/preferences/me", response_model=GamificationPreferencesContract)
+def update_my_preferences(
+    payload: GamificationPreferencesContract,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(writing_user),
+):
+    """Ocultarse (o volver a aparecer) en el ranking global y la liga semanal. Efecto inmediato."""
+    return PrivacyService.update_preferences(db, user.user_ref, payload)
+
+
+# --- Endpoints internos (X-API-KEY). nginx los bloquea desde fuera y descarta X-API-KEY externa. ---
+
+
+@router.get("/internal/users/{user_ref}/export", response_model=GamificationExportContract)
+def export_user_data(
+    user_ref: str,
+    db: Session = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+):
+    """Portabilidad DSAR: todos los datos de gamificación del usuario (orquestado por learner-profile)."""
+    issuer = _verify_internal_issuer(x_api_key)
+    logger.info("Exportación DSAR de gamificación solicitada por %s", issuer)
+    return PrivacyService.export(db, user_ref)
+
+
+@router.delete("/internal/users/{user_ref}", response_model=GamificationErasureResultContract)
+def erase_user_data(
+    user_ref: str,
+    db: Session = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+):
+    """Supresión DSAR: borra saldo, historial, insignias, racha, días y rechazos del usuario. Idempotente."""
+    issuer = _verify_internal_issuer(x_api_key)
+    logger.info("Supresión DSAR de gamificación solicitada por %s", issuer)
+    return PrivacyService.erase(db, user_ref)
+
+
+@router.get("/internal/leaderboard/hidden-handles", response_model=HiddenLeaderboardHandlesContract)
+def get_hidden_handles(
+    db: Session = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+):
+    """Handles seudonimizados de quienes no quieren aparecer (challenges los excluye de la liga semanal)."""
+    _verify_internal_issuer(x_api_key)
+    return PrivacyService.hidden_handles(db)

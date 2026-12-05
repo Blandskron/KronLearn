@@ -1,128 +1,128 @@
-"""Tests de seguridad (/points/add-internal) y observabilidad (/health) para Gamification."""
+"""Seguridad inter-servicio (POST /points/add-internal: API key, contrato, idempotencia persistente) y salud."""
 
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.pool import StaticPool
+from conftest import INTERNAL_HEADERS, LEVELS_KEY, bearer, ledger_rows
+
+URL = "/api/v1/gamification/points/add-internal"
 
 
-def test_gamification_health_and_api_key_validation(monkeypatch):
-    monkeypatch.setenv("POSTGRES_USER", "test")
-    monkeypatch.setenv("POSTGRES_PASSWORD", "test")
-    monkeypatch.setenv("INTERNAL_API_KEYS", "valid-secret-key")
-    monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
+def _award(client, user_ref="u1", points=50, headers=INTERNAL_HEADERS, **extra):
+    return client.post(URL, json={"user_ref": user_ref, "points": points, **extra}, headers=headers)
 
-    from app.core.config import get_settings
 
-    get_settings.cache_clear()
-    sqlite_engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def test_health_ok(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
 
-    with patch("sqlalchemy.create_engine", return_value=sqlite_engine):
-        from app.main import app
-        from app.models.base_model import Base
 
-        Base.metadata.create_all(bind=sqlite_engine)
+def test_ready_checks_database(client):
+    r = client.get("/ready")
+    assert r.status_code == 200
+    assert r.json()["checks"]["database"] == "up"
 
-        with TestClient(app) as client:
-            r_health = client.get("/health")
-            assert r_health.status_code == 200
-            assert r_health.json()["status"] == "ok"
 
-            # Sin X-API-KEY -> 401
-            r_no_key = client.post(
-                "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": 50, "reason": "test"},
-            )
-            assert r_no_key.status_code == 401
+def test_rejects_missing_api_key_with_standard_error(client):
+    r = _award(client, headers={})
+    assert r.status_code == 401
+    body = r.json()
+    assert body["error_code"] == "unauthorized"
+    assert body["detail"] == "X-API-KEY requerida"
+    assert body["trace_id"]
 
-            # X-API-KEY arbitraria -> 403
-            r_bad_key = client.post(
-                "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": 50, "reason": "test"},
-                headers={"X-API-KEY": "arbitrary-non-empty-string"},
-            )
-            assert r_bad_key.status_code == 403
 
-            # X-API-KEY válida -> 200 (con idempotencia y límite no negativo)
-            r_ok = client.post(
-                "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": 50, "reason": "test", "idempotency_key": "k1"},
-                headers={"X-API-KEY": "valid-secret-key"},
-            )
-            assert r_ok.status_code == 200
-            assert r_ok.json()["total_points"] == 50
+def test_rejects_invalid_api_key(client):
+    assert _award(client, headers={"X-API-KEY": "arbitrary-non-empty-string"}).status_code == 403
 
-            # Reintento con misma idempotency_key no duplica puntos
-            r_dup = client.post(
-                "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": 50, "reason": "test", "idempotency_key": "k1"},
-                headers={"X-API-KEY": "valid-secret-key"},
-            )
-            assert r_dup.status_code == 200
-            assert r_dup.json()["total_points"] == 50
 
-            # Puntos excesivos rechazados (422)
-            r_over = client.post(
-                "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": 999999, "reason": "hack"},
-                headers={"X-API-KEY": "valid-secret-key"},
-            )
-            assert r_over.status_code == 422
+def test_award_returns_contract_and_records_ledger(client, app_and_engine):
+    r = _award(client, reason="Nivel completado", source="level_passed", source_ref="lvl-1", idempotency_key="k1")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["requested_delta"] == 50
+    assert body["applied_delta"] == 50
+    assert body["delta_points"] == 50
+    assert body["total_points"] == 50
+    assert body["duplicate"] is False
+    assert body["transaction_id"]
 
-            # Saldo nunca baja de 0
-            r_neg = client.post(
-                "/api/v1/gamification/points/add-internal",
-                json={"user_ref": "u1", "points": -500, "reason": "penalty"},
-                headers={"X-API-KEY": "valid-secret-key"},
-            )
-            assert r_neg.status_code == 200
-            assert r_neg.json()["total_points"] == 0
+    rows = ledger_rows(app_and_engine[1], "u1")
+    assert [(r.delta_applied, r.balance_after, r.source, r.issuer_service, r.reason) for r in rows] == [
+        (50, 50, "level_passed", "unknown", "Nivel completado")
+    ]
 
-            # Ranking y restricción de /points/add para usuario no admin
-            from datetime import datetime, timedelta, timezone
-            import jwt
-            from cryptography.hazmat.primitives import serialization
-            from cryptography.hazmat.primitives.asymmetric import rsa
 
-            priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-            priv_pem = priv.private_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PrivateFormat.PKCS8,
-                encryption_algorithm=serialization.NoEncryption(),
-            ).decode("utf-8")
-            pub_pem = priv.public_key().public_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PublicFormat.SubjectPublicKeyInfo,
-            ).decode("utf-8")
+def test_rejects_invalid_payloads(client):
+    assert _award(client, points=999999).status_code == 422
+    assert _award(client, points=0).status_code == 422
+    assert _award(client, source="invented").status_code == 422
 
-            user_tok = jwt.encode(
-                {"sub": "u1", "groups": ["user"], "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
-                priv_pem,
-                algorithm="RS256",
-            )
-            with patch("kronlearn_shared.security.jwt.load_public_key_cached", return_value=pub_pem):
-                assert (
-                    client.post(
-                        "/api/v1/gamification/points/add",
-                        json={"points": 999999},
-                        headers={"Authorization": f"Bearer {user_tok}"},
-                    ).status_code
-                    == 403
-                )
-                r_rank = client.get("/api/v1/gamification/ranking", headers={"Authorization": f"Bearer {user_tok}"})
-                assert r_rank.status_code == 200
-                assert r_rank.json()[0]["user_ref"] == "u1"
 
-                r_streak = client.post(
-                    "/api/v1/gamification/streak/checkin",
-                    json={"minutes_studied": 25, "daily_goal_minutes": 20},
-                    headers={"Authorization": f"Bearer {user_tok}"},
-                )
-                assert r_streak.status_code == 200
-                assert r_streak.json()["current_streak"] == 1
-                assert r_streak.json()["minutes_today"] == 25
+def test_balance_never_goes_below_zero_and_reports_applied_delta(client):
+    """Regresión H17: la respuesta informa el delta realmente aplicado."""
+    _award(client, points=5)
+    r = _award(client, points=-50, reason="penalty")
+    assert r.status_code == 200
+    assert r.json()["requested_delta"] == -50
+    assert r.json()["applied_delta"] == -5
+    assert r.json()["total_points"] == 0
+
+
+def test_same_idempotency_key_does_not_duplicate(client, app_and_engine):
+    first = _award(client, idempotency_key="k1")
+    retry = _award(client, idempotency_key="k1")
+    assert first.json()["total_points"] == 50
+    assert retry.status_code == 200
+    assert retry.json()["duplicate"] is True
+    assert retry.json()["applied_delta"] == 0
+    assert retry.json()["total_points"] == 50
+    assert retry.json()["transaction_id"] == first.json()["transaction_id"]
+    assert len(ledger_rows(app_and_engine[1], "u1")) == 1
+
+
+def test_idempotency_key_is_scoped_per_user_and_issuer(client):
+    _award(client, user_ref="u1", points=10, idempotency_key="k1")
+    assert _award(client, user_ref="u2", points=10, idempotency_key="k1").json()["duplicate"] is False
+    # Mismo usuario y clave, otro emisor identificado por su API key: no colisiona.
+    other = _award(client, user_ref="u1", points=10, idempotency_key="k1", headers={"X-API-KEY": LEVELS_KEY})
+    assert other.json()["duplicate"] is False
+    assert other.json()["total_points"] == 20
+
+
+def test_issuer_service_is_identified_from_prefixed_key(client, app_and_engine):
+    _award(client, user_ref="u-lvl", points=20, idempotency_key="level-pass:l1", headers={"X-API-KEY": LEVELS_KEY})
+    assert ledger_rows(app_and_engine[1], "u-lvl")[0].issuer_service == "levels"
+
+
+def test_retry_after_database_failure_awards_points_once(client, app_and_engine):
+    """Regresión H01: un fallo de BD revierte todo y no consume la clave de idempotencia."""
+    from app.repositories.base_repository import PointsRepository
+
+    with patch.object(PointsRepository, "set_balance", side_effect=RuntimeError("db down")):
+        failed = _award(client, user_ref="u-retry", points=40, idempotency_key="evt-1")
+    assert failed.status_code == 500
+    assert failed.json()["error_code"] == "internal_error"
+    assert ledger_rows(app_and_engine[1], "u-retry") == []
+
+    retried = _award(client, user_ref="u-retry", points=40, idempotency_key="evt-1")
+    assert retried.json()["applied_delta"] == 40
+    assert retried.json()["total_points"] == 40
+    assert _award(client, user_ref="u-retry", points=40, idempotency_key="evt-1").json()["duplicate"] is True
+
+
+def test_award_without_idempotency_key_is_accepted_but_warned(client, caplog):
+    with caplog.at_level("WARNING"):
+        assert _award(client, points=5).json()["total_points"] == 5
+        assert _award(client, points=5).json()["total_points"] == 10
+    assert any("sin idempotency_key" in rec.getMessage() for rec in caplog.records)
+
+
+def test_ledger_sum_always_matches_balance(client, app_and_engine):
+    for points in (30, -10, -100, 25, 7):
+        _award(client, user_ref="u-sum", points=points)
+    rows = ledger_rows(app_and_engine[1], "u-sum")
+    balance = client.get("/api/v1/gamification/points/me", headers=bearer("u-sum")).json()["total_points"]
+    assert balance == 32
+    assert sum(r.delta_applied for r in rows) == balance
+    assert all(r.balance_after >= 0 for r in rows)

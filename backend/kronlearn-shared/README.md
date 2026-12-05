@@ -13,12 +13,12 @@ kronlearn-shared/
 │   └── QUALITY_GATES.md
 ├── .agents/skills/contract-and-orchestration-evolution/SKILL.md
 ├── kronlearn_shared/
-│   ├── contracts/         # Esquemas Pydantic v2 compartidos
+│   ├── contracts/         # Esquemas Pydantic v2 compartidos (incluye gamification.py)
 │   ├── security/          # JWT RS256 y APIKeyValidator (hmac.compare_digest)
-│   ├── observability/     # /health, /ready, CorrelationIdMiddleware, JSON logging
+│   ├── observability/     # /health, /ready, CorrelationIdMiddleware, JSON logging, ErrorResponse
 │   ├── orchestration/     # AgentOrchestrator y validadores pedagógicos
 │   └── cors.py            # build_cors_config seguro
-└── tests/                 # Suite pytest (12 pruebas)
+└── tests/                 # Suite pytest
 ```
 
 ## Instalación y Uso

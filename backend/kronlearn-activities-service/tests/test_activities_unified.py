@@ -7,6 +7,8 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from kronlearn_shared.contracts import GAMIFICATION_ENDPOINTS, StudyEventContract
+from kronlearn_shared.contracts.testing import assert_matches_contract
 from kronlearn_shared.http import ServiceResult
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -128,21 +130,35 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
         assert r_detail.json()["metadata"] == {"difficulty": "intermediate"}
 
         # 5. Progreso granular (upsert idempotente + alias progress_percentage + límites de payload)
-        r_prog1 = client.post(
-            f"/api/v1/activities/{act_id}/progress",
-            headers=student_headers,
-            json={"progress_percentage": 50.0, "artifacts": {"repo": "url"}, "notes": "En curso"},
-        )
-        assert r_prog1.status_code == 200
-        assert r_prog1.json()["progress_ratio"] == 50.0
+        # Completar por primera vez informa un evento de estudio a gamificación (racha); repetir el 100 % no.
+        with patch("app.services.clients.ServiceClients.post_study_event", new=AsyncMock()) as study_event:
+            r_prog1 = client.post(
+                f"/api/v1/activities/{act_id}/progress",
+                headers=student_headers,
+                json={"progress_percentage": 50.0, "artifacts": {"repo": "url"}, "notes": "En curso"},
+            )
+            assert r_prog1.status_code == 200
+            assert r_prog1.json()["progress_ratio"] == 50.0
 
-        r_prog2 = client.post(
-            f"/api/v1/activities/{act_id}/progress",
-            headers=student_headers,
-            json={"progress_ratio": 100.0, "artifacts": {"repo": "url"}, "notes": "Completado"},
-        )
-        assert r_prog2.status_code == 200
-        assert r_prog2.json()["progress_ratio"] == 100.0
+            r_prog2 = client.post(
+                f"/api/v1/activities/{act_id}/progress",
+                headers=student_headers,
+                json={"progress_ratio": 100.0, "artifacts": {"repo": "url"}, "notes": "Completado"},
+            )
+            assert r_prog2.status_code == 200
+            assert r_prog2.json()["progress_ratio"] == 100.0
+
+            assert study_event.await_count == 1
+            user_ref, activity_id, occurred_at = study_event.await_args.args
+            assert activity_id == act_id and occurred_at.tzinfo is not None
+
+            r_again = client.post(
+                f"/api/v1/activities/{act_id}/progress",
+                headers=student_headers,
+                json={"progress_ratio": 100.0, "artifacts": {"repo": "url"}, "notes": "Revisado"},
+            )
+            assert r_again.status_code == 200
+            assert study_event.await_count == 1
 
         r_oversize = client.post(
             f"/api/v1/activities/{act_id}/progress",
@@ -167,15 +183,45 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
         assert r_tree.json()[0]["competencia"] == "Python Asíncrono"
         assert client.get("/api/v1/glossary/Inexistente", headers=student_headers).status_code == 404
 
-        # 7. Resumen consolidado (incluyendo degradación explícita) y reclamo de insignia sin emitir diplomas
+        # 7. Resumen consolidado (incluyendo degradación explícita) y reclamo de insignia sin emitir diplomas.
+        # Rangos e insignias vienen de gamification-service (contratos PointsBalance y Badges).
+        balance_6500 = {
+            "user_ref": "student-1",
+            "total_points": 6500,
+            "tier": {"level": 2, "code": "practicante", "name": "Practicante", "min_points": 5000},
+            "next_tier": {"level": 3, "code": "especialista", "name": "Especialista", "min_points": 10000},
+            "points_to_next_tier": 3500,
+            "tier_progress": 0.3,
+        }
+        catalog = [("Explorador", 0), ("Practicante", 5000), ("Especialista", 10000), ("Estratega", 15000), ("Maestro", 20000)]
+        badges_6500 = {
+            "user_ref": "student-1",
+            "total_points": 6500,
+            "items": [
+                {
+                    "code": f"BADGE-TIER-{i}-{title.upper()}",
+                    "kind": "tier",
+                    "title": title,
+                    "level": i,
+                    "required_points": req,
+                    "unlocked": 6500 >= req,
+                    "awarded_at": None,
+                }
+                for i, (title, req) in enumerate(catalog, start=1)
+            ],
+        }
         with (
             patch(
                 "app.services.clients.ServiceClients.get_profile",
                 new=AsyncMock(return_value=ServiceResult(ok=True, data={"full_name": "Ada Lovelace", "target_topic": "Python Asíncrono"})),
             ),
             patch(
-                "app.services.clients.ServiceClients.get_points",
-                new=AsyncMock(return_value=ServiceResult(ok=True, data=6500)),
+                "app.services.clients.ServiceClients.get_points_balance",
+                new=AsyncMock(return_value=ServiceResult(ok=True, data=balance_6500)),
+            ),
+            patch(
+                "app.services.clients.ServiceClients.get_badges",
+                new=AsyncMock(return_value=ServiceResult(ok=True, data=badges_6500)),
             ),
             patch(
                 "app.services.clients.ServiceClients.get_levels",
@@ -190,35 +236,39 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
             assert r_summary.status_code == 200
             assert r_summary.json()["learning_topic"] == "Python Asíncrono"
             assert r_summary.json()["modules_completed"] == 1
+            assert r_summary.json()["points"] == 6500
             assert r_summary.json()["tier_name"] == "Practicante"
             assert r_summary.json()["degraded_services"] == []
 
             r_ach = client.get("/api/v1/activities/achievements", headers=student_headers)
             assert r_ach.status_code == 200
-            assert r_ach.json()["achievements"][0]["unlocked"] is True
-            assert r_ach.json()["achievements"][0]["badge_code"] == "BADGE-TIER-1-EXPLORADOR"
+            assert r_ach.json()["points"] == 6500
+            achievements = r_ach.json()["achievements"]
+            assert [a["unlocked"] for a in achievements] == [True, True, False, False, False]
+            assert achievements[1]["badge_code"] == "BADGE-TIER-2-PRACTICANTE"
+            assert achievements[2]["badge_code"] is None
 
             # Reclamo de insignia desbloqueada: éxito con badge_code y SIN emitir certificado PDF
-            r_claim = client.post("/api/v1/activities/achievements/1/claim", headers=student_headers)
+            r_claim = client.post("/api/v1/activities/achievements/2/claim", headers=student_headers)
             assert r_claim.status_code == 200
             assert r_claim.json()["success"] is True
-            assert r_claim.json()["badge_code"] == "BADGE-TIER-1-EXPLORADOR"
+            assert r_claim.json()["badge_code"] == "BADGE-TIER-2-PRACTICANTE"
             assert r_claim.json()["certificate_code"] is None
 
-            # Nivel no desbloqueado devuelve 409 Conflict (no 200 OK)
+            # Nivel no desbloqueado devuelve 409 Conflict (no 200 OK); nivel inexistente, 400
             r_locked = client.post("/api/v1/activities/achievements/3/claim", headers=student_headers)
             assert r_locked.status_code == 409
+            assert client.post("/api/v1/activities/achievements/9/claim", headers=student_headers).status_code == 400
 
-        # 8. Degradación explícita cuando gamification falla
+        # 8. Degradación explícita cuando gamification falla: nunca se inventa un rango
+        down = ServiceResult(ok=False, data={}, degraded=True, error="timeout")
         with (
             patch(
                 "app.services.clients.ServiceClients.get_profile",
                 new=AsyncMock(return_value=ServiceResult(ok=True, data={"target_topic": "IA"})),
             ),
-            patch(
-                "app.services.clients.ServiceClients.get_points",
-                new=AsyncMock(return_value=ServiceResult(ok=False, data=0, degraded=True, error="timeout")),
-            ),
+            patch("app.services.clients.ServiceClients.get_points_balance", new=AsyncMock(return_value=down)),
+            patch("app.services.clients.ServiceClients.get_badges", new=AsyncMock(return_value=down)),
             patch(
                 "app.services.clients.ServiceClients.get_levels",
                 new=AsyncMock(return_value=ServiceResult(ok=True, data=[])),
@@ -227,6 +277,7 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
             r_deg = client.get("/api/v1/activities/progress-summary", headers=student_headers)
             assert r_deg.status_code == 200
             assert "gamification" in r_deg.json()["degraded_services"]
+            assert r_deg.json()["tier_name"] == "No disponible"
             assert client.post("/api/v1/activities/achievements/1/claim", headers=student_headers).status_code == 503
 
         # 9. Batch sync idempotente de actividades y glosario + listado con progreso
@@ -305,3 +356,60 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
         )
         assert r_due_only.status_code == 200
         assert len(r_due_only.json()) == 1
+
+        # 11. ARCO: profile exporta y suprime el progreso del estudiante; el contenido compartido se conserva
+        privacy = "/api/v1/activities/internal/privacy"
+        assert client.get(f"{privacy}/export/user-99", headers=student_headers).status_code == 401
+        exported = client.get(f"{privacy}/export/user-99", headers=internal_headers).json()
+        assert exported["service"] == "activities"
+        lab = next(p for p in exported["activity_progress"] if p["activity_id"] == act_id)
+        assert lab["activity_title"] == "Laboratorio asyncio.gather" and lab["notes"] == "Revisado"
+        assert exported["flashcard_reviews"][0]["repetitions"] == 1
+
+        erased = client.delete(f"{privacy}/erasure/user-99", headers=internal_headers).json()
+        assert erased["deleted"] == {
+            "user_activity_progress": len(exported["activity_progress"]),
+            "user_flashcard_progress": len(exported["flashcard_reviews"]),
+        }
+        after = client.get(f"{privacy}/export/user-99", headers=internal_headers).json()
+        assert after["activity_progress"] == [] and after["flashcard_reviews"] == []
+        assert client.get(f"/api/v1/activities/{act_id}", headers=student_headers).status_code == 200
+        again = client.delete(f"{privacy}/erasure/user-99", headers=internal_headers).json()
+        assert set(again["deleted"].values()) == {0}
+
+
+def test_study_event_is_sent_with_service_key_and_shared_contract(monkeypatch):
+    """post_study_event usa el contrato compartido, la clave del servicio y reintentos (es idempotente)."""
+    import asyncio
+    from datetime import datetime, timezone
+
+    monkeypatch.setenv("INTERNAL_API_KEYS", "levels:l-secret,activities:a-secret")
+    from app.core.config import get_settings
+    from app.services.clients import ServiceClients
+
+    get_settings.cache_clear()
+    calls = []
+
+    class _FakeHttp:
+        async def post_json(self, url, payload=None, **kwargs):
+            calls.append((url, payload, kwargs))
+            return ServiceResult(ok=True, data={}, status_code=200)
+
+    monkeypatch.setattr(ServiceClients, "_http", _FakeHttp())
+    asyncio.run(
+        ServiceClients.post_study_event("student-1", "act-9", datetime(2026, 12, 4, 15, tzinfo=timezone.utc))
+    )
+    get_settings.cache_clear()
+
+    url, payload, kwargs = calls[0]
+    assert url.endswith(GAMIFICATION_ENDPOINTS["study_event"][1])
+    assert_matches_contract(StudyEventContract, payload)
+    assert payload == {
+        "schema_version": "1.0.0",
+        "user_ref": "student-1",
+        "source": "activity_completed",
+        "source_ref": "act-9",
+        "occurred_at": "2026-12-04T15:00:00Z",
+    }
+    assert kwargs["api_key"] == "activities:a-secret"
+    assert kwargs["retries"] == 2

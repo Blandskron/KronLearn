@@ -16,7 +16,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8004
 - `CORS_ALLOW_ORIGINS`: Orígenes permitidos separados por coma.
 - `INTERNAL_API_KEYS` / `IA_ACTIVITIES_TOKEN`: Claves para autenticación inter-servicio (`X-API-KEY`) en endpoints administrativos y de sincronización en lote (`/batch`).
 - `PROFILE_URL`, `GAMIFICATION_URL`, `LEVELS_URL`, `CERTIFICATES_URL`: URLs de servicios vecinos.
-- `POINTS_PER_TIER`: Puntos por nivel de insignia (por defecto `5000`).
+
+Rangos e insignias pertenecen a `kronlearn-gamification-service`: `progress-summary` lee el rango de `GET /gamification/points/me` y `achievements` lee `GET /gamification/badges/me` (si gamificación no responde, `tier_name` es `"No disponible"` y `degraded_services` incluye `gamification`). Al completar una actividad por primera vez se envía un `StudyEventContract` a `POST /gamification/streak/events` (cuenta para la racha, sin puntos), después de guardar el progreso y con reintentos seguros. Usa la entrada `activities:…` de `INTERNAL_API_KEYS` si existe.
 
 ## Ejemplo de Uso
 

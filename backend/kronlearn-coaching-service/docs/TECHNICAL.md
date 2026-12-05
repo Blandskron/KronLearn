@@ -11,6 +11,10 @@
 | `POST` | `/api/v1/coaching/feedback` | JWT | Registra feedback de módulo con `apply_bias_guard` |
 | `GET` | `/api/v1/coaching/feedback/{module_id}` | JWT | Obtiene último feedback del módulo |
 | `POST` | `/api/v1/coaching/fatigue-events` | JWT | Evalúa fatiga y sugiere pausas según `minutes_active` / `error_streak` |
+| `GET` | `/api/v1/coaching/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación ARCO para learner-profile: contexto (incluye `emotional_state`, dato sensible), conversación e interacciones |
+| `DELETE` | `/api/v1/coaching/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión ARCO en una transacción, idempotente: `{service, deleted: {tabla: filas}}` (contexto, turnos de conversación e interacciones) |
+
+Los endpoints internos usan `kronlearn_shared.privacy.create_internal_privacy_router` y solo aceptan `INTERNAL_API_KEYS` (un JWT de estudiante responde `401`). `JWT_PUBLIC_KEY_PATH` se lee en cada petición.
 
 ## Modelos de Datos (`app/models/coaching.py`)
 - `CoachingUserContext` (`coaching_user_context`)
