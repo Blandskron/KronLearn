@@ -1,127 +1,71 @@
-"""Tests unitarios y de integración para KRONLEARN-NOTIFICATIONS-SERVICE."""
+"""Flujo principal de KRONLEARN-NOTIFICATIONS-SERVICE (fixtures en conftest.py)."""
 
-from datetime import datetime, timedelta, timezone
+from kronlearn_shared.contracts import NotificationSendContract
+from kronlearn_shared.contracts.testing import assert_matches_contract
 
-import jwt
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from app.tests.support import CHALLENGES_KEY, LEGACY_IA_TOKEN, PROFILE_KEY
+
+PRIVACY = "/api/v1/notifications/internal/privacy"
 
 
-def test_notifications_send_list_read_and_health(tmp_path, monkeypatch):
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+def test_send_list_read_and_health(client, bearer, send):
+    assert client.get("/health").status_code == 200
+    assert client.get("/ready").status_code == 200
 
-    monkeypatch.setenv("POSTGRES_USER", "test")
-    monkeypatch.setenv("POSTGRES_PASSWORD", "test")
-    monkeypatch.setenv("POSTGRES_DB", "test")
-    monkeypatch.setenv("POSTGRES_HOST", "localhost")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
-    monkeypatch.setenv("IA_CHALLENGES_TOKEN", "challenges-secret")
-    monkeypatch.setenv("INTERNAL_API_KEYS", "profile:notif-secret")
+    body = {"user_ref": "user-44", "type": "badge_awarded", "payload": {"message": "hola"}}
+    assert client.post("/api/v1/notifications/send", json=body).status_code == 401
+    assert client.post("/api/v1/notifications/send", headers={"X-API-KEY": "wrong"}, json=body).status_code == 403
+    # El token heredado IA_CHALLENGES_TOKEN ya no se acepta (solo INTERNAL_API_KEYS)
+    assert send("user-44", "challenge_received", {"message": "Te retaron"}, key=LEGACY_IA_TOKEN).status_code == 403
 
-    from app.core import config as cfg_mod
+    r_send = send("user-44", "challenge_received", {"message": "Te retaron", "challenge_id": "c1"}, key=CHALLENGES_KEY)
+    assert r_send.status_code == 201, r_send.text
+    notif_id = r_send.json()["id"]
+    assert r_send.json()["read_at"] is None
 
-    cfg_mod.get_settings.cache_clear()
-    cfg_mod.settings = cfg_mod.get_settings()
+    me = bearer("user-44")
+    page = client.get("/api/v1/notifications/me", headers=me).json()
+    assert page["total"] == 1 and page["unread_count"] == 1
 
-    from unittest.mock import patch
+    r_read = client.patch(f"/api/v1/notifications/{notif_id}/read", headers=me)
+    assert r_read.status_code == 200
+    assert r_read.json()["is_read"] is True and r_read.json()["read_at"] is not None
 
-    engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    # Por defecto /me lista también las leídas; only_unread=true las filtra
+    page = client.get("/api/v1/notifications/me", headers=me).json()
+    assert page["total"] == 1 and page["unread_count"] == 0
+    assert client.get("/api/v1/notifications/me?only_unread=true", headers=me).json()["total"] == 0
 
-    with patch("sqlalchemy.create_engine", return_value=engine):
-        import app.core.database as db_mod
-        import app.utils.common as common_mod
-        from app.models.notification import Notification  # noqa: F401
 
-        db_mod.SessionLocal = TestingSessionLocal
-        common_mod.SessionLocal = TestingSessionLocal
-        db_mod.Base.metadata.create_all(bind=engine)
+def test_gamification_types_follow_the_shared_contract(send):
+    for notif_type, payload in (
+        ("badge_awarded", {"message": "¡Alcanzaste el rango Practicante!", "badge_code": "BADGE-TIER-2-PRACTICANTE"}),
+        ("streak_lost", {"message": "Tu racha de 5 días terminó.", "previous_streak": 5}),
+    ):
+        assert_matches_contract(NotificationSendContract, {"user_ref": "user-44", "type": notif_type, "payload": payload})
+        r = send("user-44", notif_type, payload)
+        assert r.status_code == 201, r.text
+        assert r.json()["type"] == notif_type
+        assert r.json()["payload"] == payload
 
-        from app.main import app
 
-    token = jwt.encode(
-        {"sub": "user-44", "exp": datetime.now(timezone.utc) + timedelta(minutes=10)},
-        priv_pem,
-        algorithm="RS256",
-    )
+def test_privacy_export_and_erasure(client, bearer, send):
+    for notif_type in ("badge_awarded", "streak_lost"):
+        assert send("user-44", notif_type).status_code == 201
+    send("user-99")  # de otra persona: no se exporta ni se borra
+    first_id = client.get("/api/v1/notifications/me", headers=bearer("user-44")).json()["items"][0]["id"]
+    client.patch(f"/api/v1/notifications/{first_id}/read", headers=bearer("user-44"))
 
-    with TestClient(app) as client:
-        assert client.get("/health").status_code == 200
+    # Solo INTERNAL_API_KEYS: el token IA_* heredado no da acceso a datos personales
+    assert client.get(f"{PRIVACY}/export/user-44", headers={"X-API-KEY": LEGACY_IA_TOKEN}).status_code == 403
 
-        # X-API-KEY inválida -> 403
-        assert (
-            client.post(
-                "/api/v1/notifications/send",
-                headers={"X-API-KEY": "wrong-key"},
-                json={"user_ref": "user-44", "type": "challenge_sent", "payload": {"msg": "test"}},
-            ).status_code
-            == 403
-        )
+    internal = {"X-API-KEY": PROFILE_KEY}
+    exported = client.get(f"{PRIVACY}/export/user-44", headers=internal).json()
+    assert exported["service"] == "notifications"
+    assert {n["type"] for n in exported["notifications"]} == {"badge_awarded", "streak_lost"}
+    assert sum(1 for n in exported["notifications"] if n["read_at"]) == 1
 
-        # Envío válido con nuevo tipo challenge_sent / course_designed
-        r_send = client.post(
-            "/api/v1/notifications/send",
-            headers={"X-API-KEY": "challenges-secret"},
-            json={"user_ref": "user-44", "type": "course_designed", "payload": {"course": "Rust"}},
-        )
-        assert r_send.status_code == 201
-        notif_id = r_send.json()["id"]
-
-        # Listar y marcar como leída
-        r_me = client.get("/api/v1/notifications/me", headers={"Authorization": f"Bearer {token}"})
-        assert r_me.status_code == 200
-        assert r_me.json()["total"] == 1
-
-        r_read = client.patch(
-            f"/api/v1/notifications/{notif_id}/read",
-            headers={"Authorization": f"Bearer {token}"},
-        )
-        assert r_read.status_code == 200
-        assert r_read.json()["success"] is True
-
-        r_latest = client.get("/api/v1/notifications/me/latest", headers={"Authorization": f"Bearer {token}"})
-        assert r_latest.status_code == 200
-
-        # Tipos emitidos por gamification-service (Ciclo 2): insignia de rango y racha perdida
-        for notif_type, payload in (
-            ("badge_awarded", {"message": "¡Alcanzaste el rango Practicante!", "badge_code": "BADGE-TIER-2-PRACTICANTE"}),
-            ("streak_lost", {"message": "Tu racha de 5 días terminó.", "previous_streak": 5}),
-        ):
-            r_gamification = client.post(
-                "/api/v1/notifications/send",
-                headers={"X-API-KEY": "challenges-secret"},
-                json={"user_ref": "user-44", "type": notif_type, "payload": payload},
-            )
-            assert r_gamification.status_code == 201, r_gamification.text
-            assert r_gamification.json()["type"] == notif_type
-
-        # ARCO: profile exporta y suprime los avisos del usuario; el token IA_* heredado no sirve aquí
-        privacy = "/api/v1/notifications/internal/privacy"
-        internal = {"X-API-KEY": "profile:notif-secret"}
-        assert client.get(f"{privacy}/export/user-44", headers={"X-API-KEY": "challenges-secret"}).status_code == 403
-        exported = client.get(f"{privacy}/export/user-44", headers=internal).json()
-        assert exported["service"] == "notifications"
-        assert {n["type"] for n in exported["notifications"]} == {"course_designed", "badge_awarded", "streak_lost"}
-        erased = client.delete(f"{privacy}/erasure/user-44", headers=internal).json()
-        assert erased == {"service": "notifications", "deleted": {"notifications": 3}}
-        me = client.get("/api/v1/notifications/me", headers={"Authorization": f"Bearer {token}"}).json()
-        assert me["total"] == 0
+    erased = client.delete(f"{PRIVACY}/erasure/user-44", headers=internal).json()
+    assert erased == {"service": "notifications", "deleted": {"notifications": 2}}
+    assert client.get("/api/v1/notifications/me", headers=bearer("user-44")).json()["total"] == 0
+    assert client.get("/api/v1/notifications/me", headers=bearer("user-99")).json()["total"] == 1

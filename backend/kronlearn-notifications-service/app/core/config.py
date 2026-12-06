@@ -1,31 +1,29 @@
 # Copyright (c) 2025 Blandskron SpA
 # SPDX-License-Identifier: MIT
 
-"""
-Configuración del KronLearn-Core-Notifications-Service.
+"""Configuración del KronLearn-Core-Notifications-Service.
 
-CORS:
-- CORS_ALLOW_ORIGINS en .env → lista CSV, ejemplo:
-  CORS_ALLOW_ORIGINS="http://localhost:4200,http://127.0.0.1:4200"
-
-JWT:
-- Usa RS256 por defecto (clave pública en ruta definida).
-- Compatible con expansión a otros algoritmos si es necesario.
+- ``INTERNAL_API_KEYS``: entradas ``servicio:secreto`` separadas por comas. Identifican al emisor de cada
+  aviso (``gamification:…``, ``challenges:…``) y al orquestador ARCO (``profile:…``). Obligatoria en
+  producción: sin ella ningún servicio puede enviar avisos.
+- ``CORS_ALLOW_ORIGINS``: lista CSV de orígenes permitidos.
+- ``METRICS_TOKEN``: si se define, ``GET /metrics`` exige ``Authorization: Bearer <token>``.
 """
 
-import os
 from functools import lru_cache
 from typing import List
 
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from sqlalchemy import URL
+
+_PROD_ENVS = {"prod", "production"}
 
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "KronLearn-Core-Notifications-Service"
-    VERSION: str = "1.0.0"
     DESCRIPTION: str = "Microservicio para gestión de notificaciones"
-    APP_ENV: str = os.getenv("APP_ENV", "dev")
+    APP_ENV: str = Field(default="dev", validation_alias=AliasChoices("APP_ENV", "ENV"))
 
     API_PREFIX: str = "/api/v1"
 
@@ -38,40 +36,41 @@ class Settings(BaseSettings):
 
     # --- JWT ---
     JWT_PUBLIC_KEY_PATH: str = Field(..., description="Ruta a la clave pública PEM")
-    JWT_ALG: str = "RS256"
 
-    # --- IA Tokens & Internal API Keys ---
+    # --- Seguridad inter-servicio y operación ---
     INTERNAL_API_KEYS: str = ""
-    IA_COACHING_TOKEN: str = ""
-    IA_EVALUATION_TOKEN: str = ""
-    IA_CURRICULUM_TOKEN: str = ""
-    IA_AUTH_TOKEN: str = ""
-    IA_LEVELS_TOKEN: str = ""
-    IA_CHALLENGES_TOKEN: str = ""
+    CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
+    METRICS_TOKEN: str = ""
 
-    # --- CORS ---
-    CORS_ALLOW_ORIGINS: str = os.getenv("CORS_ALLOW_ORIGINS", "")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False, populate_by_name=True)
 
-    # pydantic-settings
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.strip().lower() in _PROD_ENVS
 
-    # --------- Helpers ---------
     @property
     def cors_origins(self) -> List[str]:
-        raw = (self.CORS_ALLOW_ORIGINS or "").strip()
-        return [o.strip() for o in raw.split(",") if o.strip()]
+        return [o.strip() for o in (self.CORS_ALLOW_ORIGINS or "").split(",") if o.strip()]
 
     @property
-    def DATABASE_URL(self) -> str:
-        return (
-            f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+    def database_url(self) -> URL:
+        """URL con credenciales escapadas: una contraseña con '@' o '/' no rompe la conexión."""
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=int(self.POSTGRES_PORT),
+            database=self.POSTGRES_DB,
         )
+
+    @model_validator(mode="after")
+    def _require_internal_keys_in_production(self) -> "Settings":
+        if self.is_production and not self.INTERNAL_API_KEYS.strip():
+            raise ValueError("INTERNAL_API_KEYS es obligatoria en producción")
+        return self
 
 
 @lru_cache()
 def get_settings() -> Settings:
     return Settings()
-
-
-settings = get_settings()

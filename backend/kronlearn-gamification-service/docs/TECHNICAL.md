@@ -5,7 +5,7 @@
 - `app/services/points_service.py`: reglas de puntos; cada movimiento es una transacción atómica.
 - `app/services/streak_service.py`: rachas persistentes derivadas de eventos de estudio, con zona horaria del usuario.
 - `app/services/tiers.py`: catálogo de rangos e insignias de rango (única fuente en el ecosistema).
-- `app/services/notifier.py`: avisos a `notifications-service` después del commit (`badge_awarded`, `streak_lost`).
+- `app/services/notifier.py`: avisos a `notifications-service` después del commit (`badge_awarded`, `streak_lost`), validados con `NotificationSendContract` y enviados con `kronlearn_shared.http.send_notification`.
 - `app/repositories/base_repository.py`: acceso a datos (bloqueo de fila, ledger, historial, ranking).
 - `app/repositories/progress_repository.py`: rachas, días de estudio e insignias (inserciones idempotentes con `RETURNING`).
 - `app/db/session.py`: engine perezoso (`URL.create`, `pool_pre_ping`); sin efectos al importar.
@@ -105,5 +105,5 @@ Objetivo: p95 < 150 ms en `/ranking` y `/ranking/me` con 100.000 usuarios, en un
 
 ## Limitaciones conocidas (roadmap)
 - Sin tarea programada que avise de una racha en riesgo o perdida el mismo día (la pérdida se notifica al volver a estudiar).
-- Las notificaciones no se reintentan: `notifications-service` no es idempotente.
+- Las notificaciones llevan `idempotency_key` (`badge:<código>`, `streak-lost:<fecha>`) y `send_notification` reintenta los errores transitorios sin duplicarlas.
 - Los límites por usuario y la caché del ranking son por réplica (en memoria). Con varias réplicas el límite efectivo se multiplica; para algo global hace falta Redis o similar.

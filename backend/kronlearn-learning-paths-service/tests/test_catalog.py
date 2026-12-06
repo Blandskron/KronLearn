@@ -4,6 +4,8 @@ materializa la versión vigente y certificado con revisión del instructor."""
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
+from kronlearn_shared.contracts import NotificationSendContract
+from kronlearn_shared.contracts.testing import assert_matches_contract
 from test_levels_unified import _build_test_app, _make_rsa_and_token, _response
 
 CATALOG = "/api/v1/levels/catalog"
@@ -33,6 +35,14 @@ def _draft(title: str, levels: list[dict]) -> dict:
 
 def _bearer(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
+
+
+def _notices(outbound: AsyncMock) -> list[dict]:
+    """Avisos enviados a notifications-service, validados contra el contrato compartido."""
+    sent = [c.kwargs["json"] for c in outbound.await_args_list if str(c.args[0]).endswith("/api/v1/notifications/send")]
+    for notice in sent:
+        assert_matches_contract(NotificationSendContract, notice)
+    return sent
 
 
 def _answers(level_id: str) -> list[dict]:
@@ -172,7 +182,8 @@ def test_catalog_certificate_waits_for_the_instructor_review(tmp_path, monkeypat
     award = AsyncMock()
     monkeypatch.setattr("app.services.evaluation.LevelEvaluationService.award_points", award)
 
-    with TestClient(app) as client, patch("httpx.AsyncClient.post", new=AsyncMock(return_value=_response(201, {}))):
+    outbound = AsyncMock(return_value=_response(201, {}))
+    with TestClient(app) as client, patch("httpx.AsyncClient.post", new=outbound):
         levels = [_level(f"Lección {i}") for i in range(1, 11)]
         cid = client.post(AUTHORING, headers=_bearer(author), json=_draft("SQL certificable", levels)).json()["id"]
         published = client.post(f"{AUTHORING}/{cid}/publish", headers=_bearer(author)).json()
@@ -189,6 +200,12 @@ def test_catalog_certificate_waits_for_the_instructor_review(tmp_path, monkeypat
         assert last["course_completed"] is True and last["certificate_code"] is None
         assert last["certificate_review"] == "pending" and "revisión del instructor" in last["feedback"]
         issue.assert_not_awaited()  # Nada se emite sin la revisión
+        # El autor recibe un aviso (sin el nombre ni el user_ref del estudiante) que lo lleva a sus revisiones
+        [requested] = _notices(outbound)
+        assert requested["user_ref"] == "inst-1" and requested["type"] == "certificate_review_requested"
+        assert requested["payload"]["message"] == "Tienes un certificado por revisar en «SQL certificable»."
+        assert not {"Grace Hopper", "user-88"} & set(map(str, requested["payload"].values()))
+        assert outbound.await_args_list[-1].kwargs["headers"]["X-API-KEY"] == "levels:levels-secret"
         assert award.await_count == 11  # 10 niveles + bono del curso: el catálogo certificable da puntos
 
         mine = next(t for t in client.get("/api/v1/levels/me", headers=_bearer(student)).json() if t["source"] == "catalog")
@@ -207,6 +224,12 @@ def test_catalog_certificate_waits_for_the_instructor_review(tmp_path, monkeypat
             f"{CATALOG}/reviews/{rid}/reject", headers=_bearer(author), json={"note": "Repasa la lección 3 y vuelve a rendirla"}
         ).json()
         assert rejected["status"] == "rejected"
+        rejected_notice = _notices(outbound)[-1]
+        assert rejected_notice["user_ref"] == "user-88" and rejected_notice["type"] == "certificate_review_decided"
+        assert rejected_notice["payload"]["status"] == "rejected"
+        assert rejected_notice["payload"]["message"] == (
+            "El instructor pidió mejoras en «SQL certificable»: Repasa la lección 3 y vuelve a rendirla"
+        )
         mine = next(t for t in client.get("/api/v1/levels/me", headers=_bearer(student)).json() if t["source"] == "catalog")
         assert mine["certificate_review"] == "rejected"
         assert mine["certificate_review_note"] == "Repasa la lección 3 y vuelve a rendirla"
@@ -219,14 +242,23 @@ def test_catalog_certificate_waits_for_the_instructor_review(tmp_path, monkeypat
             "/api/v1/levels/evaluate", headers=_bearer(student), json={"level_id": third, "answers": _answers(third)}
         ).json()
         assert again["certificate_review"] == "pending"
+        reopened = _notices(outbound)[-1]
+        assert reopened["type"] == "certificate_review_requested"
+        assert reopened["idempotency_key"] != requested["idempotency_key"]  # reabrir es un aviso nuevo
+        notices_before_approval = len(_notices(outbound))
 
         # Solo el autor del curso aprueba; si certificates falla, la revisión sigue pendiente
         assert client.post(f"{CATALOG}/reviews/{rid}/approve", headers=_bearer(other_author), json={}).status_code == 404
         failed = client.post(f"{CATALOG}/reviews/{rid}/approve", headers=_bearer(author), json={})
         assert failed.status_code == 502 and failed.json()["detail"]["code"] == "certificate_issuer_failed"
+        assert len(_notices(outbound)) == notices_before_approval  # sin certificado no hay aviso de aprobación
         issue.return_value = "CERT-CAT-1"
         approved = client.post(f"{CATALOG}/reviews/{rid}/approve", headers=_bearer(author), json={"note": "Buen trabajo"})
         assert approved.status_code == 200 and approved.json()["certificate_code"] == "CERT-CAT-1"
+        approved_notice = _notices(outbound)[-1]
+        assert approved_notice["user_ref"] == "user-88"
+        assert approved_notice["payload"]["message"] == "Tu certificado de «SQL certificable» fue aprobado."
+        assert approved_notice["payload"]["certificate_code"] == "CERT-CAT-1"
         args, kwargs = issue.await_args
         assert args[0] == "user-88" and args[1] == "Grace Hopper" and args[3] == 100.0
         assert "token" not in kwargs  # el instructor no actúa con el JWT del estudiante
@@ -298,3 +330,35 @@ def test_catalog_lesson_reading_is_retried_when_activities_fails(tmp_path, monke
         assert result == {"attempted": 1, "synced": 1, "failed": 0}
         body = up.await_args_list[0].kwargs["json"]
         assert body["activities"][0]["content_markdown"] == "# SELECT\n\nLectura del autor."
+
+
+def test_notification_failure_never_reverts_the_review(tmp_path, monkeypatch):
+    """notifications caído: la revisión queda resuelta igual y el aviso solo se registra como no entregado."""
+    app, student = _build_test_app(tmp_path, monkeypatch)
+    _, author = _make_rsa_and_token(user_ref="inst-1", username="Ada", roles=["instructor"])
+    monkeypatch.setattr("app.services.catalog.issue_certificate", AsyncMock(return_value="CERT-CAT-9"))
+    monkeypatch.setattr("app.services.evaluation.LevelEvaluationService.award_points", AsyncMock())
+
+    async def outbound(url, **kwargs):
+        if str(url).endswith("/api/v1/notifications/send"):
+            return _response(503, {})
+        return _response(201, {})
+
+    with TestClient(app) as client, patch("httpx.AsyncClient.post", new=AsyncMock(side_effect=outbound)) as calls:
+        levels = [_level(f"Lección {i}") for i in range(1, 11)]
+        cid = client.post(AUTHORING, headers=_bearer(author), json=_draft("SQL resiliente", levels)).json()["id"]
+        client.post(f"{AUTHORING}/{cid}/publish", headers=_bearer(author))
+        tree = client.post(f"{CATALOG}/{cid}/enroll", headers=_bearer(student)).json()
+        for node in tree["levels"]:
+            last = client.post(
+                "/api/v1/levels/evaluate",
+                headers=_bearer(student),
+                json={"level_id": node["id"], "answers": _answers(node["id"])},
+            )
+        assert last.status_code == 200 and last.json()["certificate_review"] == "pending"
+        rid = client.get(f"{CATALOG}/reviews", headers=_bearer(author)).json()[0]["id"]
+        approved = client.post(f"{CATALOG}/reviews/{rid}/approve", headers=_bearer(author), json={})
+        assert approved.status_code == 200 and approved.json()["status"] == "approved"
+        # Con idempotency_key, send_notification reintenta (3 intentos por aviso) y luego desiste
+        attempts = [c for c in calls.await_args_list if str(c.args[0]).endswith("/api/v1/notifications/send")]
+        assert len(attempts) == 6

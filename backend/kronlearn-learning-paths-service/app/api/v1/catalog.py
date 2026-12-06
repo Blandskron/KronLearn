@@ -9,7 +9,7 @@ Bajo ``/levels/catalog`` para reutilizar el proxy de learning-paths sin tocar ng
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.levels import tree_of
@@ -106,17 +106,19 @@ def list_reviews(
 async def approve_review(
     review_id: str,
     payload: ReviewDecisionIn,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    return await CertificateReviewService.approve(db, user, review_id, payload.note)
+    return await CertificateReviewService.approve(db, user, review_id, payload.note, background=background)
 
 
 @router.post("/reviews/{review_id}/reject", response_model=CertificateReviewOut)
-def reject_review(
+async def reject_review(
     review_id: str,
     payload: ReviewDecisionIn,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    return CertificateReviewService.reject(db, user, review_id, payload.note)
+    return await CertificateReviewService.reject(db, user, review_id, payload.note, background=background)

@@ -85,12 +85,17 @@
         type="button"
         class="stat notif-trigger"
         (click)="toggleModal()"
+        aria-haspopup="dialog"
         [attr.aria-expanded]="showModal()"
-        [attr.aria-label]="'Abrir notificaciones, ' + unreadCount() + ' sin leer'"
+        [attr.aria-label]="notifTriggerLabel()"
+        [title]="notifTriggerLabel()"
       >
         <lucide-icon [img]="icons.Bell" [size]="16" aria-hidden="true" />
-        <span aria-hidden="true">{{ unreadCount() }}</span>
+        @if (unreadBadge()) {
+          <span class="notif-count" aria-hidden="true">{{ unreadBadge() }}</span>
+        }
       </button>
+      <span class="sr-only" aria-live="polite" aria-atomic="true">{{ arrivalAnnouncement() }}</span>
 
       <a class="stat points" routerLink="/gamification/points" [attr.aria-label]="xpAriaLabel()" [title]="xpAriaLabel()">
         <lucide-icon [img]="icons.Gem" [size]="16" aria-hidden="true" />
@@ -209,9 +214,12 @@
       </button>
     </li>
     <li>
-      <button type="button" (click)="toggleModal(); closeBurgerMenu()">
+      <button type="button" [routerLink]="['/notifications/inbox']" (click)="closeBurgerMenu()">
         <lucide-icon [img]="icons.Bell" [size]="18" />
-        <span>Notificaciones ({{ unreadCount() }})</span>
+        <span>Notificaciones</span>
+        @if (unreadBadge()) {
+          <span class="notif-count">{{ unreadBadge() }}<span class="sr-only"> sin leer</span></span>
+        }
       </button>
     </li>
   </ul>
@@ -236,41 +244,6 @@
   </div>
 </nav>
 
-<div class="notif-modal" *ngIf="showModal()" role="dialog" aria-modal="true" aria-label="Notificaciones">
-  <div class="kl-notif-header">
-    <h3>Notificaciones</h3>
-    @if (unreadCount() > 0) {
-      <button type="button" class="btn tiny kl-nav-btn" (click)="markAll()">
-        <lucide-icon [img]="icons.CheckCheck" [size]="14" />
-        <span>Marcar todas</span>
-      </button>
-    }
-  </div>
-
-  <ul class="notif-list">
-    <li *ngFor="let n of notifs()" [class.read]="n.is_read">
-      <div class="notif-icon" aria-hidden="true">
-        <lucide-icon [img]="notificationIcon(n)" [size]="16" />
-      </div>
-      <div class="notif-body">
-        <p class="notif-msg">{{ n.payload.message || n.payload['topic'] || 'Actualización de notificación' }}</p>
-        <p *ngIf="n.payload.points_awarded" class="notif-points">
-          {{ formatSignedXp(n.payload.points_awarded) }}
-        </p>
-        <small class="notif-date">{{ n.created_at | date: 'short' }}</small>
-      </div>
-      @if (isChallengeNotification(n)) {
-        <button type="button" (click)="openChallengeFromNotification(n)" class="btn tiny">
-          Ver reto
-        </button>
-      }
-      <button type="button" *ngIf="!n.is_read && n.id" (click)="markOne(n.id!)" class="btn tiny">
-        Leída
-      </button>
-    </li>
-  </ul>
-
-  <div *ngIf="!notifs()?.length" class="notif-empty">
-    <p>No hay notificaciones nuevas</p>
-  </div>
-</div>
+@if (showModal()) {
+  <app-notifications-panel (closed)="showModal.set(false)" />
+}

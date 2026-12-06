@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, HostListener, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, HostListener, inject, OnInit, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterModule } from '@angular/router';
@@ -7,10 +7,8 @@ import {
   Bell,
   BookOpen,
   BrainCircuit,
-  CheckCheck,
   Gem,
   Home,
-  Flame,
   LogOut,
   LucideAngularModule,
   Medal,
@@ -25,22 +23,20 @@ import {
   User,
   X,
 } from 'lucide-angular';
-import { delay } from 'rxjs';
-
-import { NotificationsApi } from '../../../features/notifications/notifications.api';
-import { Notification } from '../../../features/notifications/models';
+import { NotificationsPanelComponent } from '../../../features/notifications/panel/notifications-panel.component';
+import { NotificationsStore } from '../../../features/notifications/notifications.store';
+import { formatUnreadBadge } from '../../../features/notifications/presentation';
 import { ProgressStore } from '../../../features/gamification/progress.store';
-import { formatSignedXp, formatXp } from '../../../features/gamification/xp';
+import { formatXp } from '../../../features/gamification/xp';
 import { UserStore } from '../../../core/state/user.store';
 import { AuthService } from '../../auth/auth.service';
-import { AppEventsService } from '../../state/app-events.service';
 import { ThemeService } from '../../../design-system';
 
 @Component({
   selector: 'app-topbar',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterModule, LucideAngularModule],
+  imports: [CommonModule, RouterModule, LucideAngularModule, NotificationsPanelComponent],
   templateUrl: './topbar.component.html',
   styleUrls: ['./topbar.component.css'],
 })
@@ -61,24 +57,27 @@ export class TopbarComponent implements OnInit {
     Menu,
     X,
     User,
-    CheckCheck,
     Trophy,
     Medal,
-    Flame,
     PencilRuler,
   };
-  readonly formatSignedXp = formatSignedXp;
-  private notifsApi = inject(NotificationsApi);
+  readonly notifications = inject(NotificationsStore);
   readonly progress = inject(ProgressStore);
-  private events = inject(AppEventsService);
   private router = inject(Router);
   private authService = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   userStore = inject(UserStore);
   readonly theme = inject(ThemeService);
 
-  notifs = signal<Notification[]>([]);
-  unreadCount = computed(() => this.notifs().filter((n) => !n.is_read).length);
+  /** Total de no leídas del servicio ("99+" sobre 99; vacío si no hay o aún no se conoce). */
+  readonly unreadBadge = computed(() => formatUnreadBadge(this.notifications.unreadCount()));
+  readonly notifTriggerLabel = computed(() => {
+    const count = this.notifications.unreadCount();
+    if (count === null) return 'Notificaciones';
+    return count === 0 ? 'Notificaciones, ninguna sin leer' : `Notificaciones, ${count} sin leer`;
+  });
+  /** Región viva: anuncia solo la llegada de avisos nuevos (no cada consulta del contador). */
+  readonly arrivalAnnouncement = signal('');
   /** Un error se muestra como "—", nunca como 0 XP. */
   readonly xpText = computed(() => {
     const xp = this.progress.totalXp();
@@ -115,17 +114,18 @@ export class TopbarComponent implements OnInit {
     }
   }
 
-  ngOnInit() {
-    this.refreshAll();
+  constructor() {
+    effect(() => {
+      if (this.notifications.arrivals() > 0) {
+        const count = untracked(() => this.notifications.unreadCount()) ?? 0;
+        this.arrivalAnnouncement.set(`Tienes ${count} ${count === 1 ? 'notificación' : 'notificaciones'} sin leer`);
+      }
+    });
+  }
 
-    // El saldo lo refresca ProgressStore; los avisos de insignia llegan después del commit, por eso se
-    // vuelven a pedir las notificaciones con un pequeño margen.
-    this.events.pointsUpdated$
-      .pipe(delay(1500), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshNotifs());
-    this.events.notificationsUpdated$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshNotifs());
+  ngOnInit() {
+    this.notifications.start();
+    this.progress.ensureLoaded();
   }
 
   toggleModal() {
@@ -140,18 +140,6 @@ export class TopbarComponent implements OnInit {
     this.showBurgerMenu.set(false);
   }
 
-  isChallengeNotification(n: Notification): boolean {
-    return n.type === 'challenge_received' || n.type === 'challenge_status';
-  }
-
-  openChallengeFromNotification(n: Notification) {
-    this.showModal.set(false);
-    if (!n.is_read && n.id) {
-      this.markOne(n.id);
-    }
-    this.router.navigate(['/challenges/me']);
-  }
-
   /** 🧠 Navega al módulo Coach */
   goToCoach() {
     this.router.navigate(['/coaching/coach']);
@@ -160,30 +148,6 @@ export class TopbarComponent implements OnInit {
   /** 🎯 Navega al módulo Entrenamiento */
   goToEntrenamiento() {
     this.router.navigate(['/entrenamiento/list']);
-  }
-
-  refreshAll() {
-    this.refreshNotifs();
-    this.progress.ensureLoaded();
-  }
-
-  notificationIcon(n: Notification) {
-    if (n.type === 'badge_awarded') return this.icons.Award;
-    if (n.type === 'streak_lost') return this.icons.Flame;
-    if (this.isChallengeNotification(n)) return this.icons.Swords;
-    return this.icons.Bell;
-  }
-
-  refreshNotifs() {
-    this.notifsApi.mine().subscribe((d) => this.notifs.set(d.items || []));
-  }
-
-  markAll() {
-    this.notifsApi.markAll().subscribe(() => this.refreshNotifs());
-  }
-
-  markOne(id: number) {
-    this.notifsApi.markOne(id).subscribe(() => this.refreshNotifs());
   }
 
   /** 💬 Navega al módulo Discusión */

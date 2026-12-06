@@ -120,3 +120,30 @@ def test_notification_failure_never_reverts_points(client, monkeypatch):
     )
     assert client.get("/api/v1/gamification/points/me", headers=bearer("u1")).json()["total_points"] == 5000
     assert badges(client)["items"][1]["unlocked"] is True
+
+
+def test_notifications_follow_the_shared_contract():
+    """badge_awarded y streak_lost validan contra NotificationSendContract y llevan claves idempotentes."""
+    from datetime import date
+
+    from kronlearn_shared.contracts import NotificationSendContract
+    from kronlearn_shared.contracts.testing import assert_matches_contract
+
+    from app.services import notifier
+
+    for item in (
+        notifier.badge_awarded("u1", badge_code="BADGE-TIER-2-PRACTICANTE", tier_level=2, tier_name="Practicante"),
+        notifier.streak_lost("u1", previous_streak=5, lost_on=date(2026, 12, 6)),
+    ):
+        payload = {
+            "user_ref": item.user_ref,
+            "type": item.type,
+            "payload": item.payload,
+            "idempotency_key": item.idempotency_key,
+        }
+        assert_matches_contract(NotificationSendContract, payload)
+        assert item.to_contract().payload.message == item.payload["message"]
+    assert notifier.badge_awarded("u1", badge_code="B2", tier_level=2, tier_name="P").idempotency_key == "badge:B2"
+    assert notifier.streak_lost("u1", previous_streak=5, lost_on=date(2026, 12, 6)).idempotency_key == (
+        "streak-lost:2026-12-06"
+    )

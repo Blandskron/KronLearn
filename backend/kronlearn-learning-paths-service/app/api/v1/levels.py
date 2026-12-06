@@ -1,6 +1,6 @@
 """Rutas REST v1 de learning-paths: cursos, niveles, evaluación y operaciones internas."""
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from kronlearn_shared.contracts import LevelApprovalContract, LevelApprovalResultContract
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -94,10 +94,11 @@ def get_level_questions(
 @router.post("/levels/evaluate", response_model=EvaluateLevelOut)
 async def evaluate_level(
     payload: EvaluateLevelIn,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    return await LevelEvaluationService.evaluate_level(db, user, payload)
+    return await LevelEvaluationService.evaluate_level(db, user, payload, background=background)
 
 
 @router.post("/levels/internal/levels/{level_id}/approve", response_model=LevelApprovalResultContract)

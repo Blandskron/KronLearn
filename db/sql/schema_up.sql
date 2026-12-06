@@ -842,5 +842,167 @@ CREATE INDEX ix_points_award_rejections_user ON points_award_rejections (user_re
 
 UPDATE alembic_version SET version_num='0014_gamification_privacy_abuse' WHERE alembic_version.version_num = '0013_gamification_progress';
 
+-- Running upgrade 0014_gamification_privacy_abuse -> 0015_profile_status_outbox
+
+ALTER TABLE learner_profiles ADD COLUMN status VARCHAR(16) DEFAULT 'draft' NOT NULL;
+
+UPDATE learner_profiles SET status = 'diagnosed' WHERE id IN (SELECT DISTINCT profile_id FROM diagnostic_scenarios WHERE selected_option IS NOT NULL);
+
+DELETE FROM outbox_events WHERE event_type LIKE 'profile.%';
+
+UPDATE alembic_version SET version_num='0015_profile_status_outbox' WHERE alembic_version.version_num = '0014_gamification_privacy_abuse';
+
+-- Running upgrade 0015_profile_status_outbox -> 0016_drop_orphan_tables
+
+DROP INDEX ix_ai_traces_agent_name;
+
+DROP INDEX ix_ai_traces_trace_id;
+
+DROP TABLE ai_traces;
+
+DROP INDEX ix_user_course_progress_user_ref;
+
+DROP TABLE user_course_progress;
+
+UPDATE alembic_version SET version_num='0016_drop_orphan_tables' WHERE alembic_version.version_num = '0015_profile_status_outbox';
+
+-- Running upgrade 0016_drop_orphan_tables -> 0017_level_question_integrity
+
+UPDATE alembic_version SET version_num='0017_level_question_integrity' WHERE alembic_version.version_num = '0016_drop_orphan_tables';
+
+-- Running upgrade 0017_level_question_integrity -> 0018_learning_paths_consistency
+
+ALTER TABLE course_levels ADD CONSTRAINT uq_course_levels_course_order UNIQUE (course_id, order_index);
+
+UPDATE user_level_progress SET status = 'passed' WHERE status = 'completed' OR passed = TRUE;
+
+UPDATE user_level_progress SET status = 'in_progress' WHERE status NOT IN ('passed', 'in_progress');
+
+ALTER TABLE user_level_progress ADD CONSTRAINT ck_user_level_progress_status CHECK (status IN ('in_progress', 'passed'));
+
+CREATE TABLE level_attempts (
+    id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    course_id VARCHAR(36) NOT NULL, 
+    level_id VARCHAR(36) NOT NULL, 
+    score FLOAT NOT NULL, 
+    passed BOOLEAN NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    FOREIGN KEY(course_id) REFERENCES courses (id) ON DELETE CASCADE, 
+    FOREIGN KEY(level_id) REFERENCES course_levels (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_level_attempts_user_level_created ON level_attempts (user_ref, level_id, created_at);
+
+ALTER TABLE courses ADD COLUMN sync_status VARCHAR(16) DEFAULT 'synced' NOT NULL;
+
+ALTER TABLE course_levels DROP CONSTRAINT IF EXISTS course_levels_rubric_id_fkey;
+
+DROP INDEX ix_rubric_criteria_rubric_id;
+
+DROP TABLE rubric_criteria;
+
+DROP TABLE rubrics;
+
+UPDATE alembic_version SET version_num='0018_learning_paths_consistency' WHERE alembic_version.version_num = '0017_level_question_integrity';
+
+-- Running upgrade 0018_learning_paths_consistency -> 0019_learning_paths_catalog
+
+CREATE TABLE catalog_courses (
+    id VARCHAR(36) NOT NULL, 
+    owner_ref VARCHAR(128) NOT NULL, 
+    topic VARCHAR(255) NOT NULL, 
+    title VARCHAR(255) NOT NULL, 
+    description TEXT NOT NULL, 
+    status VARCHAR(16) NOT NULL, 
+    draft JSON NOT NULL, 
+    published_version INTEGER, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT ck_catalog_courses_status CHECK (status IN ('draft', 'published', 'archived'))
+);
+
+CREATE INDEX ix_catalog_courses_owner_ref ON catalog_courses (owner_ref);
+
+CREATE TABLE catalog_course_versions (
+    id VARCHAR(36) NOT NULL, 
+    catalog_course_id VARCHAR(36) NOT NULL, 
+    version INTEGER NOT NULL, 
+    content JSON NOT NULL, 
+    published_by VARCHAR(128) NOT NULL, 
+    published_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_catalog_course_versions UNIQUE (catalog_course_id, version), 
+    FOREIGN KEY(catalog_course_id) REFERENCES catalog_courses (id) ON DELETE CASCADE
+);
+
+CREATE TABLE catalog_enrollments (
+    id VARCHAR(36) NOT NULL, 
+    catalog_course_id VARCHAR(36) NOT NULL, 
+    version INTEGER NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    course_id VARCHAR(36) NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_catalog_enrollments_user UNIQUE (catalog_course_id, user_ref), 
+    CONSTRAINT uq_catalog_enrollments_course UNIQUE (course_id), 
+    FOREIGN KEY(catalog_course_id) REFERENCES catalog_courses (id) ON DELETE CASCADE, 
+    FOREIGN KEY(course_id) REFERENCES courses (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_catalog_enrollments_catalog_course_id ON catalog_enrollments (catalog_course_id);
+
+CREATE INDEX ix_catalog_enrollments_user_ref ON catalog_enrollments (user_ref);
+
+CREATE TABLE certificate_reviews (
+    id VARCHAR(36) NOT NULL, 
+    course_id VARCHAR(36) NOT NULL, 
+    catalog_course_id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    student_name VARCHAR(255) NOT NULL, 
+    average_score FLOAT NOT NULL, 
+    status VARCHAR(16) NOT NULL, 
+    note TEXT NOT NULL, 
+    reviewer_ref VARCHAR(128), 
+    certificate_code VARCHAR(64), 
+    requested_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    decided_at TIMESTAMP WITH TIME ZONE, 
+    PRIMARY KEY (id), 
+    CONSTRAINT ck_certificate_reviews_status CHECK (status IN ('pending', 'approved', 'rejected')), 
+    CONSTRAINT uq_certificate_reviews_course UNIQUE (course_id), 
+    FOREIGN KEY(course_id) REFERENCES courses (id) ON DELETE CASCADE, 
+    FOREIGN KEY(catalog_course_id) REFERENCES catalog_courses (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_certificate_reviews_user_ref ON certificate_reviews (user_ref);
+
+CREATE INDEX ix_certificate_reviews_catalog_status ON certificate_reviews (catalog_course_id, status);
+
+UPDATE alembic_version SET version_num='0019_learning_paths_catalog' WHERE alembic_version.version_num = '0018_learning_paths_consistency';
+
+-- Running upgrade 0019_learning_paths_catalog -> 0020_notifications_reliability
+
+ALTER TABLE notifications ADD COLUMN issuer VARCHAR(64);
+
+ALTER TABLE notifications ADD COLUMN idempotency_key VARCHAR(128);
+
+ALTER TABLE notifications ADD COLUMN read_at TIMESTAMP WITH TIME ZONE;
+
+ALTER TABLE notifications ALTER COLUMN user_ref TYPE VARCHAR(128);
+
+ALTER TABLE notifications ALTER COLUMN is_read SET DEFAULT false;
+
+ALTER TABLE notifications ALTER COLUMN created_at SET DEFAULT now();
+
+DROP INDEX ix_notifications_user_ref;
+
+CREATE INDEX ix_notifications_user_read_created ON notifications (user_ref, is_read, created_at);
+
+CREATE UNIQUE INDEX uq_notifications_issuer_user_idempotency ON notifications (issuer, user_ref, idempotency_key);
+
+UPDATE alembic_version SET version_num='0020_notifications_reliability' WHERE alembic_version.version_num = '0019_learning_paths_catalog';
+
 COMMIT;
 

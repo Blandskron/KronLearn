@@ -29,8 +29,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 19
-    assert revs[0].revision == "0019_learning_paths_catalog"
+    assert len(revs) == 20
+    assert revs[0].revision == "0020_notifications_reliability"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -73,6 +73,21 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert catalog_tables <= tables_after_up
     review_indexes = {idx["name"] for idx in inspect(engine).get_indexes("certificate_reviews")}
     assert "ix_certificate_reviews_catalog_status" in review_indexes
+
+    notif_columns = {c["name"]: c for c in inspect(engine).get_columns("notifications")}
+    assert {"issuer", "idempotency_key", "read_at"} <= notif_columns.keys()
+    assert notif_columns["user_ref"]["type"].length == 128
+    notif_indexes = {idx["name"]: idx for idx in inspect(engine).get_indexes("notifications")}
+    assert notif_indexes["uq_notifications_issuer_user_idempotency"]["unique"]
+    assert "ix_notifications_user_read_created" in notif_indexes
+    assert "ix_notifications_user_ref" not in notif_indexes
+
+    # Rollback de 0020: quita emisor, idempotencia y lectura; recupera el índice anterior
+    command.downgrade(cfg, "-1")
+    notif_columns_down = {c["name"]: c for c in inspect(engine).get_columns("notifications")}
+    assert not ({"issuer", "idempotency_key", "read_at"} & notif_columns_down.keys())
+    assert notif_columns_down["user_ref"]["type"].length == 255
+    assert "ix_notifications_user_ref" in {idx["name"] for idx in inspect(engine).get_indexes("notifications")}
 
     # Rollback de 0019: retira el catálogo sin tocar los cursos
     command.downgrade(cfg, "-1")
@@ -522,3 +537,100 @@ def test_0018_renumbers_duplicates_and_closes_progress_status(tmp_path, monkeypa
             " VALUES ('l-e', 'c1', 4, 'Duplicado', '[]', 70.0)"
         )
 
+
+def test_0020_keeps_existing_notifications_and_enforces_idempotency(tmp_path, monkeypatch):
+    """0020 conserva los avisos existentes y rechaza un segundo aviso con el mismo emisor, destinatario y clave."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    db_file = tmp_path / "notifications.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    db_root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(db_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(db_root / "alembic"))
+    command.upgrade(cfg, "0019_learning_paths_catalog")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO notifications (user_ref, type, payload, is_read, created_at) "
+                "VALUES ('u1', 'system', '{\"message\": \"hola\"}', 0, '2026-01-01 00:00:00+00:00')"
+            )
+        )
+    command.upgrade(cfg, "head")
+
+    insert = text(
+        "INSERT INTO notifications (user_ref, type, payload, issuer, idempotency_key) "
+        "VALUES (:u, 'badge_awarded', '{}', :issuer, :key)"
+    )
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM notifications WHERE issuer IS NULL")).scalar() == 1
+        conn.execute(insert, {"u": "u1", "issuer": "gamification", "key": "badge:B2"})
+        conn.execute(insert, {"u": "u2", "issuer": "gamification", "key": "badge:B2"})  # otro destinatario
+        conn.execute(insert, {"u": "u1", "issuer": "challenges", "key": "badge:B2"})  # otro emisor
+        conn.execute(insert, {"u": "u1", "issuer": "gamification", "key": None})
+        conn.execute(insert, {"u": "u1", "issuer": "gamification", "key": None})  # sin clave no se restringe
+        # Valores por defecto en la base de datos
+        row = conn.execute(text("SELECT is_read, created_at FROM notifications WHERE user_ref = 'u2'")).one()
+        assert row.is_read in (0, False) and row.created_at is not None
+    try:
+        with engine.begin() as conn:
+            conn.execute(insert, {"u": "u1", "issuer": "gamification", "key": "badge:B2"})
+        raise AssertionError("se aceptó un aviso duplicado")
+    except IntegrityError:
+        pass
+
+
+def test_retention_purges_old_notifications_and_scrub_is_manual():
+    from datetime import datetime, timedelta, timezone
+
+    from models.unified_schema import NotificationRecord
+    from scripts.retention_manager import purge_expired_records, scrub_notification_third_party_refs
+
+    engine = create_engine("sqlite:///:memory:")
+    UnifiedBase.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+
+    def notif(is_read, days, payload=None, notif_type="system"):
+        return NotificationRecord(
+            user_ref="u1",
+            type=notif_type,
+            payload=payload or {"message": "m"},
+            is_read=is_read,
+            created_at=now - timedelta(days=days),
+        )
+
+    with Session(engine) as session:
+        session.add_all(
+            [
+                notif(True, 100),  # leído vencido
+                notif(True, 10),
+                notif(False, 200),  # no leído vencido
+                notif(False, 100),
+                notif(False, 5, {"message": "Texto del retador", "from_user": "u2", "challenge_id": "c1"}, "challenge_received"),
+                notif(False, 5, {"message": "ok", "actor_ref": "u2", "status": "accepted"}, "challenge_status"),
+            ]
+        )
+        session.commit()
+
+        preview = purge_expired_records(session, now=now, dry_run=True)
+        assert preview["notifications_read_deleted"] == 1 and preview["notifications_unread_deleted"] == 1
+        assert session.query(NotificationRecord).count() == 6
+
+        summary = purge_expired_records(session, now=now)
+        assert summary["notifications_read_deleted"] == 1 and summary["notifications_unread_deleted"] == 1
+        assert session.query(NotificationRecord).count() == 4
+
+        # La purga nunca toca los payloads: la limpieza de user_ref de terceros es un paso aparte y manual.
+        assert session.query(NotificationRecord).filter(NotificationRecord.type == "challenge_received").one().payload[
+            "from_user"
+        ] == "u2"
+        assert scrub_notification_third_party_refs(session, dry_run=True) == {"notifications_scrubbed": 2}
+        assert scrub_notification_third_party_refs(session) == {"notifications_scrubbed": 2}
+        payloads = [n.payload for n in session.query(NotificationRecord).filter(NotificationRecord.type.like("challenge_%"))]
+        assert sorted(payloads, key=lambda p: p.get("message", "")) == [
+            {"challenge_id": "c1"},  # el texto del retador también se retira
+            {"message": "ok", "status": "accepted"},
+        ]
+        assert scrub_notification_third_party_refs(session) == {"notifications_scrubbed": 0}

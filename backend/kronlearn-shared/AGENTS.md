@@ -33,6 +33,7 @@ Cuando necesites añadir campos o capacidades a `LearnerProfile`, `CourseBluepri
    - `build_cors_config("*", allow_credentials=True)` debe lanzar `ValueError`.
    - `APIKeyValidator.verify_service` identifica al emisor por el prefijo `servicio:` y sigue aceptando entradas sin prefijo.
 3. **Contratos de gamificación**: `PointsAwardContract` rechaza `points = 0`, fuera de ±10.000 o `source` desconocido.
+   **Contratos de notificaciones**: `NotificationSendContract` rechaza payloads sin `message`, de más de 4 KB o con `user_ref` de terceros (`from_user`, `actor_ref`, ...), y `send_notification` reintenta solo avisos con `idempotency_key`.
 4. **Errores estándar**: `install_error_handlers` responde `ErrorResponse` con `error_code` estable entre versiones de Python y sin filtrar detalles internos en `500`.
 5. **Cliente HTTP**: `post_json` no reintenta por defecto y, con `retries`, reintenta solo errores transitorios.
 6. **Orquestación**: El ciclo cerrado (`start_journey` + `evaluate_and_adapt`) debe pasar en las 4 temáticas del golden dataset (`test_orchestration_e2e.py`) con `schema_valid=True` y propagación íntegra de `trace_id`.

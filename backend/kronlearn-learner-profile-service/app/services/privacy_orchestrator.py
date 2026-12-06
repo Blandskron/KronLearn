@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
-from kronlearn_shared.contracts import gamification_url
+from kronlearn_shared.contracts import gamification_url, notifications_url
 from kronlearn_shared.http import InternalServiceClient, ServiceResult
 from kronlearn_shared.security import resolve_internal_api_key
 
@@ -81,8 +81,8 @@ TARGETS: tuple[PrivacyTarget, ...] = (
     PrivacyTarget(
         "notifications",
         "DELETE",
-        lambda s, u: f"{s.NOTIFICATIONS_URL}/api/v1/notifications/internal/privacy/erasure/{_ref(u)}",
-        lambda s, u: f"{s.NOTIFICATIONS_URL}/api/v1/notifications/internal/privacy/export/{_ref(u)}",
+        lambda s, u: notifications_url(s.NOTIFICATIONS_URL, "privacy_erasure", user_ref=_ref(u)),
+        lambda s, u: notifications_url(s.NOTIFICATIONS_URL, "privacy_export", user_ref=_ref(u)),
     ),
     PrivacyTarget(
         "challenges",

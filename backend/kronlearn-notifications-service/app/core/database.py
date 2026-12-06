@@ -1,15 +1,56 @@
-# app/core/database.py
-from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy import create_engine
-from app.core.config import settings  # si ya tienes settings con la URL
+"""Engine y sesiones SQLAlchemy creados de forma perezosa (sin conexiones al importar).
 
-# Base declarative para todos los modelos
+Las tablas las crea y migra ``db/`` (Alembic); este servicio nunca ejecuta DDL.
+"""
+
+from collections.abc import Iterator
+
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
+
+from app.core.config import get_settings
+
 Base = declarative_base()
 
-# Configurar motor y sesión
-engine = create_engine(settings.DATABASE_URL, echo=False, future=True)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+_engine: Engine | None = None
+_session_factory: sessionmaker[Session] | None = None
 
-def init_db():
-    """No-op: la creación de tablas está centralizada en db/."""
-    return None
+
+def get_engine() -> Engine:
+    global _engine
+    if _engine is None:
+        _engine = create_engine(get_settings().database_url, pool_pre_ping=True, future=True)
+    return _engine
+
+
+def set_engine(engine: Engine) -> None:
+    """Sustituye el engine (pruebas y herramientas). Reinicia la fábrica de sesiones."""
+    global _engine, _session_factory
+    _engine = engine
+    _session_factory = None
+
+
+def get_session_factory() -> sessionmaker[Session]:
+    global _session_factory
+    if _session_factory is None:
+        _session_factory = sessionmaker(bind=get_engine(), autoflush=False, autocommit=False, future=True)
+    return _session_factory
+
+
+def get_db() -> Iterator[Session]:
+    db = get_session_factory()()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def check_db_connection() -> bool:
+    with get_session_factory()() as db:
+        db.execute(text("SELECT 1"))
+    return True
+
+
+def dispose_engine() -> None:
+    if _engine is not None:
+        _engine.dispose()

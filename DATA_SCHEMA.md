@@ -34,7 +34,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `kronlearn-coaching-service` |
 | `challenges`, `challenge_duel_scores` | `kronlearn-challenges-service` |
 | `user_points`, `points_transactions`, `user_streaks`, `user_study_days`, `user_badges`, `points_award_rejections` | `kronlearn-gamification-service` (saldo, ledger, rachas, insignias, preferencia de visibilidad y rechazos por tope diario; única fuente de rangos) |
-| `notifications` | `kronlearn-notifications-service` |
+| `notifications` | `kronlearn-notifications-service`. Desde `0020`: `issuer` (servicio emisor), `idempotency_key` (única por emisor y destinatario) y `read_at` |
 | `certificates` | `kronlearn-certificates-service` |
 
 ### Base de Identidad Separada (`user_kronlearn_db`)

@@ -7,7 +7,7 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
-from kronlearn_shared.contracts import GAMIFICATION_ENDPOINTS, PointsAwardContract
+from kronlearn_shared.contracts import GAMIFICATION_ENDPOINTS, NotificationSendContract, PointsAwardContract
 from kronlearn_shared.contracts.testing import assert_matches_contract
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -94,7 +94,16 @@ def test_challenges_auth_send_and_status_lifecycle(tmp_path, monkeypatch):
             assert r_send.status_code == 201
             ch_id = r_send.json()["id"]
             assert mock_post.call_args.kwargs["headers"]["X-API-KEY"] == "ch-secret"
-            assert mock_post.call_args.kwargs["json"]["type"] == "challenge_received"
+            sent = mock_post.call_args.kwargs["json"]
+            assert sent["type"] == "challenge_received"
+            # Contrato compartido: texto visible y handle del retador, nunca su user_ref
+            assert_matches_contract(NotificationSendContract, sent)
+            assert "u1" not in sent["payload"].values()
+            assert sent["payload"]["challenger_handle"].startswith("anon:")
+            # El texto del retador vive solo en challenges (que lo redacta si se suprime su cuenta)
+            assert "¿Aceptas el reto?" not in sent["payload"].values()
+            assert sent["idempotency_key"] == f"challenge:{ch_id}:received"
+            assert "Finanzas Personales" in sent["payload"]["message"]
 
             # Duplicado pendiente mismo par + tema -> 409
             r_dup = client.post(
@@ -133,15 +142,20 @@ def test_challenges_auth_send_and_status_lifecycle(tmp_path, monkeypatch):
             )
             assert r_acc.status_code == 200
             assert r_acc.json()["status"] == "accepted"
-            assert mock_status_post.call_args.kwargs["json"]["type"] == "challenge_status"
-            assert mock_status_post.call_args.kwargs["json"]["user_ref"] == "u1"
+            status_sent = mock_status_post.call_args.kwargs["json"]
+            assert status_sent["type"] == "challenge_status"
+            assert status_sent["user_ref"] == "u1"
+            assert_matches_contract(NotificationSendContract, status_sent)
+            assert "u2" not in status_sent["payload"].values()
+            assert status_sent["payload"]["message"] == "Aceptaron tu reto sobre «Finanzas Personales»."
+            assert status_sent["idempotency_key"] == f"challenge:{ch_id}:accepted"
 
         # Listar /me con filtros role y status
         assert len(client.get("/api/v1/challenges/me?role=received&status=accepted", headers={"Authorization": f"Bearer {t2}"}).json()) == 1
         assert len(client.get("/api/v1/challenges/me?role=sent&status=accepted", headers={"Authorization": f"Bearer {t2}"}).json()) == 0
 
         # Duelo 1v1 persistido en DB y protección contra sobrescritura (409)
-        with patch("httpx.AsyncClient.post", new=AsyncMock(return_value=mock_notif)):
+        with patch("httpx.AsyncClient.post", new=AsyncMock(return_value=mock_notif)) as mock_duel_post:
             s1 = client.post(
                 f"/api/v1/challenges/{ch_id}/submit-score",
                 headers={"Authorization": f"Bearer {t1}"},
@@ -167,6 +181,17 @@ def test_challenges_auth_send_and_status_lifecycle(tmp_path, monkeypatch):
             assert s2.json()["status"] == "completed"
             assert s2.json()["winner_handle"].startswith("anon:")
             assert s2.json()["is_tie"] is False
+            # u2 (100 %) gana; el aviso de cierre llega a u1 con el resultado y sin user_ref ajenos
+            duel_notices = [
+                c.kwargs["json"] for c in mock_duel_post.call_args_list if c.args[0].endswith("/notifications/send")
+            ]
+            assert len(duel_notices) == 1
+            assert_matches_contract(NotificationSendContract, duel_notices[0])
+            assert duel_notices[0]["user_ref"] == "u1"
+            assert duel_notices[0]["payload"]["message"] == (
+                "El duelo sobre «Finanzas Personales» terminó: esta vez ganó tu rival."
+            )
+            assert "u2" not in duel_notices[0]["payload"].values()
 
             # Envío tras completed -> 409
             s2_after = client.post(

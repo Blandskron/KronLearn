@@ -1,47 +1,100 @@
-<section class="page-header">
-  <h1>📬 Notificaciones</h1>
-</section>
-
-<div class="actions">
-  <button type="button" class="btn" (click)="refresh()" [disabled]="loading()">Refrescar</button>
-  <button type="button" class="btn secondary" (click)="markAll()" [disabled]="loading()">Marcar todo leído</button>
-</div>
-
-<p *ngIf="loading()" role="status">Cargando notificaciones...</p>
-<p *ngIf="errorMsg()" role="alert" style="color: #f87171;">{{ errorMsg() }}</p>
-
-<ul class="notifications">
-  <li *ngFor="let n of data()" [class.read]="n.is_read">
-    <div class="notif-icon">
-      <span *ngIf="n.type === 'module_completed' || n.type === 'badge_awarded'" aria-hidden="true">🎉</span>
-      <span *ngIf="n.type !== 'module_completed' && n.type !== 'badge_awarded'" aria-hidden="true">📢</span>
+<div class="inbox">
+  <header class="inbox__header">
+    <div>
+      <h1 id="inbox-title">Notificaciones</h1>
+      <p class="inbox__lead">Tus retos, rangos y rachas. Las leídas se conservan 90 días.</p>
     </div>
+    <kl-button variant="secondary" size="sm" [disabled]="unread() === 0" (click)="markAll()">
+      <lucide-icon [img]="icons.CheckCheck" [size]="16" aria-hidden="true" />
+      Marcar todas como leídas
+    </kl-button>
+  </header>
 
-    <div class="notif-content">
-      <p class="notif-message">
-        {{ n.payload.message }}
-      </p>
+  <div class="tabs" role="tablist" aria-labelledby="inbox-title">
+    @for (t of tabs; track t.id; let i = $index) {
+      <button
+        #tabButton
+        type="button"
+        role="tab"
+        class="tabs__tab"
+        [id]="'inbox-tab-' + t.id"
+        [attr.aria-selected]="tab() === t.id"
+        aria-controls="inbox-panel"
+        [attr.tabindex]="tab() === t.id ? 0 : -1"
+        (click)="select(t.id)"
+        (keydown)="onTabKeydown($event, i)"
+      >
+        {{ t.label }}
+        @if (t.id === 'unread' && unread() > 0) {
+          <span class="tabs__count">{{ unread() }}</span>
+        }
+      </button>
+    }
+  </div>
 
-      <div *ngIf="n.payload.points_awarded" class="notif-points">
-        <span>+{{ n.payload.points_awarded }} XP</span>
-      </div>
-
-      <div class="notif-meta">
-        <small>{{ typeLabel(n.type) }}</small>
-        <small>· {{ n.created_at | date:'short' }}</small>
-      </div>
-    </div>
-
-    <div class="notif-actions">
-      @if (n.type === 'challenge_received' || n.type === 'challenge_status') {
-        <a [routerLink]="['/challenges/me']" class="btn small">Ver reto</a>
+  <section id="inbox-panel" role="tabpanel" [attr.aria-labelledby]="'inbox-tab-' + tab()" tabindex="0">
+    @switch (state()) {
+      @case ('error') {
+        <kl-state-view
+          state="error"
+          title="No pudimos cargar tus notificaciones"
+          message="Revisa tu conexión e intenta de nuevo."
+          (retry)="load()"
+        />
       }
-      <button type="button" *ngIf="!n.is_read && n.id" (click)="mark(n.id!)" class="btn small">Marcar leído</button>
-    </div>
-  </li>
-</ul>
-
-<!-- Estado vacío -->
-<div *ngIf="!data()?.length" class="empty-state">
-  <p>🎈 No tienes notificaciones por ahora</p>
+      @case ('ready') {
+        @if (items().length === 0) {
+          @if (tab() === 'unread') {
+            <kl-state-view state="empty" title="Estás al día" message="No tienes notificaciones sin leer." />
+          } @else {
+            <kl-state-view state="empty" title="Aún no tienes notificaciones" message="Aquí verás tus retos, rangos y rachas." />
+          }
+        } @else {
+          @for (group of groups(); track group.key) {
+            <section class="group" [attr.aria-labelledby]="'inbox-group-' + group.key">
+              <h2 class="group__title" [id]="'inbox-group-' + group.key">{{ group.label }}</h2>
+              <ul class="group__list">
+                @for (n of group.items; track n.id) {
+                  <li class="item" [class.item--read]="n.is_read">
+                    <span class="item__icon" aria-hidden="true">
+                      <lucide-icon [img]="icon(n)" [size]="18" />
+                    </span>
+                    <div class="item__body">
+                      <p class="item__text">
+                        @if (!n.is_read) { <span class="sr-only">Sin leer: </span> }
+                        {{ text(n) }}
+                      </p>
+                      <time class="item__time" [attr.datetime]="n.created_at" [title]="whenFull(n.created_at)">
+                        {{ when(n.created_at) }}
+                      </time>
+                    </div>
+                    <div class="item__actions">
+                      @if (action(n); as target) {
+                        <a class="item__link" [routerLink]="target.route" (click)="markRead(n)">
+                          {{ target.label }}<span class="sr-only">: {{ text(n) }}</span>
+                        </a>
+                      }
+                      @if (!n.is_read) {
+                        <kl-button variant="ghost" size="sm" (click)="markRead(n)">
+                          Marcar como leída<span class="sr-only">: {{ text(n) }}</span>
+                        </kl-button>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          @if (hasMore()) {
+            <div class="inbox__more">
+              <kl-button variant="secondary" [loading]="loadingMore()" (click)="loadMore()">Cargar más</kl-button>
+            </div>
+          }
+        }
+      }
+      @default {
+        <kl-state-view state="loading" />
+      }
+    }
+  </section>
 </div>

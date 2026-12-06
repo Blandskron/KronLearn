@@ -51,6 +51,7 @@ Al borrar un curso personalizado, PostgreSQL elimina en cascada lo que cuelga de
 
 - Publicar crea una fila inmutable en `catalog_course_versions`; quien ya está inscrito conserva su copia, su progreso y sus intentos. Editar el borrador no cambia nada publicado hasta volver a publicar.
 - Al completar un curso de catálogo con el criterio D3 se abre una revisión (`certificate_reviews`, con el nombre del estudiante para el diploma). Si el instructor la rechaza y el estudiante vuelve a aprobar una lección, la revisión vuelve a quedar pendiente. El árbol (`CourseTreeContract.certificate_review`, `certificate_review_note`) y la corrección (`EvaluateLevelResultContract.certificate_review`) muestran el estado.
+- Avisos (`app/services/notifier.py`, contrato de notificaciones 2.0.0): abrir o reabrir una revisión avisa al autor (`certificate_review_requested`, sin datos del estudiante); aprobar o rechazar avisa al estudiante (`certificate_review_decided`, con el comentario del rechazo o el código del certificado). Salen después de responder (`BackgroundTasks`) con `idempotency_key` por revisión y estado; un fallo de notifications no revierte nada. Completar un curso de blueprint no avisa: el estudiante ve el certificado en la corrección.
 - Cada lección del borrador tiene `content_markdown` (lectura, hasta 20 000 caracteres) y `estimated_minutes`. Al inscribirse, learning-paths envía a activities una actividad de lectura por lección (la del autor o, si no escribió, sus objetivos), con el mismo `sync_status` y reintento (`/levels/internal/sync/retry`) que los cursos de blueprint. La inscripción no depende de activities.
 - La ruta de autoría propia `POST /api/v1/levels/courses` se retiró: los instructores publican en el catálogo.
 
@@ -60,6 +61,7 @@ Al borrar un curso personalizado, PostgreSQL elimina en cascada lo que cuelga de
 - `question_bank`: barajado y plantillas de respaldo.
 - `activities_sync`: lotes de actividades y glosario con los contratos de activities, reintentos y `sync_status`.
 - `catalog`: autoría con borrador y versiones, inscripción y revisión de certificados.
+- `notifier`: avisos de la revisión de certificados hacia notifications (`NOTIFICATIONS_URL`).
 - `certification`: emisión en certificates (con el JWT del estudiante o solo con la identidad `levels:`).
 - `evaluation`: corrección, enfriamiento, puntos y certificado (o revisión, en el catálogo).
 - `progress`: árbol, resumen, acceso a niveles y aprobación pedagógica. Las lecturas no escriben.

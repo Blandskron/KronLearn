@@ -1,0 +1,72 @@
+<div
+  class="panel"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="notif-panel-title"
+  cdkTrapFocus
+  [cdkTrapFocusAutoCapture]="true"
+>
+  <header class="panel__header">
+    <h2 id="notif-panel-title" class="panel__title">Notificaciones</h2>
+    @if ((store.unreadCount() ?? 0) > 0) {
+      <button type="button" class="panel__mark-all" (click)="markAll()">
+        <lucide-icon [img]="icons.CheckCheck" [size]="14" aria-hidden="true" />
+        Marcar todas como leídas
+      </button>
+    }
+  </header>
+
+  @switch (store.recentState()) {
+    @case ('error') {
+      <kl-state-view
+        state="error"
+        title="No pudimos cargar tus notificaciones"
+        message="Revisa tu conexión e intenta de nuevo."
+        (retry)="store.loadRecent()"
+      />
+    }
+    @case ('ready') {
+      @if (store.recent().length === 0) {
+        <kl-state-view state="empty" title="No tienes notificaciones" message="Aquí verás tus retos, rangos y rachas." />
+      } @else {
+        <ul class="panel__list" aria-labelledby="notif-panel-title">
+          @for (n of store.recent(); track n.id) {
+            <li class="item" [class.item--read]="n.is_read">
+              <span class="item__icon" aria-hidden="true">
+                <lucide-icon [img]="icon(n)" [size]="16" />
+              </span>
+              <div class="item__body">
+                <p class="item__text">
+                  @if (!n.is_read) { <span class="sr-only">Sin leer: </span> }
+                  {{ text(n) }}
+                </p>
+                <time class="item__time" [attr.datetime]="n.created_at" [title]="whenFull(n.created_at)">
+                  {{ when(n.created_at) }}
+                </time>
+              </div>
+              <div class="item__actions">
+                @if (action(n); as target) {
+                  <button type="button" class="item__btn item__btn--primary" (click)="open(n)">
+                    {{ target.label }}<span class="sr-only">: {{ text(n) }}</span>
+                  </button>
+                }
+                @if (!n.is_read) {
+                  <button type="button" class="item__btn" (click)="markRead(n)">
+                    Marcar como leída<span class="sr-only">: {{ text(n) }}</span>
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+    @default {
+      <kl-state-view state="loading" />
+    }
+  }
+
+  <footer class="panel__footer">
+    <a routerLink="/notifications/inbox" class="panel__all" (click)="closed.emit()">Ver todas las notificaciones</a>
+  </footer>
+</div>

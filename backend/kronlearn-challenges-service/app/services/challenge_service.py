@@ -7,9 +7,17 @@ import os
 import time
 
 from fastapi import HTTPException, status
-from kronlearn_shared.contracts import CourseRefContract, PointsAwardContract, gamification_url, learning_paths_url, profile_url
-from kronlearn_shared.http import InternalServiceClient
+from kronlearn_shared.contracts import (
+    CourseRefContract,
+    NotificationSendContract,
+    PointsAwardContract,
+    gamification_url,
+    learning_paths_url,
+    profile_url,
+)
+from kronlearn_shared.http import InternalServiceClient, send_notification
 from kronlearn_shared.security import AuthUser, pseudonymize_ref, resolve_internal_api_key
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,6 +32,26 @@ from app.schemas.challenge import (
 )
 
 logger = logging.getLogger(__name__)
+
+_TOPIC_MAX_IN_MESSAGE = 120
+_STATUS_MESSAGES = {
+    "accepted": "Aceptaron tu reto sobre «{topic}».",
+    "rejected": "Rechazaron tu reto sobre «{topic}».",
+    "cancelled": "Se canceló el reto sobre «{topic}».",
+}
+
+
+def _short_topic(topic: str) -> str:
+    topic = (topic or "").strip() or "un tema"
+    return topic if len(topic) <= _TOPIC_MAX_IN_MESSAGE else topic[: _TOPIC_MAX_IN_MESSAGE - 1].rstrip() + "…"
+
+
+def _duel_result_message(topic: str, *, is_tie: bool, recipient_won: bool) -> str:
+    if is_tie:
+        return f"El duelo sobre «{topic}» terminó en empate."
+    if recipient_won:
+        return f"Ganaste el duelo sobre «{topic}»."
+    return f"El duelo sobre «{topic}» terminó: esta vez ganó tu rival."
 
 
 class ChallengeService:
@@ -102,29 +130,23 @@ class ChallengeService:
         user_ref: str,
         notif_type: str,
         payload: dict,
+        idempotency_key: str,
     ) -> None:
+        """Aviso según NotificationSendContract. Nombra al otro participante por su handle, nunca por su user_ref."""
         settings = get_settings()
         api_key = cls._internal_api_key(settings)
         if not api_key:
             logger.warning("Notificación '%s' omitida: sin INTERNAL_API_KEYS ni IA_CHALLENGES_TOKEN", notif_type)
             return
-        res = await cls._http_client.post_json(
-            f"{settings.NOTIFICATIONS_URL}/api/v1/notifications/send",
-            payload={
-                "user_ref": user_ref,
-                "type": notif_type,
-                "payload": payload,
-            },
-            api_key=api_key,
-            default={},
-        )
-        if not res.ok:
-            logger.warning(
-                "Error enviando notificación '%s' (status=%s, error=%s)",
-                notif_type,
-                res.status_code,
-                res.error,
+        try:
+            notification = NotificationSendContract(
+                user_ref=user_ref, type=notif_type, payload=payload, idempotency_key=idempotency_key
             )
+        except ValidationError as exc:
+            # El reto ya está guardado: un aviso fuera de contrato se descarta sin revertirlo.
+            logger.error("Notificación '%s' fuera de contrato, no enviada: %s", notif_type, exc.errors(include_input=False))
+            return
+        await send_notification(cls._http_client, settings.NOTIFICATIONS_URL, notification, api_key=api_key)
 
     @classmethod
     async def get_available(cls, user: AuthUser) -> AvailableChallengesOut:
@@ -171,11 +193,12 @@ class ChallengeService:
         await cls._send_notification(
             user_ref=data.challenged_ref,
             notif_type="challenge_received",
+            idempotency_key=f"challenge:{challenge.id}:received",
             payload={
+                "message": f"Te retaron a un duelo sobre «{_short_topic(challenge.topic)}».",
                 "challenge_id": challenge.id,
-                "from_user": user.user_ref,
+                "challenger_handle": pseudonymize_ref(user.user_ref),
                 "topic": challenge.topic,
-                "message": challenge.message or "",
             },
         )
         return challenge
@@ -216,9 +239,13 @@ class ChallengeService:
         await cls._send_notification(
             user_ref=recipient,
             notif_type="challenge_status",
+            idempotency_key=f"challenge:{updated.id}:{updated.status}",
             payload={
+                "message": _STATUS_MESSAGES.get(updated.status, "El reto sobre «{topic}» cambió de estado.").format(
+                    topic=_short_topic(updated.topic)
+                ),
                 "challenge_id": updated.id,
-                "actor_ref": user.user_ref,
+                "actor_handle": pseudonymize_ref(user.user_ref),
                 "status": updated.status,
                 "topic": updated.topic,
             },
@@ -293,12 +320,19 @@ class ChallengeService:
                 cls._send_notification(
                     user_ref=recipient,
                     notif_type="challenge_status",
+                    idempotency_key=f"challenge:{row.id}:completed",
                     payload={
+                        "message": _duel_result_message(
+                            _short_topic(row.topic),
+                            is_tie=is_tie,
+                            recipient_won=winner_handle == pseudonymize_ref(recipient),
+                        ),
                         "challenge_id": row.id,
-                        "actor_ref": user.user_ref,
+                        "actor_handle": handle,
                         "status": "completed",
                         "topic": row.topic,
                         "is_tie": is_tie,
+                        "winner_handle": winner_handle,
                     },
                 ),
                 cls._award_duel_points(

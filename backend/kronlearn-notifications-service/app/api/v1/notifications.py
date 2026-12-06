@@ -1,132 +1,76 @@
-from fastapi import APIRouter, Depends, Query, status, Path
-from sqlalchemy.orm import Session
-from typing import Optional
+"""Rutas de avisos in-app. Registro canónico en ``kronlearn_shared.contracts.NOTIFICATIONS_ENDPOINTS``."""
 
-from app.core.security.auth import get_current_user, TokenUser
+from fastapi import APIRouter, Depends, Path, Query, Response, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security.auth import TokenUser, get_current_user
 from app.core.security.ia_keys import verify_service_api_key
 from app.schemas.notification import (
     NotificationIn,
     NotificationOut,
-    NotificationsQuery,
+    NotificationsMarkAllRead,
     NotificationsPage,
+    NotificationUnreadCount,
 )
 from app.services.notification_service import NotificationService
-from app.utils.common import get_db
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 
-# -----------------------------------------------------------
-# 📤 Enviar notificación (usado por COACHING/EVALUATION/CURRICULUM)
-# -----------------------------------------------------------
 @router.post(
     "/send",
     response_model=NotificationOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Enviar notificación in-app",
-    description="Acepta **X-API-KEY** (COACHING/EVALUATION/CURRICULUM). Registra notificación in-app.",
+    summary="Enviar notificación in-app (servicios internos)",
+    description=(
+        "Requiere **X-API-KEY** de `INTERNAL_API_KEYS`. El cuerpo sigue `NotificationSendContract`. "
+        "`201` al crear; `200` con el aviso existente si se repite la `idempotency_key` del mismo emisor "
+        "y destinatario; `403` si el emisor no puede enviar ese tipo."
+    ),
 )
 def send_notification(
     payload: NotificationIn,
+    response: Response,
     db: Session = Depends(get_db),
-    _service_key: Optional[str] = Depends(lambda x_api_key=Depends(verify_service_api_key): x_api_key),
+    issuer: str = Depends(verify_service_api_key),
 ):
-    service = NotificationService(db)
-    out = service.send(payload)
-    db.commit()
-    return out
+    notification, created = NotificationService(db).send(payload, issuer=issuer)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return notification
 
 
-# -----------------------------------------------------------
-# 📥 Listar notificaciones (solo no leídas por defecto)
-# -----------------------------------------------------------
-@router.get(
-    "/me",
-    response_model=NotificationsPage,
-    summary="Listar mis notificaciones",
-    description="Requiere JWT. Por defecto solo muestra no leídas.",
-)
+@router.get("/me", response_model=NotificationsPage, summary="Listar mis notificaciones")
 def get_my_notifications(
     user: TokenUser = Depends(get_current_user),
     db: Session = Depends(get_db),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    only_unread: bool = Query(True),
+    only_unread: bool = Query(False, description="Solo no leídas; por defecto todas, las más recientes primero"),
 ):
-    q = NotificationsQuery(limit=limit, offset=offset, only_unread=only_unread)
-    service = NotificationService(db)
-    return service.list_me(user_ref=user.user_ref, q=q)
+    return NotificationService(db).list_me(user.user_ref, limit=limit, offset=offset, only_unread=only_unread)
 
 
-# -----------------------------------------------------------
-# 🕓 Últimas 30 notificaciones (limpia las leídas antiguas)
-# -----------------------------------------------------------
-@router.get(
-    "/me/latest",
-    response_model=NotificationsPage,
-    summary="Obtener las últimas 30 notificaciones",
-    description="Incluye leídas y no leídas, elimina las más antiguas automáticamente.",
-)
-def get_latest_notifications(
-    user: TokenUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    service = NotificationService(db)
-    service.cleanup_old_read(user_ref=user.user_ref)
-    db.commit()
-    return service.latest_notifications(user_ref=user.user_ref, limit=30)
+@router.get("/me/unread-count", response_model=NotificationUnreadCount, summary="Cantidad de no leídas")
+def get_my_unread_count(user: TokenUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return NotificationService(db).unread_count(user.user_ref)
 
 
-# -----------------------------------------------------------
-# 🔔 Últimas 20 no leídas
-# -----------------------------------------------------------
-@router.get(
-    "/me/unread",
-    response_model=NotificationsPage,
-    summary="Obtener las últimas 20 no leídas",
-)
-def get_unread_notifications(
-    user: TokenUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    service = NotificationService(db)
-    return service.latest_unread(user_ref=user.user_ref, limit=20)
-
-
-# -----------------------------------------------------------
-# ✅ Marcar una como leída
-# -----------------------------------------------------------
 @router.patch(
-    "/{id}/read",
-    status_code=status.HTTP_200_OK,
+    "/{notification_id}/read",
+    response_model=NotificationOut,
     summary="Marcar notificación como leída",
+    description="Idempotente. `404` si no existe o pertenece a otra persona.",
 )
 def mark_notification_read(
-    id: int = Path(..., description="ID de la notificación"),
+    notification_id: int = Path(..., ge=1, description="ID de la notificación"),
     user: TokenUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    service = NotificationService(db)
-    ok = service.mark_read(user.user_ref, id)
-    if not ok:
-        return {"success": False, "message": "No encontrada o no pertenece al usuario"}
-    db.commit()
-    return {"success": True, "message": f"Notificación {id} marcada como leída"}
+    return NotificationService(db).mark_read(user.user_ref, notification_id)
 
 
-# -----------------------------------------------------------
-# ✅ Marcar todas como leídas
-# -----------------------------------------------------------
-@router.post(
-    "/mark-all-read",
-    status_code=status.HTTP_200_OK,
-    summary="Marcar todas las notificaciones como leídas",
-)
-def mark_all_notifications_read(
-    user: TokenUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    service = NotificationService(db)
-    count = service.mark_all_read(user.user_ref)
-    db.commit()
-    return {"success": True, "updated": count}
+@router.post("/mark-all-read", response_model=NotificationsMarkAllRead, summary="Marcar todas como leídas")
+def mark_all_notifications_read(user: TokenUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return NotificationService(db).mark_all_read(user.user_ref)

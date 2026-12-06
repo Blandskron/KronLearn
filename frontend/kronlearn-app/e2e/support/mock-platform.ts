@@ -5,8 +5,8 @@ import { Page, Route } from '@playwright/test';
  * Simulación de la plataforma para las suites E2E.
  *
  * Autocontenido: simula los microservicios con `page.route`, respetando los contratos de
- * kronlearn_shared.contracts (gamification, challenges). Gamificación se simula con estado
- * (saldo, ledger, ranking) para recorrer flujos completos sin depender del stack Docker.
+ * kronlearn_shared.contracts (gamification, challenges, notifications). Gamificación y notificaciones
+ * se simulan con estado para recorrer flujos completos sin depender del stack Docker.
  */
 
 export const USER = 'e2e-ana';
@@ -74,6 +74,84 @@ export class FakeGamification {
   }
 }
 
+/** Aviso con el formato de `NotificationOutContract` (kronlearn_shared.contracts.notifications). */
+export interface FakeNotification {
+  id: number;
+  user_ref: string;
+  type: string;
+  payload: Record<string, unknown> & { message?: string };
+  is_read: boolean;
+  created_at: string;
+  read_at: string | null;
+}
+
+/** notifications-service con estado: lista, conteo, marcar una o todas y fallos a pedido. */
+export class FakeNotifications {
+  items: FakeNotification[] = [];
+  /** El próximo PATCH /{id}/read responde 502 (para probar la reversión optimista). */
+  failNextRead = false;
+  private nextId = 1;
+
+  /** Agrega un aviso como el más reciente. */
+  add(type: string, message: string, extra: Record<string, unknown> = {}, minutesAgo = 0): FakeNotification {
+    const item: FakeNotification = {
+      id: this.nextId++,
+      user_ref: USER,
+      type,
+      payload: { message, ...extra },
+      is_read: false,
+      created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+      read_at: null,
+    };
+    this.items.unshift(item);
+    return item;
+  }
+
+  /** `count` avisos de sistema no leídos, del más antiguo al más reciente. */
+  seed(count: number): this {
+    for (let i = count; i > 0; i--) this.add('system', `Aviso de prueba ${count - i + 1}`, {}, i);
+    return this;
+  }
+
+  unread(): number {
+    return this.items.filter((n) => !n.is_read).length;
+  }
+
+  async handle(route: Route, method: string, path: string, params: URLSearchParams): Promise<void> {
+    const sub = path.replace('/api/v1/notifications', '');
+    if (sub === '/me/unread-count') return json(route, { unread_count: this.unread() });
+    if (sub === '/me') {
+      const limit = Number(params.get('limit') ?? 20);
+      const offset = Number(params.get('offset') ?? 0);
+      const pool = params.get('only_unread') === 'true' ? this.items.filter((n) => !n.is_read) : this.items;
+      return json(route, {
+        items: pool.slice(offset, offset + limit),
+        total: pool.length,
+        limit,
+        offset,
+        unread_count: this.unread(),
+      });
+    }
+    if (sub === '/mark-all-read' && method === 'POST') {
+      const pending = this.items.filter((n) => !n.is_read);
+      pending.forEach((n) => Object.assign(n, { is_read: true, read_at: new Date().toISOString() }));
+      return json(route, { updated: pending.length });
+    }
+    const read = /^\/(\d+)\/read$/.exec(sub);
+    if (read && method === 'PATCH') {
+      if (this.failNextRead) {
+        this.failNextRead = false;
+        return json(route, { error_code: 'bad_gateway', message: 'caído' }, 502);
+      }
+      const item = this.items.find((n) => n.id === Number(read[1]));
+      if (!item) return json(route, { error_code: 'not_found', message: 'Notificación no encontrada' }, 404);
+      if (!item.is_read) Object.assign(item, { is_read: true, read_at: new Date().toISOString() });
+      return json(route, item);
+    }
+    return json(route, { error_code: 'not_found', message: 'Ruta no simulada' }, 404);
+  }
+}
+
 /** Árbol de learning-paths (`CourseTreeContract` 1.0.0) que usan lista de cursos, workspace y dashboard. */
 export const LEARNING_PATHS_TREE = [
   {
@@ -98,7 +176,12 @@ export function json(route: Route, body: unknown, status = 200) {
   });
 }
 
-export async function mockPlatform(page: Page, game: FakeGamification, opts: { rankingOutsideTop?: boolean } = {}) {
+export async function mockPlatform(
+  page: Page,
+  game: FakeGamification,
+  opts: { rankingOutsideTop?: boolean; notifications?: FakeNotifications } = {}
+) {
+  const notifications = opts.notifications ?? new FakeNotifications();
   await page.route(/http:\/\/localhost:80\d\d\/.*/, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -228,7 +311,7 @@ export async function mockPlatform(page: Page, game: FakeGamification, opts: { r
     if (path === '/api/v1/privacy/notice') {
       return json(route, { policy_version: '2026.12.1', controller: 'KronLearn', purposes: [], rights: [] });
     }
-    if (path.includes('/notifications/')) return json(route, { items: [], total: 0, limit: 20, offset: 0 });
+    if (path.startsWith('/api/v1/notifications/')) return notifications.handle(route, req.method(), path, url.searchParams);
 
     return json(route, {});
   });

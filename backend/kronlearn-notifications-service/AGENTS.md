@@ -4,8 +4,11 @@
 Centraliza el envío (vía `X-API-KEY`) y lectura/gestión (vía JWT) de notificaciones in-app de **KronLearn**.
 
 ## Restricciones y Convenciones
-- **Validación `X-API-KEY`**: `verify_service_api_key` usa `APIKeyValidator` de `kronlearn_shared`.
-- **Persistencia explícita**: Toda mutación (incluyendo limpieza de notificaciones leídas antiguas en `/me/latest`) debe confirmarse con `db.commit()`.
+- **Contrato compartido**: el formato de envío y de lectura vive en `kronlearn_shared.contracts.notifications` (`NotificationSendContract`, `NotificationOutContract`, `NotificationsPageContract`, `NOTIFICATIONS_ENDPOINTS`, `NOTIFICATION_TYPES_BY_ISSUER`). Este servicio no define tipos ni esquemas propios.
+- **Privacidad**: un payload nunca lleva el `user_ref` de otra persona (el contrato rechaza `from_user`, `actor_ref`, etc.). Los avisos guardados antes del contrato se sanean con `sanitize_notification_payload` al leerlos y al exportarlos.
+- **Emisores**: `verify_service_api_key` valida contra `INTERNAL_API_KEYS` y devuelve el servicio emisor. Un emisor identificado solo envía sus tipos; una entrada sin prefijo (`unknown`) envía cualquiera por compatibilidad.
+- **Idempotencia**: `(issuer, user_ref, idempotency_key)` es único. Repetir un envío devuelve el aviso existente con `200`.
+- **Transacciones**: el repositorio solo hace `flush`; `NotificationService` hace `commit`/`rollback`. Ningún `GET` modifica datos (la retención vive en `db/scripts/retention_manager.py`).
 - **Sin acoplamiento de dominio**: No incluir endpoints de perfilamiento ni arquetipos.
 
 ## Protocolo de Trabajo
@@ -13,10 +16,14 @@ Centraliza el envío (vía `X-API-KEY`) y lectura/gestión (vía JWT) de notific
 2. Validar con `PYTHONPATH=backend/kronlearn-notifications-service python -m pytest backend/kronlearn-notifications-service/app/tests -v`.
 
 ## Al modificar el módulo
-1. Agrega el nuevo tipo al `Literal` `NotificationType` en `app/schemas/notification.py`.
-2. Si un nuevo microservicio envía notificaciones, agrega su token en `Settings` (`app/core/config.py`), `.env.example` e `ia_keys.py`.
+1. Un tipo nuevo se agrega a `NotificationTypeLiteral` y a `NOTIFICATION_TYPES_BY_ISSUER` en `kronlearn-shared` (y a `NotificationType` en `frontend/.../notifications/models.ts`), nunca en este servicio.
+2. Un servicio emisor nuevo usa `kronlearn_shared.http.send_notification` con su entrada `servicio:secreto` de `INTERNAL_API_KEYS` y una `idempotency_key` estable por evento.
+3. Un cambio de columnas va en `db/` (migración + `unified_schema.py`) y en `app/models/notification.py`.
+4. Las fixtures de prueba están en `app/tests/conftest.py` (una app por sesión, BD vaciada por prueba, `database.set_engine`).
 
 ## Criterios de aceptación
-1. `POST /send` rechaza claves inválidas (`403`) y persiste notificaciones válidas (`201`).
-2. `PATCH /{id}/read` y `GET /me/latest` confirman cambios en BD (`db.commit()`).
-3. `/health` responde `200`.
+1. `POST /send` responde `401` sin clave, `403` con clave inválida o tipo no permitido para el emisor, `422` fuera del contrato, `201` al crear y `200` con el mismo aviso al repetir la `idempotency_key`.
+2. `GET /me` y la exportación ARCO nunca devuelven `user_ref` de terceros; `GET /me` informa `unread_count` total.
+3. `PATCH /{notification_id}/read` responde `404` si el aviso no existe o es de otra persona, y marcar dos veces conserva el primer `read_at`.
+4. Todo error sigue `ErrorResponse` con `trace_id`. `/metrics` cuenta los envíos por emisor, tipo y resultado sin `user_ref`.
+5. Cada ruta de `NOTIFICATIONS_ENDPOINTS` existe en el servicio. `/health` responde `200`; `/ready` responde `503` si la BD falla.

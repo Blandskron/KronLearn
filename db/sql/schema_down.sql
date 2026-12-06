@@ -1,5 +1,136 @@
 BEGIN;
 
+-- Running downgrade 0020_notifications_reliability -> 0019_learning_paths_catalog
+
+DROP INDEX uq_notifications_issuer_user_idempotency;
+
+DROP INDEX ix_notifications_user_read_created;
+
+CREATE INDEX ix_notifications_user_ref ON notifications (user_ref);
+
+ALTER TABLE notifications ALTER COLUMN created_at DROP DEFAULT;
+
+ALTER TABLE notifications ALTER COLUMN is_read DROP DEFAULT;
+
+ALTER TABLE notifications ALTER COLUMN user_ref TYPE VARCHAR(255);
+
+ALTER TABLE notifications DROP COLUMN read_at;
+
+ALTER TABLE notifications DROP COLUMN idempotency_key;
+
+ALTER TABLE notifications DROP COLUMN issuer;
+
+UPDATE alembic_version SET version_num='0019_learning_paths_catalog' WHERE alembic_version.version_num = '0020_notifications_reliability';
+
+-- Running downgrade 0019_learning_paths_catalog -> 0018_learning_paths_consistency
+
+DROP INDEX ix_certificate_reviews_catalog_status;
+
+DROP INDEX ix_certificate_reviews_user_ref;
+
+DROP TABLE certificate_reviews;
+
+DROP INDEX ix_catalog_enrollments_user_ref;
+
+DROP INDEX ix_catalog_enrollments_catalog_course_id;
+
+DROP TABLE catalog_enrollments;
+
+DROP TABLE catalog_course_versions;
+
+DROP INDEX ix_catalog_courses_owner_ref;
+
+DROP TABLE catalog_courses;
+
+UPDATE alembic_version SET version_num='0018_learning_paths_consistency' WHERE alembic_version.version_num = '0019_learning_paths_catalog';
+
+-- Running downgrade 0018_learning_paths_consistency -> 0017_level_question_integrity
+
+CREATE TABLE rubrics (
+    id VARCHAR(36) NOT NULL, 
+    title VARCHAR(255) NOT NULL, 
+    passing_threshold FLOAT NOT NULL, 
+    evaluation_methodology VARCHAR(64) NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE rubric_criteria (
+    id VARCHAR(36) NOT NULL, 
+    rubric_id VARCHAR(36) NOT NULL, 
+    name VARCHAR(255) NOT NULL, 
+    description TEXT NOT NULL, 
+    weight FLOAT NOT NULL, 
+    levels_spec JSON NOT NULL, 
+    PRIMARY KEY (id), 
+    FOREIGN KEY(rubric_id) REFERENCES rubrics (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_rubric_criteria_rubric_id ON rubric_criteria (rubric_id);
+
+ALTER TABLE courses DROP COLUMN sync_status;
+
+DROP INDEX ix_level_attempts_user_level_created;
+
+DROP TABLE level_attempts;
+
+ALTER TABLE user_level_progress DROP CONSTRAINT ck_user_level_progress_status;
+
+UPDATE user_level_progress SET status = 'completed' WHERE status = 'passed';
+
+ALTER TABLE course_levels DROP CONSTRAINT uq_course_levels_course_order;
+
+UPDATE alembic_version SET version_num='0017_level_question_integrity' WHERE alembic_version.version_num = '0018_learning_paths_consistency';
+
+-- Running downgrade 0017_level_question_integrity -> 0016_drop_orphan_tables
+
+UPDATE alembic_version SET version_num='0016_drop_orphan_tables' WHERE alembic_version.version_num = '0017_level_question_integrity';
+
+-- Running downgrade 0016_drop_orphan_tables -> 0015_profile_status_outbox
+
+CREATE TABLE user_course_progress (
+    id VARCHAR(36) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    course_id VARCHAR(36) NOT NULL, 
+    level_id VARCHAR(36) NOT NULL, 
+    status VARCHAR(32) NOT NULL, 
+    mastery_score FLOAT, 
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_user_level_progress UNIQUE (user_ref, level_id), 
+    FOREIGN KEY(course_id) REFERENCES courses (id) ON DELETE CASCADE, 
+    FOREIGN KEY(level_id) REFERENCES course_levels (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_user_course_progress_user_ref ON user_course_progress (user_ref);
+
+CREATE TABLE ai_traces (
+    id VARCHAR(36) NOT NULL, 
+    trace_id VARCHAR(64) NOT NULL, 
+    agent_name VARCHAR(64) NOT NULL, 
+    user_ref VARCHAR(128), 
+    model_name VARCHAR(64) NOT NULL, 
+    prompt_version VARCHAR(32) NOT NULL, 
+    latency_ms INTEGER NOT NULL, 
+    total_tokens INTEGER NOT NULL, 
+    schema_valid BOOLEAN NOT NULL, 
+    error_detail TEXT, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_ai_traces_trace_id ON ai_traces (trace_id);
+
+CREATE INDEX ix_ai_traces_agent_name ON ai_traces (agent_name);
+
+UPDATE alembic_version SET version_num='0015_profile_status_outbox' WHERE alembic_version.version_num = '0016_drop_orphan_tables';
+
+-- Running downgrade 0015_profile_status_outbox -> 0014_gamification_privacy_abuse
+
+ALTER TABLE learner_profiles DROP COLUMN status;
+
+UPDATE alembic_version SET version_num='0014_gamification_privacy_abuse' WHERE alembic_version.version_num = '0015_profile_status_outbox';
+
 -- Running downgrade 0014_gamification_privacy_abuse -> 0013_gamification_progress
 
 DROP INDEX ix_points_award_rejections_user;

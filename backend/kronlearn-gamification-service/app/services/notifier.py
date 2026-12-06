@@ -1,15 +1,19 @@
 """Notificaciones de gamificación hacia notifications-service.
 
 Se envían después del commit (BackgroundTasks de FastAPI): un fallo de notificación nunca revierte
-puntos, insignias ni rachas. Cada fallo queda en el log con el tipo y el usuario.
+puntos, insignias ni rachas. Cada aviso lleva una ``idempotency_key`` estable, así que los errores
+transitorios se reintentan sin duplicarlo (notifications-service devuelve el aviso existente).
 """
 
 import logging
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
-from kronlearn_shared.http import InternalServiceClient
+from kronlearn_shared.contracts import NotificationSendContract
+from kronlearn_shared.http import InternalServiceClient, send_notification
 from kronlearn_shared.security import resolve_internal_api_key
+from pydantic import ValidationError
 
 from app.core.config import get_settings
 
@@ -23,12 +27,19 @@ class PendingNotification:
     user_ref: str
     type: str
     payload: dict[str, Any] = field(default_factory=dict)
+    idempotency_key: str | None = None
+
+    def to_contract(self) -> NotificationSendContract:
+        return NotificationSendContract(
+            user_ref=self.user_ref, type=self.type, payload=self.payload, idempotency_key=self.idempotency_key
+        )
 
 
 def badge_awarded(user_ref: str, *, badge_code: str, tier_level: int, tier_name: str) -> PendingNotification:
     return PendingNotification(
         user_ref=user_ref,
         type="badge_awarded",
+        idempotency_key=f"badge:{badge_code}",
         payload={
             "message": f"¡Alcanzaste el rango {tier_name}!",
             "badge_code": badge_code,
@@ -38,10 +49,12 @@ def badge_awarded(user_ref: str, *, badge_code: str, tier_level: int, tier_name:
     )
 
 
-def streak_lost(user_ref: str, *, previous_streak: int) -> PendingNotification:
+def streak_lost(user_ref: str, *, previous_streak: int, lost_on: date) -> PendingNotification:
+    """``lost_on``: día de estudio que reinició la racha (una pérdida por día como máximo)."""
     return PendingNotification(
         user_ref=user_ref,
         type="streak_lost",
+        idempotency_key=f"streak-lost:{lost_on.isoformat()}",
         payload={
             "message": f"Tu racha de {previous_streak} días terminó. Hoy empezaste una nueva.",
             "previous_streak": previous_streak,
@@ -71,16 +84,11 @@ class Notifier:
         if not api_key:
             logger.warning("Notificaciones omitidas (%d): sin INTERNAL_API_KEYS configurada", len(notifications))
             return
-        url = f"{settings.NOTIFICATIONS_URL}/api/v1/notifications/send"
         for item in notifications:
-            # Sin reintentos: notifications-service no es idempotente y un reintento podría duplicar el aviso.
-            result = await cls._client().post_json(
-                url,
-                {"user_ref": item.user_ref, "type": item.type, "payload": item.payload},
-                api_key=api_key,
-                default={},
-            )
-            if not result.ok:
-                logger.warning(
-                    "Notificación %s no entregada (user_ref=%s): %s", item.type, item.user_ref, result.error
-                )
+            # send_notification reintenta errores transitorios: la idempotency_key evita duplicados.
+            try:
+                contract = item.to_contract()
+            except ValidationError as exc:
+                logger.error("Notificación %s fuera de contrato, no enviada: %s", item.type, exc.errors(include_input=False))
+                continue
+            await send_notification(cls._client(), settings.NOTIFICATIONS_URL, contract, api_key=api_key)

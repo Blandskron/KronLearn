@@ -21,7 +21,8 @@
 | `/coaching/*` | `AuthGuard` | Chat con Tutor IA (`/coaching/chats`) y bienestar |
 | `/curriculum/*`, `/admin` | `AuthGuard` + `AdminGuard` | Diseño curricular y consola de administración |
 | `/autoria`, `/autoria/:id`, `/autoria/revisiones` | `AuthGuard` + `AuthorGuard` | Estudio de autoría del catálogo (lecciones, clave elegida, vista previa) y revisión de certificados |
-| `/gamification/*`, `/challenges/*`, `/notifications/*`, `/certificates/*`, `/settings/privacy` | `AuthGuard` | Módulos transversales y privacidad |
+| `/notifications/inbox` | `AuthGuard` | Bandeja de avisos: pestañas "Todas" y "No leídas", grupos por día, "Cargar más" (`/notifications/mark-all` redirige aquí) |
+| `/gamification/*`, `/challenges/*`, `/certificates/*`, `/settings/privacy` | `AuthGuard` | Módulos transversales y privacidad |
 
 ## Proxy Nginx (`kronlearn-app/nginx.conf`)
 Mapea `/api/{auth,profile,gamification,levels,activities,notifications,evaluation,curriculum,certificates,coaching,challenges}/` hacia sus respectivos contenedores con resolución DNS dinámica.
@@ -38,6 +39,7 @@ Arquitectura **Feature-Driven** en Angular 20.3 con componentes standalone, Sign
 ## Convenciones clave
 - **Estado:** Signals (`signal`, `computed`, `input`, `output`) para estado reactivo síncrono; RxJS con `takeUntilDestroyed()` para flujos asíncronos.
 - **Renderizado IA Seguro:** `LessonRendererComponent` convierte Markdown, fórmulas (`$$`), callouts (`>`) y tablas en un AST tipado sin `innerHTML`.
+- **Notificaciones:** `NotificationsStore` (raíz) lleva el conteo de no leídas desde `GET /me/unread-count`, lo consulta cada 60 s solo con la pestaña visible y al volver a ella, y marca leído de forma optimista con reversión. La campana del topbar abre `NotificationsPanelComponent` (diálogo con `cdkTrapFocus`, foco devuelto a la campana, "99+"); el destino de cada tipo sale de `presentation.ts`, nunca del payload (retos → `/challenges/me`, rango y racha → `/gamification/points`, revisión pendiente → `/autoria/revisiones`, decisión del instructor → `/mis-certificaciones`). Los tipos reflejan `kronlearn_shared.contracts.notifications`.
 - **SEO & Privacidad:** `public/robots.txt` y `public/sitemap.xml` indexan únicamente `/` y `/verify`, excluyendo todas las rutas autenticadas y `/api/`.
 
 ## Pruebas

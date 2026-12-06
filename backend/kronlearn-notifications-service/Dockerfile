@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Blandskron SpA
-# SPDX-License-Identifier: LicenseRef-KRONLEARN-Proprietary
+# SPDX-License-Identifier: MIT
 
 # ===========================================
 # Dockerfile para Notifications Service
@@ -34,7 +34,7 @@ RUN pip install --no-cache-dir /kronlearn-shared
 COPY kronlearn-notifications-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code (includes app/keys/jwt_public.pem)
+# Copy application code (la clave pública JWT llega por volumen en /keys)
 COPY kronlearn-notifications-service/app ./app
 
 # Create non-root user for security
@@ -43,7 +43,7 @@ USER kronlearn
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:8005/health')" || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8005/ready', timeout=5)" || exit 1
 
 # Expose port
 EXPOSE 8005

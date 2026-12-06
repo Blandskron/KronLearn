@@ -183,11 +183,9 @@ services:
       POSTGRES_HOST: postgres
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       CORS_ALLOW_ORIGINS: http://localhost:4200
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
-      CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
+      APP_ENV: ${APP_ENV:-dev}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
-      IA_AUTH_TOKEN: ${IA_AUTH_TOKEN:-}
-      IA_CHALLENGES_TOKEN: ${IA_CHALLENGES_TOKEN:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }

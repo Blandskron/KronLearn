@@ -300,168 +300,8 @@
   box-shadow: 0 6px 18px rgba(239, 68, 68, 0.35);
 }
 
-/* === MODAL NOTIFICACIONES === */
-.notif-modal {
-  position: fixed;
-  top: 70px;
-  right: 20px;
-  width: 420px;
-  max-height: 600px;
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98));
-  border: 1px solid rgba(102, 126, 234, 0.3);
-  border-radius: 16px;
-  padding: 0;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
-  color: #e2e8f0;
-  animation: fadeIn 0.3s ease;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  z-index: 9999;
-}
+/* El panel de notificaciones tiene sus propios estilos (features/notifications/panel). */
 
-.notif-modal h3 {
-  margin: 0;
-  padding: 1.25rem 1.5rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #667eea;
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.15), rgba(118, 75, 162, 0.1));
-  border-bottom: 1px solid rgba(102, 126, 234, 0.2);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* === LISTA === */
-.notif-list {
-  list-style: none;
-  margin: 0;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  max-height: 450px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.notif-list li {
-  display: flex;
-  gap: 0.75rem;
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(102, 126, 234, 0.15);
-  border-radius: 12px;
-  padding: 1rem;
-  align-items: flex-start;
-  transition: all 0.3s ease;
-}
-
-.notif-list li:hover {
-  background: rgba(102, 126, 234, 0.08);
-  border-color: rgba(102, 126, 234, 0.25);
-  transform: translateX(-3px);
-}
-
-.notif-list li.read {
-  opacity: 0.5;
-  background: rgba(15, 23, 42, 0.3);
-}
-
-.notif-icon {
-  font-size: 1.5rem;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(102, 126, 234, 0.15);
-  border-radius: 10px;
-  border: 1px solid rgba(102, 126, 234, 0.2);
-}
-
-.notif-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.notif-msg {
-  margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.9);
-  font-weight: 500;
-}
-
-.notif-points {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #3b82f6;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.notif-date {
-  font-size: 0.75rem;
-  color: rgba(255, 255, 255, 0.4);
-  font-weight: 400;
-}
-
-.btn.tiny {
-  padding: 0.4rem 0.75rem;
-  background: linear-gradient(135deg, #667eea, #764ba2);
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.btn.tiny:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-}
-
-.btn.tiny:active {
-  transform: translateY(0);
-}
-
-/* Empty state */
-.notif-empty {
-  padding: 2rem 1.5rem;
-  text-align: center;
-}
-
-.notif-empty p {
-  margin: 0;
-  font-size: 0.95rem;
-  color: rgba(255, 255, 255, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
 .home-btn[title="Ir a Discusión"] {
   color: #3b82f6;
 }
@@ -517,18 +357,6 @@
     display: flex;
   }
 
-  /* Adjust notification modal for mobile */
-  .notif-modal {
-    top: 70px;
-    bottom: auto;
-    right: 2%;
-    left: 2%;
-    width: 96%;
-    max-height: 75vh;
-  }
-  .notif-list {
-    max-height: calc(75vh - 100px);
-  }
 }
 
 
@@ -570,14 +398,19 @@
   }
 }
 
-.kl-notif-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
 .stat.notif-trigger {
   font: inherit;
+  position: relative;
+}
+
+/* Contador de no leídas: en tema claro y oscuro, con contraste AA sobre el acento. */
+.notif-count {
+  min-width: 1.5em;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--status-danger);
+  color: var(--kl-white);
+  font-size: var(--kl-text-xs);
+  line-height: 1.5;
+  text-align: center;
 }

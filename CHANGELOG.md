@@ -1,5 +1,98 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — notifications: Ciclo 4 de la auditoría (catálogo de eventos completo)
+> Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Sin migraciones.
+
+### Criterio
+- Se avisa de lo que ocurre sin que la persona esté presente o lo decide otra persona (un reto, la decisión de un instructor, una racha perdida). Lo que la persona acaba de hacer ya lo ve en pantalla: completar un curso de blueprint o registrarse no generan aviso.
+
+### kronlearn-shared 0.14.0 (contrato de notificaciones 2.0.0)
+- `NotificationTypeLiteral` queda con los seis tipos que tienen emisor: `challenge_received`, `challenge_status`, `badge_awarded`, `streak_lost`, `certificate_review_requested` y `certificate_review_decided`. Cada uno tiene un único emisor en `NOTIFICATION_TYPES_BY_ISSUER` (`levels` para la revisión de certificados).
+- Se retiran nueve tipos sin emisor (`RETIRED_NOTIFICATION_TYPES`: `system`, `coaching_feedback`, `challenge_sent`, `level_approved`, `points_awarded`, `module_completed`, `course_designed`, `evaluation_ready`, `route_adapted`): enviarlos responde `422`; los avisos ya guardados con esos tipos se siguen leyendo con la etiqueta "Aviso".
+- `THIRD_PARTY_REF_KEYS` agrega `reviewer_ref` y `student_ref` (también en `retention_manager.py`).
+
+### learning-paths
+- `app/services/notifier.py`: abrir o reabrir una revisión de certificado avisa al autor del curso (sin nombre ni `user_ref` del estudiante); aprobarla o rechazarla avisa al estudiante con el comentario o el código del certificado. Salen después de responder (`BackgroundTasks`) con `idempotency_key` por revisión y estado y se reintentan; si notifications falla, la revisión y el certificado quedan igual.
+- `CertificateReviewService.request` y `.reject` pasan a ser asíncronos; `POST /levels/evaluate` y las rutas de revisión reciben `BackgroundTasks`.
+
+### Otros servicios y documentación
+- auth: se retira la promesa del aviso de bienvenida y `NOTIFICATIONS_URL`, que no se usaba.
+- `ARCHITECTURE.md`: learning-paths se suma a los emisores de notifications.
+
+### Frontend
+- Etiquetas, íconos y destinos de los tipos nuevos: revisión pendiente → `/autoria/revisiones`; decisión del instructor → `/mis-certificaciones`. `NotificationType` refleja el contrato 2.0.0.
+
+### Pruebas
+- shared: cada tipo tiene un único emisor y los tipos retirados se rechazan. notifications: emisor `levels`, tipos retirados (`422`) y `reviewer_ref` prohibido. learning-paths: avisos de abrir, rechazar, reabrir y aprobar una revisión validados contra el contrato, sin datos del estudiante para el autor, y una revisión que se resuelve aunque notifications esté caído. Playwright: decisión del instructor que lleva a "Mis certificados" y aviso al instructor que lleva a sus revisiones.
+
+## [Sin publicar] — notifications: Ciclo 3 de la auditoría (experiencia en el frontend)
+> Entregado sin ejecutar: las pruebas quedan para vitest y Playwright. Sin cambios de backend ni migraciones. Borrar del repositorio `frontend/kronlearn-app/src/app/features/notifications/mark-all/` (la ruta redirige a la bandeja).
+
+### Frontend
+- `NotificationsStore`: conteo real de no leídas (`GET /me/unread-count`), consulta cada 60 s solo con la pestaña visible y al volver a ella, y tras cambios de XP. Un error conserva el último valor (nunca 0). Marcar una o todas es optimista y se revierte con un aviso de error.
+- Campana: contador "99+", nombre accesible con el total ("Notificaciones, 35 sin leer"), región viva que anuncia avisos nuevos y panel propio (`NotificationsPanelComponent`): diálogo con foco atrapado (`cdkTrapFocus`) que vuelve a la campana con Escape, estados de carga, vacío y error con `kl-state-view`, acciones con el texto del aviso para lectores de pantalla y enlace "Ver todas las notificaciones". Solo tokens semánticos: correcto en tema claro y oscuro.
+- Bandeja (`/notifications/inbox`): pestañas WAI-ARIA "Todas" y "No leídas", grupos Hoy, Ayer y Anteriores, fechas relativas en `es-CL`, "Cargar más", `kl-button` y `kl-state-view`, íconos `lucide` en vez de emojis; se retira el CSS heredado de Tailwind.
+- `presentation.ts`: destino de cada tipo (retos → `/challenges/me`, rango y racha → `/gamification/points`) desde un mapa fijo, nunca desde el payload; texto nunca vacío para avisos antiguos.
+- El menú móvil lleva a la bandeja con el contador. Se retira la pantalla "Marcar todas" y los estilos del panel anterior en el topbar.
+
+### Pruebas
+- Vitest: `NotificationsStore`, `presentation`, panel y bandeja.
+- Playwright: `e2e/notifications.spec.ts` (35 no leídas, reversión ante fallo, foco, marcar todas con historial, navegación desde un aviso, aviso nuevo en menos de un minuto) y `a11y.spec.ts` con la bandeja, la pestaña "No leídas" y el panel abierto en tema claro y oscuro. `mock-platform.ts` simula notifications con estado (`FakeNotifications`).
+
+## [Sin publicar] — notifications: Ciclo 2 de la auditoría (servicio robusto, idempotente y observable)
+> Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Migración `0020_notifications_reliability` (no destructiva). Borrar del repositorio `backend/kronlearn-notifications-service/app/utils/common.py` (reemplazado por `app/core/database.py`). `db/sql/` regenerado hasta `0020`.
+
+### Cambios que requieren configuración
+- notifications ya no acepta tokens `IA_*_TOKEN`: los emisores necesitan `INTERNAL_API_KEYS` (idealmente `gamification:…`, `challenges:…` y `profile:…`). Un emisor identificado solo envía sus tipos (`NOTIFICATION_TYPES_BY_ISSUER`); una entrada sin prefijo sigue enviando cualquiera.
+- En `APP_ENV=prod` notifications no arranca sin `INTERNAL_API_KEYS` y apaga `/docs`.
+
+### kronlearn-shared 0.13.0 (contrato de notificaciones 1.1.0)
+- `NotificationSendContract.idempotency_key`, `NotificationOutContract.read_at`, `NotificationUnreadCountContract`, `NotificationsMarkAllReadContract`, `NOTIFICATION_TYPES_BY_ISSUER` y la ruta `unread_count`.
+- `send_notification` reintenta errores transitorios cuando el aviso trae `idempotency_key`.
+
+### notifications 1.1.0
+- `/send` idempotente por `(issuer, user_ref, idempotency_key)`: `201` al crear, `200` con el aviso existente al repetir (también bajo carrera). Registra el emisor y responde `403` si no puede enviar ese tipo.
+- `GET /me` lista leídas y no leídas por defecto (`only_unread=false`) con `unread_count`; nuevo `GET /me/unread-count`. `PATCH /{notification_id}/read` devuelve el aviso con `read_at` o `404`; `POST /mark-all-read` devuelve `{updated}`.
+- Se retiran `GET /me/latest` (borraba datos en un GET) y `GET /me/unread` (duplicado): no tenían consumidores.
+- Errores con `ErrorResponse`, `/metrics` (`kronlearn_notifications_sent_total`, `kronlearn_notifications_marked_read_total`), sesión perezosa con `pool_pre_ping`, `lifespan` que libera el engine, transacciones en el servicio y credenciales de BD escapadas.
+- `HEALTHCHECK` contra `/ready` (falla ante un 5xx); se quita `requests`. Compose: `APP_ENV` y `METRICS_TOKEN`, sin variables ajenas ni tokens `IA_*`.
+- Pruebas por área (`conftest.py`): emisores, idempotencia, lectura y propiedad, operación (errores, métricas, readiness, producción) y una prueba concurrente opcional en PostgreSQL (`KRONLEARN_TEST_POSTGRES_URL`).
+
+### Base de datos
+- `0020_notifications_reliability`: `issuer`, `idempotency_key`, `read_at`, índice único de idempotencia, índice `(user_ref, is_read, created_at)` en lugar de `ix_notifications_user_ref`, `user_ref` a 128 y valores por defecto en `is_read` y `created_at`.
+- `retention_manager.py`: purga avisos leídos (90 días) y no leídos (180 días). `--scrub-notification-refs` limpia a mano los `user_ref` de terceros de avisos antiguos (irreversible; no corre con la purga).
+
+### Emisores y frontend
+- gamification (`badge:<código>`, `streak-lost:<fecha>`) y challenges (`challenge:<id>:received`, `challenge:<id>:<estado>`) envían `idempotency_key` y reintentan.
+- Topbar: el contador de la campana usa `unread_count` del servicio (ya no se limita a 20) y la lista muestra también los leídos. `NotificationsApi` tipa las respuestas nuevas.
+
+### Cierre de pendientes
+- challenges deja de copiar el texto libre del retador en el aviso: vive solo en el reto, cuya supresión ya lo redacta. Ningún dato de un usuario suprimido queda en avisos de otras personas (salvo los antiguos, que limpia `--scrub-notification-refs`, ahora también sobre el texto del retador).
+- `db/sql/schema_up.sql` y `schema_down.sql` regenerados hasta `0020` (`db_manager.py export-sql`, sin conexión).
+
+## [Sin publicar] — notifications: Ciclo 1 de la auditoría (contrato compartido y privacidad)
+> Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Sin migraciones. Borrar del repositorio `backend/kronlearn-notifications-service/app/models/animal.py`, `backend/kronlearn-notifications-service/app/api/health/` y `backend/kronlearn-notifications-service/.agents/`.
+
+### kronlearn-shared 0.12.0
+- `kronlearn_shared.contracts.notifications` (1.0.0): `NotificationSendContract`, `NotificationPayloadContract` (`message` obligatorio de 1–280 caracteres, 4 KB como máximo, sin `user_ref` de terceros), `NotificationOutContract`, `NotificationsPageContract` (`unread_count`), `NotificationTypeLiteral`, `NOTIFICATIONS_ENDPOINTS`, `notifications_url` y `sanitize_notification_payload`.
+- `kronlearn_shared.http.send_notification`: envío común del contrato, sin reintentos.
+
+### notifications
+- `/send` valida con el contrato compartido: `422` sin `message`, con payload de más de 4 KB, `user_ref` de más de 128 caracteres o claves con `user_ref` de terceros. `type` pasa a ser obligatorio.
+- `GET /me` y la exportación ARCO sanean los avisos antiguos: nunca devuelven `from_user` ni `actor_ref`.
+- Las páginas de avisos informan `unread_count` total.
+- Se retira el código de arquetipos animales (tablas inexistentes), el segundo `/health` sin montar y las dependencias de seguridad sin uso. Licencia MIT en el Dockerfile.
+- Pruebas con `conftest.py` común: contrato (`422`), avisos antiguos saneados, propiedad, `unread_count` y registro de rutas.
+
+### Emisores y consumidores
+- challenges: los avisos llevan un `message` legible y el handle seudonimizado del otro participante (`challenger_handle`, `actor_handle`, `winner_handle`). Cierre del duelo con el resultado para quien recibe el aviso.
+- gamification: `badge_awarded` y `streak_lost` se validan y se envían con el contrato compartido.
+- learner-profile: rutas ARCO de notifications desde `notifications_url`.
+- Frontend: `models.ts` refleja el contrato (`NotificationsPage`, `unread_count`, payload sin `any`); se retiran `send()` y `getMotivationalAnimal()` de `NotificationsApi`; la bandeja no deja vacío el texto de los avisos antiguos de retos.
+
+### Pendiente
+- Los avisos antiguos conservan `from_user`/`actor_ref` en la tabla (no se muestran ni se exportan). Resuelto en el Ciclo 2 con `retention_manager.py --scrub-notification-refs` (manual, irreversible).
+
 ## [Sin publicar] — Limpieza de documentación
 > Solo documentación. Sin cambios de código ni de esquema.
 

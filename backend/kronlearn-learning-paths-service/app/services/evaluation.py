@@ -10,7 +10,7 @@ import logging
 import math
 from datetime import datetime, timedelta, timezone
 
-from fastapi import status
+from fastapi import BackgroundTasks, status
 from kronlearn_shared.contracts import (
     MIN_LESSONS_FOR_CERTIFICATE,
     MIN_QUESTIONS_PER_LEVEL,
@@ -143,7 +143,9 @@ class LevelEvaluationService:
         return True, average, ""
 
     @classmethod
-    async def evaluate_level(cls, db: Session, user: AuthUser, payload: EvaluateLevelIn) -> EvaluateLevelOut:
+    async def evaluate_level(
+        cls, db: Session, user: AuthUser, payload: EvaluateLevelIn, *, background: BackgroundTasks | None = None
+    ) -> EvaluateLevelOut:
         """Corrige contra la clave guardada (nunca la del cliente) y decide puntos y certificado."""
         settings = get_settings()
         level = LevelsRepository.get_level_with_questions(db, payload.level_id)
@@ -239,7 +241,7 @@ class LevelEvaluationService:
                 certificate_code = completion.certificate_code
                 if not certificate_code and course_source(level.course) == SOURCE_CATALOG:
                     # Catálogo (D1): el instructor revisa antes de emitir; la revisión emite al aprobar.
-                    review = CertificateReviewService.request(db, user, level.course, average)
+                    review = await CertificateReviewService.request(db, user, level.course, average, background=background)
                     certificate_review = review.status
                     certificate_code = review.certificate_code
                     if review.status == "pending":

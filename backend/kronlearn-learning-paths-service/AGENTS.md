@@ -9,6 +9,7 @@ Cursos del estudiante y su progreso: materializa los `CourseBlueprint` de curric
 - **Lecturas sin escritura**: `GET /levels/me` y `/levels/me/summary` solo consultan.
 - **Identidad de servicio**: las llamadas salientes firman con `levels:` de `INTERNAL_API_KEYS`; las rutas internas usan `require_service(...)` (los tokens `IA_*` ya no se aceptan).
 - **Catálogo**: lo publicado es inmutable; editar no altera las copias ni los intentos de los inscritos. El certificado de un curso de catálogo se emite solo tras la revisión del instructor.
+- **Avisos**: la revisión de certificados avisa al autor y al estudiante con `app/services/notifier.py` (contrato compartido, `idempotency_key`, después de responder). Un aviso nunca condiciona ni revierte la operación.
 - **Esquema**: las tablas se crean solo desde `db/` (Alembic); `app/models` es un espejo.
 
 ## Protocolo de Trabajo
@@ -27,3 +28,4 @@ Cursos del estudiante y su progreso: materializa los `CourseBlueprint` de curric
 4. Materializar es idempotente (`201`/`200`), pide las preguntas a evaluation y marca el respaldo (`question_source`).
 5. Un curso publicado aparece para los estudiantes; inscribirse crea su copia y republicar no cambia las copias existentes.
 6. Las rutas internas rechazan otras identidades (`401`/`403`) y `/metrics` no expone `user_ref`.
+7. Abrir, reabrir, rechazar y aprobar una revisión envía un aviso válido según `NotificationSendContract`; si notifications falla, la revisión queda resuelta igual.

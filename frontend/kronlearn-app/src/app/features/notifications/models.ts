@@ -1,50 +1,42 @@
 // src/features/notifications/models.ts
 
 /**
- * Tipos válidos de notificación. Deben coincidir con `NotificationType` en
- * backend/kronlearn-notifications-service/app/schemas/notification.py (otro valor responde 422).
+ * Tipos de aviso vigentes. Espejo de `NotificationTypeLiteral` en kronlearn_shared.contracts.notifications
+ * (contrato 2.0.0). El frontend solo los lee: los avisos los envían los servicios.
  */
 export enum NotificationType {
-  COACHING_FEEDBACK = 'coaching_feedback',
   CHALLENGE_RECEIVED = 'challenge_received',
-  CHALLENGE_SENT = 'challenge_sent',
   CHALLENGE_STATUS = 'challenge_status',
-  LEVEL_APPROVED = 'level_approved',
-  POINTS_AWARDED = 'points_awarded',
-  SYSTEM = 'system',
-  MODULE_COMPLETED = 'module_completed',
-  COURSE_DESIGNED = 'course_designed',
-  EVALUATION_READY = 'evaluation_ready',
-  ROUTE_ADAPTED = 'route_adapted',
   BADGE_AWARDED = 'badge_awarded',
   STREAK_LOST = 'streak_lost',
+  CERTIFICATE_REVIEW_REQUESTED = 'certificate_review_requested',
+  CERTIFICATE_REVIEW_DECIDED = 'certificate_review_decided',
 }
 
-/** Etiqueta visible de cada tipo (la bandeja nunca muestra el identificador técnico). */
+/**
+ * Etiqueta visible de cada tipo (la bandeja nunca muestra el identificador técnico). Los avisos guardados con
+ * tipos retirados del contrato se muestran como "Aviso".
+ */
 export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
-  [NotificationType.COACHING_FEEDBACK]: 'Retroalimentación',
   [NotificationType.CHALLENGE_RECEIVED]: 'Desafío recibido',
-  [NotificationType.CHALLENGE_SENT]: 'Desafío enviado',
   [NotificationType.CHALLENGE_STATUS]: 'Estado del desafío',
-  [NotificationType.LEVEL_APPROVED]: 'Nivel aprobado',
-  [NotificationType.POINTS_AWARDED]: 'XP ganados',
-  [NotificationType.SYSTEM]: 'Aviso',
-  [NotificationType.MODULE_COMPLETED]: 'Módulo completado',
-  [NotificationType.COURSE_DESIGNED]: 'Curso listo',
-  [NotificationType.EVALUATION_READY]: 'Evaluación lista',
-  [NotificationType.ROUTE_ADAPTED]: 'Ruta adaptada',
   [NotificationType.BADGE_AWARDED]: 'Nuevo rango',
   [NotificationType.STREAK_LOST]: 'Racha',
+  [NotificationType.CERTIFICATE_REVIEW_REQUESTED]: 'Revisión de certificado',
+  [NotificationType.CERTIFICATE_REVIEW_DECIDED]: 'Tu certificado',
 };
 
 export function notificationTypeLabel(type: string): string {
   return NOTIFICATION_TYPE_LABELS[type as NotificationType] ?? 'Aviso';
 }
 
-// Estructura base del payload de notificaciones
+/**
+ * Payload de un aviso (espejo de `NotificationPayloadContract` en kronlearn_shared.contracts.notifications).
+ * `message` es el texto visible. Los avisos guardados antes del contrato 1.0.0 pueden no traerlo.
+ * Nunca trae el user_ref de otra persona: a terceros se los nombra por su handle seudonimizado.
+ */
 export interface NotificationPayload {
-  message: string;
-  module_id?: string;
+  message?: string;
   points_awarded?: number;
   /** badge_awarded */
   badge_code?: string;
@@ -52,14 +44,39 @@ export interface NotificationPayload {
   tier_name?: string;
   /** streak_lost */
   previous_streak?: number;
-  [key: string]: any;
+  /** challenge_received / challenge_status */
+  challenge_id?: string;
+  topic?: string;
+  status?: string;
+  challenger_handle?: string;
+  actor_handle?: string;
+  /** certificate_review_requested / certificate_review_decided */
+  review_id?: string;
+  course_id?: string;
+  course_title?: string;
+  certificate_code?: string;
+  [key: string]: unknown;
 }
 
+/** Aviso tal como lo entrega `GET /me` (espejo de `NotificationOutContract`). */
 export interface Notification {
-  id?: number;
+  id: number;
   user_ref: string;
-  type: NotificationType;
+  /** Abierto: puede llegar un tipo antiguo que ya no está en `NotificationType`. */
+  type: string;
   payload: NotificationPayload;
-  is_read?: boolean;
-  created_at?: string;
+  is_read: boolean;
+  created_at: string;
+  /** Cuándo se marcó como leído (null si sigue sin leer o es anterior a 2026-12). */
+  read_at: string | null;
+}
+
+/** Respuesta de `GET /me` (espejo de `NotificationsPageContract`). */
+export interface NotificationsPage {
+  items: Notification[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** No leídos en total, no solo los de la página. */
+  unread_count: number;
 }

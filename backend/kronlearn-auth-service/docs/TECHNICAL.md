@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | `GET` | `/health` | Pública | — | Liveness check del servicio |
 | `GET` | `/ready` | Pública | — | Readiness check (PostgreSQL + claves RSA cargadas; retorna `503` si está degradado) |
-| `POST` | `/auth/register/` | Pública | `register` (`10/min`) | Crea usuario de forma atómica, asigna grupo `user` y dispara notificación de bienvenida |
+| `POST` | `/auth/register/` | Pública | `register` (`10/min`) | Crea usuario de forma atómica y asigna grupo `user` (sin aviso de bienvenida: la persona está en pantalla) |
 | `POST` | `/auth/login/` | Pública | `login` (`20/min`) | Emite `access_token` RS256 en el cuerpo; el refresh token solo en la cookie `HttpOnly` `kl_refresh` (ruta `AUTH_COOKIE_PATH`, por defecto `/`; detrás de nginx puede acotarse a `/api/auth/`); expira la cookie heredada `refresh_token` (`path=/`) |
 | `POST` | `/auth/refresh/` | Pública | `refresh` (`60/min`) | Rota el refresh token **solo desde la cookie** `HttpOnly` (el cuerpo se ignora), valida `is_active`, actualiza claims RBAC y responde `access`/`access_token`. Sin cookie → 401 `refresh_missing`; token revocado o expirado → 401 y borra la cookie |
 | `POST` | `/auth/logout/` | Cookie de refresh (+ Bearer opcional) | — | Revoca el refresh token de la cookie en blacklist (si hay Bearer, valida pertenencia para evitar IDOR) y limpia cookies en `/auth/` y en la ruta heredada `/` |

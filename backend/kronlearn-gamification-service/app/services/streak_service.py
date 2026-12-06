@@ -87,7 +87,7 @@ class StreakService:
                 current += 1
             else:
                 if current >= settings.STREAK_LOSS_NOTIFY_MIN:
-                    pending.append(notifier.streak_lost(user_ref, previous_streak=current))
+                    pending.append(notifier.streak_lost(user_ref, previous_streak=current, lost_on=study_date))
                 current = 1
             if current % settings.STREAK_FREEZE_EVERY_DAYS == 0:
                 freezes = min(freezes + 1, settings.STREAK_FREEZE_MAX)

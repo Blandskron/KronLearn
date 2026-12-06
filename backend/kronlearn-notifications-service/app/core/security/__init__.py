@@ -1,14 +1,6 @@
-"""
-Exporta las dependencias de seguridad comunes para que los endpoints
-puedan importar desde app.core.security sin acoplarse a la estructura interna.
-"""
+"""Dependencias de seguridad del servicio: JWT del usuario y X-API-KEY de los servicios internos."""
 
-from .auth import get_current_user, require_admin_scope, TokenUser
+from .auth import TokenUser, get_current_user
 from .ia_keys import verify_service_api_key
 
-__all__ = [
-    "get_current_user",
-    "require_admin_scope",
-    "TokenUser",
-    "verify_service_api_key",
-]
+__all__ = ["TokenUser", "get_current_user", "verify_service_api_key"]

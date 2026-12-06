@@ -7,13 +7,16 @@
 - **Certificado con revisión:** al completar un curso de catálogo que cumple D3 se abre una revisión; el autor
   la aprueba (se emite el certificado) o la rechaza con un comentario que el estudiante ve. Si el estudiante
   mejora sus niveles tras un rechazo, la revisión vuelve a quedar pendiente.
+- **Avisos (auditoría de notifications, Ciclo 4):** abrir o reabrir una revisión avisa al autor
+  (``certificate_review_requested``); aprobar o rechazar avisa al estudiante (``certificate_review_decided``).
+  Se envían después del commit con ``app.services.notifier``.
 """
 
 import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import status
+from fastapi import BackgroundTasks, status
 from kronlearn_shared.contracts import MIN_LESSONS_FOR_CERTIFICATE, MIN_QUESTIONS_PER_LEVEL
 from kronlearn_shared.security import AuthUser
 from pydantic import ValidationError
@@ -44,6 +47,7 @@ from app.schemas.level import CourseCreateIn, LevelSeedIn, QuestionSeedIn
 from app.services.activities_sync import ActivitiesSync, catalog_activities
 from app.services.certification import issue_certificate
 from app.services.common import SOURCE_CATALOG, problem
+from app.services.notifier import deliver, review_decided, review_requested
 from app.services.question_bank import shuffle_question
 
 logger = logging.getLogger(__name__)
@@ -364,9 +368,12 @@ class CatalogEnrollmentService:
 
 class CertificateReviewService:
     @staticmethod
-    def request(db: Session, user: AuthUser, course: Course, average: float) -> CertificateReview:
-        """Abre (o reabre tras un rechazo) la revisión del certificado de un curso de catálogo. Sin commit propio
-        salvo al crearla, para que la respuesta de la corrección ya la refleje."""
+    async def request(
+        db: Session, user: AuthUser, course: Course, average: float, *, background: BackgroundTasks | None = None
+    ) -> CertificateReview:
+        """Abre (o reabre tras un rechazo) la revisión del certificado de un curso de catálogo y avisa al autor.
+        Confirma antes de responder, para que la corrección ya la refleje; una revisión ya pendiente o aprobada
+        no genera otro aviso."""
         review = CatalogRepository.review_for_course(db, course.id)
         if review and review.status in ("pending", "approved"):
             if review.status == "pending" and average != review.average_score:
@@ -391,6 +398,9 @@ class CertificateReviewService:
         review.requested_at = _now()
         db.commit()
         CERTIFICATE_REVIEWS.inc(outcome="requested")
+        catalog = CatalogRepository.get(db, review.catalog_course_id) if review.catalog_course_id else None
+        if catalog is not None and catalog.owner_ref != "erased":
+            await deliver(review_requested(review, owner_ref=catalog.owner_ref, course_title=catalog.title), background)
         return review
 
     @staticmethod
@@ -427,7 +437,9 @@ class CertificateReviewService:
         return review, catalog
 
     @classmethod
-    async def approve(cls, db: Session, user: AuthUser, review_id: str, note: str) -> CertificateReviewOut:
+    async def approve(
+        cls, db: Session, user: AuthUser, review_id: str, note: str, *, background: BackgroundTasks | None = None
+    ) -> CertificateReviewOut:
         review, catalog = cls._reviewable(db, user, review_id)
         course = CatalogRepository.course(db, review.course_id)
         if course is None:
@@ -448,10 +460,13 @@ class CertificateReviewService:
         LevelsRepository.get_or_create_course_completion(db, review.user_ref, course.id, certificate_code=code)
         db.commit()
         CERTIFICATE_REVIEWS.inc(outcome="approved")
+        await deliver(review_decided(review, course_title=catalog.title), background)
         return cls._out(review, catalog.title)
 
     @classmethod
-    def reject(cls, db: Session, user: AuthUser, review_id: str, note: str) -> CertificateReviewOut:
+    async def reject(
+        cls, db: Session, user: AuthUser, review_id: str, note: str, *, background: BackgroundTasks | None = None
+    ) -> CertificateReviewOut:
         if len(note.strip()) < 5:
             raise problem(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -465,4 +480,5 @@ class CertificateReviewService:
         review.decided_at = _now()
         db.commit()
         CERTIFICATE_REVIEWS.inc(outcome="rejected")
+        await deliver(review_decided(review, course_title=catalog.title), background)
         return cls._out(review, catalog.title)

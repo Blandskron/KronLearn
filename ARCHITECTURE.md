@@ -27,7 +27,8 @@ flowchart LR
     EVAL --> COACH["kronlearn-coaching-service (8020)"]
     LP --> GAM["kronlearn-gamification-service (8002)"]
     LP --> CERT["kronlearn-certificates-service (8008)"]
-    PROF & CURR & EVAL & CHAL["kronlearn-challenges-service (8030)"] --> NOTIF["kronlearn-notifications-service (8005)"]
+    CHAL["kronlearn-challenges-service (8030)"] & GAM & LP -->|"NotificationSendContract"| NOTIF["kronlearn-notifications-service (8005)"]
+    PROF -->|"Exportación y supresión ARCO"| NOTIF
 ```
 
 ## 3. Proveedores de Inteligencia Artificial (`LLMGateway`)

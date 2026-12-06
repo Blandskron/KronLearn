@@ -24,6 +24,7 @@ PYTHONPATH=db python db/scripts/db_manager.py export-sql
 - `0016_drop_orphan_tables`: elimina `user_course_progress` y `ai_traces`; el downgrade las recrea vacías. Antes de aplicarla en producción, respaldar ambas tablas (`pg_dump -t user_course_progress -t ai_traces`).
 - `0018_learning_paths_consistency`: **destructiva**. Elimina `rubrics` y `rubric_criteria` (la rúbrica vive en el blueprint de curriculum) y renumera niveles con orden repetido antes de crear la unicidad `(course_id, order_index)`. Respaldar antes: `pg_dump -t rubrics -t rubric_criteria -t course_levels`. El downgrade recrea las rúbricas vacías.
 - `0019_learning_paths_catalog`: no destructiva. Crea `catalog_courses`, `catalog_course_versions`, `catalog_enrollments` y `certificate_reviews` para el catálogo de instructores. El downgrade las elimina con su contenido (las copias de los estudiantes quedan en `courses`).
+- `0020_notifications_reliability`: no destructiva. Agrega `issuer`, `idempotency_key` y `read_at` a `notifications`, el índice único `(issuer, user_ref, idempotency_key)` y el índice `(user_ref, is_read, created_at)` (reemplaza a `ix_notifications_user_ref`), y acota `user_ref` a 128 caracteres (se detiene sin cambios si algún valor es más largo). El downgrade quita las columnas nuevas con su contenido.
 - `0017_level_question_integrity`: migración de datos. Rebaraja las opciones de todas las preguntas (cambia la letra correcta, no la opción correcta) y marca el origen de cada curso. Un estudiante con un cuestionario abierto durante el despliegue debe recargarlo. El downgrade no restaura el orden anterior.
 
 ### learning-paths: tareas de operación
@@ -113,6 +114,7 @@ Local, contra el stack Docker: `cd frontend/kronlearn-app && KRONLEARN_E2E_URL=h
 | Tarea | Frecuencia | Comando |
 | --- | --- | --- |
 | Retención de datos | Diaria | `DATABASE_URL=... python db/scripts/retention_manager.py` (primero con `--dry-run`) |
+| Limpieza de `user_ref` de terceros en avisos antiguos | Una vez, con aprobación humana | `pg_dump -t notifications` y luego `DATABASE_URL=... python db/scripts/retention_manager.py --scrub-notification-refs --dry-run`; sin `--dry-run` para aplicar (irreversible) |
 | Reintento de supresiones parciales | Cada hora | `curl -X POST -H "X-API-KEY: profile:<secreto>" http://profile:8001/api/v1/privacy/internal/erasure/retry?limit=50` |
 
 ## 5. Protocolo de Respuesta a Incidentes y Brechas de Privacidad (72h)
