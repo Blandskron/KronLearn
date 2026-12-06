@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from kronlearn_shared.contracts import StudyEventContract, gamification_url, profile_url
+from kronlearn_shared.contracts import StudyEventContract, gamification_url, learning_paths_url, profile_url
 from kronlearn_shared.http import InternalServiceClient, ServiceResult
 from kronlearn_shared.security import resolve_internal_api_key
 
@@ -85,13 +85,16 @@ class ServiceClients:
             logger.warning("Evento de estudio no registrado (actividad %s): %s", activity_id, res.error)
 
     @classmethod
-    async def get_levels(cls, token: str) -> ServiceResult[list[dict[str, Any]]]:
+    async def get_learning_summary(cls, token: str) -> ServiceResult[dict[str, Any]]:
+        """Conteos de learning-paths (`/levels/me/summary`); no trae el árbol de cursos."""
         settings = get_settings()
-        res = await cls._client().get_json(f"{settings.LEVELS_URL}/api/v1/levels/me", token=token, default=[])
-        items = res.data if isinstance(res.data, list) else []
+        res = await cls._client().get_json(
+            learning_paths_url(settings.LEVELS_URL, "summary_me"), token=token, default={}
+        )
+        data = res.data if isinstance(res.data, dict) else {}
         return ServiceResult(
             ok=res.ok,
-            data=items,
+            data=data,
             status_code=res.status_code,
             degraded=res.degraded,
             error=res.error,

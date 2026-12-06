@@ -1,56 +1,88 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  computed,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
+import type { EvaluacionResponse, Pregunta } from '../../cursos.api';
 
-export interface FeedbackData {
-  score: number;
-  threshold: number;
-  strengths: { area: string; detail: string }[];
-  growthAreas: { area: string; detail: string }[];
-  recommendations: { title: string; desc: string }[];
-  feedback: string;
-}
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Resultado de un intento, en pantalla (nunca en la URL). Muestra solo lo que envió learning-paths: puntaje,
+ * umbral, comentario y qué preguntas fallaron con su explicación. Al aprobar el último nivel celebra el cierre
+ * del curso y ofrece el certificado si ya existe. Diálogo modal: foco atrapado, Escape cierra y el foco vuelve
+ * al control que lo abrió.
+ */
 @Component({
   standalone: true,
   selector: 'app-feedback-modal',
-  imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './feedback-modal.component.html',
-  styleUrls: ['./feedback-modal.component.css']
+  styleUrls: ['./feedback-modal.component.css'],
+  host: {
+    '(document:keydown.escape)': 'closed.emit()',
+    '(keydown.tab)': 'trapFocus($event)',
+    '(keydown.shift.tab)': 'trapFocus($event)',
+  },
 })
-export class FeedbackModalComponent {
-  @Input() feedbackData: FeedbackData = {
-    score: 68,
-    threshold: 75,
-    strengths: [
-      { area: 'Pensamiento analítico', detail: '23% por encima del promedio del grupo' },
-      { area: 'Capacidad de síntesis', detail: 'Excelente en actividades de reflexión' },
-      { area: 'Participación activa', detail: '92% de asistencia' }
-    ],
-    growthAreas: [
-      { area: 'Aplicación práctica', detail: 'Profundizar en ejemplos concretos (+15% efectividad)' },
-      { area: 'Argumentación estructurada', detail: 'Fortalecer el uso de frameworks de análisis' }
-    ],
-    recommendations: [
-      { title: 'Sigue tu ruta', desc: 'He preparado 3 micro-actividades específicas que fortalecerán exactamente las áreas identificadas. Sigue avanzando para comenzar.' },
-      { title: 'Formato micro-learning', desc: 'Cada actividad toma 5-7 minutos. Completa las 3 y estarás listo para el siguiente nivel. El análisis predictivo indica 85% de probabilidad de éxito.' }
-    ],
-    feedback: 'Los datos muestran un progreso sólido en tu desarrollo. Has demostrado habilidades significativas que son la base para el siguiente nivel.'
-  };
+export class FeedbackModalComponent implements AfterViewInit, OnDestroy {
+  readonly result = input.required<EvaluacionResponse>();
+  readonly preguntas = input<Pregunta[]>([]);
 
   /** No se llama `close` para no chocar con el evento nativo del DOM. */
-  @Output() closed = new EventEmitter<void>();
-  @Output() startActivitiesEvent = new EventEmitter<void>();
-  @Output() goToDashboardEvent = new EventEmitter<void>();
+  readonly closed = output<void>();
+  readonly reviewLesson = output<void>();
+  readonly goToProgress = output<void>();
+  readonly continueCourse = output<void>();
+  readonly openCertificate = output<string>();
 
-  closeModal() {
-    this.closed.emit();
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
+  private readonly opener: HTMLElement | null =
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+  readonly courseCompleted = computed(() => this.result().passed && this.result().course_completed);
+  readonly title = computed(() => {
+    if (this.courseCompleted()) return '¡Completaste el curso!';
+    return this.result().passed ? 'Nivel aprobado' : 'Nivel no aprobado todavía';
+  });
+  readonly gap = computed(() => Math.max(0, Math.round((this.result().threshold - this.result().score) * 10) / 10));
+  readonly correctCount = computed(() => this.result().question_results.filter((r) => r.correct).length);
+  readonly failed = computed(() => {
+    const prompts = new Map(this.preguntas().map((p) => [String(p.id), p.pregunta]));
+    return this.result()
+      .question_results.filter((r) => !r.correct)
+      .map((r) => ({ ...r, prompt: prompts.get(r.question_id) ?? 'Pregunta del nivel' }));
+  });
+
+  ngAfterViewInit(): void {
+    this.heading()?.nativeElement.focus();
   }
 
-  onStartActivities() {
-    this.startActivitiesEvent.emit();
+  ngOnDestroy(): void {
+    if (this.opener?.isConnected) this.opener.focus();
   }
 
-  onGoToDashboard() {
-    this.goToDashboardEvent.emit();
+  trapFocus(event: Event): void {
+    const root = this.dialog()?.nativeElement;
+    if (!root || !(event instanceof KeyboardEvent)) return;
+    const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !root.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !root.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 }

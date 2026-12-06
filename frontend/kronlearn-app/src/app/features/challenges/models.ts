@@ -23,12 +23,11 @@ export interface ChallengeSendIn {
   message?: string | null;
 }
 
+/** Referencia mínima a un curso (kronlearn-shared `CourseRefContract`). */
 export interface AvailableChallengeCourse {
-  id?: string;
-  course_id?: string;
-  title?: string;
-  topic?: string;
-  [key: string]: unknown;
+  course_id: string;
+  title: string;
+  topic: string;
 }
 
 export interface AvailableChallengesOut {

@@ -40,7 +40,7 @@ export interface ProgressSummary {
   user_ref: string;
   learning_topic: string | null;
   points: number;
-  modules_completed: number;
+  courses_completed: number;
   levels_completed: number;
   activities_completed: number;
   activities_in_progress: number;

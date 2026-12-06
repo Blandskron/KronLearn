@@ -1,5 +1,173 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — learning-paths: pendientes de los Ciclos 3 y 5
+> Entregado sin ejecutar. Sin migraciones.
+
+### Regeneración de preguntas de respaldo (pendiente del Ciclo 3)
+- `POST /api/v1/levels/internal/questions/regenerate` (identidad `ops`, `QUESTION_REGEN_ALLOWED_SERVICES`) y `python -m app.scripts.regenerate_questions`: vuelven a pedir a evaluation las preguntas de los niveles de respaldo que nadie rindió ni aprobó. Los niveles ya rendidos conservan las preguntas con que se corrigieron; el curso recalcula su origen y, si deja de ser solo de plantillas, vuelve a certificar (D4). Idempotente. Métrica `question_regenerations_total{outcome}`.
+
+### Lectura de las lecciones del catálogo (límite del Ciclo 5)
+- El estudio de autoría tiene "Lectura de la lección (Markdown)" y minutos estimados por lección, con vista previa renderizada.
+- Al inscribirse, learning-paths envía a activities una lectura por lección (la del autor o sus objetivos); el estudiante la ve en el workspace como en los cursos de blueprint. Si activities falla, la inscripción sigue y `/levels/internal/sync/retry` reenvía la lectura.
+
+### Pruebas
+- learning-paths: regeneración (permisos, niveles rendidos intactos, curso que vuelve a certificar, idempotencia), lectura enviada a activities al inscribirse y reintento tras un fallo.
+- Frontend: el estudio envía la lectura y los minutos (acotados) y la vista previa la muestra; el e2e del catálogo verifica que la lectura del instructor aparece en el workspace del estudiante.
+
+## [Sin publicar] — learning-paths: Ciclo 5 de la auditoría (catálogo y autoría)
+> Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Migración `0019_learning_paths_catalog` (no destructiva). Borrar del repositorio `frontend/kronlearn-app/src/app/features/admin/course-authoring-studio.component.ts`.
+
+### learning-paths 3.1.0
+- **Catálogo con versiones:** el instructor (`AUTHORING_ROLES`) escribe un borrador libre; publicar valida el contenido (10 preguntas completas por lección, clave entre las opciones) y congela una versión inmutable. Volver a publicar crea otra versión; archivar retira el curso del catálogo; un borrador nunca publicado se puede borrar.
+- **Inscripción:** el estudiante recibe una copia propia de la versión vigente (`source=catalog`, opciones barajadas). Editar y republicar no altera su progreso ni sus intentos; quien se inscribe después recibe la versión nueva.
+- **Certificado con revisión del instructor (D1):** un curso de catálogo con 10 lecciones o más da puntos y, al completarlo con el criterio D3, abre una revisión. Aprobar emite el certificado con la identidad `levels:`; rechazar exige un comentario que el estudiante ve, y la revisión se reabre si vuelve a aprobar una lección. Los cursos de catálogo con menos lecciones son de práctica.
+- Se retira `POST /api/v1/levels/courses` (autoría propia): los cursos de autoría existentes siguen como práctica.
+- Privacidad: exportación y supresión de inscripciones y revisiones; los cursos de catálogo de un instructor suprimido se conservan con autor `erased`.
+- Métricas `catalog_publications_total{action}`, `catalog_enrollments_total` y `certificate_reviews_total{outcome}`.
+
+### kronlearn-shared 0.11.0
+- `CourseSourceLiteral` incluye `catalog`; `CertificateReviewLiteral`; `CourseTreeContract.certificate_review` y `certificate_review_note`; `EvaluateLevelResultContract.certificate_review`.
+
+### Base de datos
+- `0019_learning_paths_catalog`: `catalog_courses`, `catalog_course_versions`, `catalog_enrollments` y `certificate_reviews` (también en `models/unified_schema.py`).
+
+### Frontend
+- **Autoría** (`/autoria`, instructores y administradores): lista de cursos con estado, versión, inscritos y revisiones; estudio con varias lecciones (agregar, ordenar, eliminar), preguntas con la respuesta correcta elegida en un grupo de radios, lista de lo que falta para publicar y vista previa como la verá el estudiante (clave opcional). Se retira el antiguo "Estudio de Creación Asistida" de la consola de administración, que creaba un curso de práctica personal en lugar de publicar.
+- **Revisiones** (`/autoria/revisiones`): aprobar o rechazar (con comentario) los certificados pendientes.
+- **Catálogo** (`/cursos/catalogo`): cursos publicados con sus lecciones e "Inscribirme"; enlace desde Mis cursos.
+- El workspace, Mis cursos, Mis certificaciones y el resultado del cuestionario muestran el certificado en revisión o rechazado (con el comentario del instructor).
+
+### Pruebas
+- learning-paths: versiones y copias fijas para los inscritos, permisos entre autores, archivo y borrado, revisión del certificado (pendiente, rechazo con comentario, reapertura, fallo del emisor, aprobación sin el JWT del estudiante), privacidad y lo que falta para publicar. Las pruebas que usaban la ruta retirada crean los cursos de práctica directamente en la base.
+- db: 19 revisiones, 50 `CREATE TABLE` y rollback de `0019`. shared: contrato de revisión.
+- Frontend: estudio, revisiones, catálogo, `AuthorGuard` y mapeo; e2e "el instructor publica, el estudiante se inscribe y lo completa", aprobación de un certificado y axe en autoría, revisiones y catálogo.
+
+## [Sin publicar] — learning-paths: Ciclo 4 de la auditoría (una experiencia de aprendizaje accesible)
+> Entregado sin ejecutar: las pruebas quedan para correrse con vitest y Playwright. Solo frontend. Borrar del repositorio `frontend/kronlearn-app/src/app/features/cursos/niveles/` y `frontend/kronlearn-app/src/app/features/cursos/resultado/`.
+
+### Recorrido único
+- **Mis cursos** se rehace con el Design System: cada curso es un enlace real al workspace (un solo control por tarjeta), con avance, estado y condición (certificable, práctica o preguntas de respaldo) tal como los envía learning-paths; estados de carga, error con Reintentar y vacío con `kl-state-view`. Ya no recalcula estados en el navegador.
+- **Workspace** es la única vista de curso: abre la primera lección pendiente (o la pedida con `?nivel=` al repasar), muestra el estado de cada lección (Aprobada, En curso, Disponible, Bloqueada) y, en una bloqueada, el motivo junto al botón de evaluar, que queda deshabilitado. Al completar el curso celebra y ofrece el certificado (o explica por qué no hay).
+- Se retiran las vistas antiguas de niveles y de resultado: `/cursos/:id/niveles` redirige al workspace y `/cursos/niveles/:id/resultado` a Mis cursos. El resultado ya no viaja en la URL.
+
+### Cuestionario accesible
+- Una pregunta por pantalla como grupo de radios nativo (`fieldset` + `legend`, `role="radiogroup"`), con barra de progreso, botón Anterior y foco en cada enunciado.
+- Los errores se muestran en la vista: falta de respuesta junto a la pregunta (`role="alert"`) y fallos de envío con `kl-state-view` (Reintentar solo cuando sirve; el enfriamiento y los bloqueos se explican sin reintento). Las respuestas se conservan.
+- El resultado (aprobado, no aprobado o curso completado) se muestra en un diálogo modal con foco atrapado; Escape lo cierra y devuelve el foco. Desde ahí: continuar con el curso, repasar la lección o abrir el certificado (el código viaja como `state`, no en la URL).
+- Estilos con tokens del Design System (tema claro y oscuro); las páginas de cursos ya no anidan un segundo `<main>`.
+
+### Pruebas
+- vitest: cuestionario (radios, progreso, error, volver atrás, aprobado, curso completado, reintento), workspace (lección inicial, bloqueo con motivo, `?nivel=`, cierre del curso) y Mis cursos (enlaces, error y vacío).
+- Playwright: recorrido completo con teclado de la lista al certificado, trampa de foco del diálogo y axe sin violaciones serias en lista, workspace, cuestionario y resultado (tema claro y oscuro). Los e2e existentes usan los radios y el botón "Enviar respuestas".
+
+## [Sin publicar] — learning-paths: Ciclo 3 de la auditoría (banco de preguntas real)
+> Entregado sin ejecutar: las pruebas quedan para correrse en Docker y CI. Sin migraciones. Borrar del repositorio la carpeta `frontend/kronlearn-app/src/app/features/evaluation/generate-level/`.
+
+### learning-paths
+- **Preguntas escritas por evaluation:** al materializar, cada nivel pide 10 preguntas sobre su título y objetivos (concurrencia limitada, tiempo por petición y presupuesto total). Solo se aceptan preguntas de 4 opciones que cumplen el contrato, y se barajan.
+- **Respaldo marcado (D4):** lo que falta se completa con plantillas; cada nivel queda `llm`, `mixed` o `template` y el curso expone `question_source`. Un curso solo de plantillas es de práctica (sin puntos ni certificado) y la corrección lo explica.
+- **Materialización concurrente:** si dos peticiones crean el mismo curso, la segunda devuelve el de la primera.
+- Métrica `kronlearn_learning_paths_level_questions_total{source}`; configuración `QUESTION_GENERATION_*`.
+
+### evaluation
+- `POST /api/v1/evaluation/generate-level` (JWT, público) se reemplaza por `POST /api/v1/evaluation/internal/questions/generate`, solo para el servicio `levels`.
+- Sin modelo, o al vencer `QUESTION_GENERATION_TIMEOUT_SECONDS`, responde `source=fallback` sin preguntas; se retiran las plantillas genéricas que marcaban siempre la primera opción como correcta. Las preguntas repetidas se descartan.
+
+### kronlearn-shared 0.10.0
+- `contracts.evaluation`: `QuestionGenerationRequestContract`, `GeneratedQuestionContract`, `QuestionGenerationResultContract`, `EVALUATION_ENDPOINTS`, `evaluation_url`.
+- `CourseTreeContract.question_source` (opcional).
+
+### Frontend
+- Se retira la página suelta "Generar Nivel" (sus preguntas no se guardaban en ningún curso); `/evaluation/generate-level` redirige a Mis cursos.
+- Mis certificaciones distingue los cursos de práctica por preguntas de respaldo.
+
+### Pruebas
+- learning-paths: preguntas de evaluation con la clave `levels:` y sin datos del estudiante, curso solo de plantillas no certificable, niveles mixtos, presupuesto de tiempo agotado y conversión de preguntas.
+- evaluation: ruta interna (401, 403, 404 de la antigua) y deduplicado. shared: validación del contrato. Frontend: mapeo, Mis certificaciones y e2e del Ciclo 3.
+
+## [Sin publicar] — learning-paths: Ciclo 2 de la auditoría (datos, consistencia y resiliencia)
+> Entregado sin ejecutar: las pruebas quedan para correrse en Docker y CI. **Requiere aprobación humana** para la migración `0018_learning_paths_consistency` (borra `rubrics` y `rubric_criteria`). Después de aplicarla, ejecutar una vez `python -m app.scripts.complete_courses` en levels.
+
+### Datos (migración `0018`)
+- `course_levels`: renumera los órdenes repetidos y crea la unicidad `(course_id, order_index)`.
+- `user_level_progress.status`: vocabulario cerrado `in_progress`/`passed` con restricción CHECK.
+- Nueva tabla `level_attempts` (historial de intentos): enfriamiento compartido entre réplicas y exportación y supresión ARCO.
+- `courses.sync_status` (`synced`, `pending`, `failed`).
+- Se retiran `rubrics`, `rubric_criteria` y la clave foránea de `course_levels.rubric_id`: la rúbrica vive en el blueprint de curriculum y evaluation la recibe en cada petición; learning-paths deja de escribir SQL directo en tablas ajenas.
+
+### learning-paths
+- **Lecturas sin escrituras:** `GET /levels/me` y `GET /levels/{id}/questions` ya no completan cursos ni preguntas. El completado ocurre al materializar; `app/scripts/complete_courses.py` deja al día los cursos antiguos una vez.
+- **Identidad del curso:** `POST /levels/courses/materialize` recibe solo `{course_id}`, pide el blueprint a curriculum con el JWT del estudiante y crea el curso con el mismo id. Es idempotente (201 al crear, 200 si ya existía) y el navegador ya no puede alterar el blueprint.
+- **Sincronización con activities:** usa los contratos `ActivityBatchSyncIn`/`GlossaryBatchSyncIn`, el cliente interno con reintentos y deja el payload pendiente y `sync_status` hasta confirmarse; `POST /levels/internal/sync/retry` (clave `ops:`) reenvía los fallidos.
+- **Certificados** por el cliente interno con `CertificateCreateContract` y reintentos (la emisión es idempotente).
+- **Arquitectura:** `levels_service.py` (819 líneas) se divide en `course_builder`, `question_bank`, `activities_sync`, `evaluation` y `progress`.
+
+### kronlearn-shared 0.9.0 (sin cambio de versión)
+- `CURRICULUM_ENDPOINTS` + `curriculum_url` (ruta del blueprint de un curso del estudiante).
+
+### Frontend
+- El generador de cursos envía solo `{course_id}` al activar el curso.
+
+### Pruebas
+- learning-paths: materialización por id (idempotente, sin blueprint del cliente, 404), sincronización fallida y reintento por `ops`, lecturas sin escrituras y completado único, certificación con historial de intentos exportado.
+- db: renumerado, estado cerrado y unicidad de `0018`. curriculum: contrato del proveedor de `course_me`. Frontend: el generador envía solo el id.
+
+## [Sin publicar] — learning-paths: Ciclo 1 de la auditoría (contratos y plataforma)
+> Entregado sin ejecutar: las pruebas quedan para correrse en Docker y CI. Sin migraciones. Requiere reconstruir todas las imágenes (`kronlearn-shared` 0.9.0) y que `INTERNAL_API_KEYS` incluya `levels:` y `curriculum:`.
+
+### kronlearn-shared 0.9.0
+- Contrato `learning_paths`: árbol de cursos con un estado único por nivel, resumen de progreso, referencia mínima de curso, resultado de evaluación, aprobación interna y `LEARNING_PATHS_ENDPOINTS` + `learning_paths_url`.
+- `AvailableChallengesContract.courses` pasa de diccionarios libres a `CourseRefContract`.
+
+### learning-paths 3.0.0
+- `GET /levels/me` devuelve `CourseTreeContract` con `state`, mejor puntaje, origen, si certifica, `completed_at` y `certificate_code`.
+- Nuevo `GET /levels/me/summary` (solo conteos, sin escrituras).
+- `POST /levels/internal/levels/{level_id}/approve` reemplaza a `generate-next`: solo `curriculum`, valida que el nivel sea del estudiante, es idempotente, no otorga puntos y registra servicio y revisor.
+- Se retiran `GET /certificaciones` y la aceptación de `IA_LEVELS_TOKEN` e `IA_CURRICULUM_TOKEN`; la sincronización con activities firma con `levels:`.
+- Plataforma: `ErrorResponse` compartido, `APP_ENV`, `/docs` oculto en producción y `/metrics` (cursos, intentos, enfriamientos, certificados y aprobaciones).
+
+### Consumidores
+- **curriculum:** aprueba con la ruta registrada, su clave `curriculum:` y el revisor.
+- **activities:** el resumen de progreso usa `/levels/me/summary`; `modules_completed` (que repetía los niveles) pasa a `courses_completed`.
+- **challenges:** devuelve solo `course_id`, `title` y `topic` de cada curso.
+- **Frontend:** `CursosApi` lee `/levels/me` y deriva el modelo de vista; Mis certificaciones abre el diploma por `certificate_code` (ya no empareja por título) y distingue cursos de práctica; los retos usan la referencia mínima.
+- **nginx y compose:** se quita la regla de `generate-next` (la nueva ruta cae en `/internal/`); levels recibe `APP_ENV` y `METRICS_TOKEN` y deja `IA_LEVELS_TOKEN`.
+
+### Pruebas
+- shared: registro y validación de los contratos nuevos.
+- learning-paths: árbol con estado, resumen, retiro de rutas, aprobación interna (sin clave, otro servicio, otro estudiante, idempotencia, métricas) y contrato del proveedor.
+- curriculum (ruta, clave y revisor), activities (resumen) y challenges (referencia mínima).
+- Frontend: `CursosApi`, Mis certificaciones y workspace con el contrato; Playwright de Mis certificaciones sin `/certificaciones`.
+
+## [Sin publicar] — learning-paths: Ciclo 0 de la auditoría (integridad de certificados)
+> Entregado sin ejecutar: las pruebas quedan para correrse en Docker y CI. La migración `0017` es de datos (no destructiva) y conviene aplicarla en una ventana tranquila.
+
+### Decisiones aplicadas (valores por defecto de la auditoría)
+- **D1:** solo instructores y administradores crean cursos; esos cursos son de práctica (sin puntos ni certificado) hasta el catálogo del Ciclo 5. Solo los cursos materializados desde un blueprint certifican.
+- **D2:** 3 intentos por hora y nivel (`LEVEL_ATTEMPTS_PER_HOUR`).
+- **D3:** certificado con 10 lecciones de 10 preguntas, todas aprobadas y promedio ≥ 70 % (`CERTIFICATE_MIN_AVERAGE`), sin la "aprobación de rúbrica" que evaluaba un texto redactado por el servicio.
+- **D4:** las preguntas de plantilla se conservan como respaldo, ahora con opciones barajadas.
+
+### learning-paths
+- `POST /levels/courses` exige rol (`AUTHORING_ROLES`), valida que la clave exista entre las opciones y que `order_index` no se repita, y marca el curso como `authoring`.
+- Las opciones se barajan al crear cada pregunta; la migración `0017` rebaraja las existentes y marca el origen de cada curso.
+- `GET /levels/{id}/questions` ya no envía la pista; `POST /levels/evaluate` devuelve `question_results` (acierto y explicación, sin la letra) y `certifiable`, rechaza respuestas a preguntas de otro nivel (422) y aplica enfriamiento (429 `attempt_cooldown` con `Retry-After`).
+- Errores con código (`level_locked`, `level_forbidden`, `level_not_found`, `duplicate_answer`, `unknown_question`, `empty_blueprint`).
+- La materialización guarda los `learning_outcomes` y el `course_id` del blueprint.
+
+### Frontend
+- El modal de reprobación muestra solo datos del servidor: puntaje, umbral, comentario y las preguntas falladas con su explicación. Se eliminan fortalezas, porcentajes y probabilidades inventados, y deja de guardarse `last_evaluation`. Es un diálogo accesible (foco, Escape, `aria-modal`).
+- Sin botón de pista antes de responder; errores de carga y envío visibles con el mensaje del servidor (nivel bloqueado, enfriamiento).
+- Corrige un error del ciclo anterior: `PreguntasPage` aún declaraba `ProfileApi` en `providers` sin importarlo.
+
+### Pruebas
+- learning-paths: autoría restringida y cursos de práctica sin premios, claves barajadas y origen, certificación con criterio objetivo, enfriamiento, errores con código y respuestas ajenas.
+- db: migración `0017` (clave conservada, letras variadas, origen marcado).
+- Frontend: cuestionario sin pista, resultado honesto, nivel bloqueado y enfriamiento; Playwright `e2e/learning-paths-integrity.spec.ts`.
+
+### Pendiente para revisión humana
+- Informe de certificados emitidos desde cursos de autoría en el `RUNBOOK`, para decidir si se revocan.
+
 ## [Sin publicar] — learner-profile 3.0.0 (auditoría: ciclos 0–4)
 > Entregado sin ejecutar: las pruebas nuevas quedan para correrse en Docker y CI. **Requiere aprobación humana** para aplicar la migración `0015_profile_status_outbox` en producción (borra los eventos `profile.*` del outbox).
 

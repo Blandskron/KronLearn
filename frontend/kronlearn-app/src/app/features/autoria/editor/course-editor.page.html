@@ -1,0 +1,244 @@
+<section class="kl-editor" aria-labelledby="kl-editor-title">
+  @if (loading()) {
+    <kl-state-view state="loading" />
+  } @else if (loadError()) {
+    <kl-state-view state="error" title="No pudimos abrir el curso" [message]="loadError()!" (retry)="load()" />
+  } @else if (course(); as c) {
+    <header class="kl-editor__header">
+      <div>
+        <a routerLink="/autoria" class="kl-editor__back">Volver a mis cursos</a>
+        <h1 id="kl-editor-title">{{ draft.title || 'Curso sin título' }}</h1>
+        <div class="kl-editor__badges">
+          <kl-badge [tone]="c.status === 'published' ? 'emerald' : c.status === 'archived' ? 'gold' : 'neutral'">
+            {{ c.status === 'published' ? 'Publicado' : c.status === 'archived' ? 'Archivado' : 'Borrador' }}
+          </kl-badge>
+          @if (c.published_version) { <kl-badge tone="indigo">Versión {{ c.published_version }}</kl-badge> }
+          @if (dirty()) {
+            <kl-badge tone="violet">Cambios sin guardar</kl-badge>
+          } @else if (c.has_unpublished_changes) {
+            <kl-badge tone="violet">Cambios sin publicar</kl-badge>
+          }
+        </div>
+        <p class="kl-editor__meta">
+          {{ c.enrollments_total }} {{ c.enrollments_total === 1 ? 'inscrito' : 'inscritos' }}
+          @if (c.pending_reviews) { · <a routerLink="/autoria/revisiones">{{ c.pending_reviews }} certificados por revisar</a> }
+        </p>
+      </div>
+      <div class="kl-editor__actions">
+        <button type="button" class="btn btn-secondary" [disabled]="!!busy()" (click)="save()">
+          {{ busy() === 'save' ? 'Guardando…' : 'Guardar borrador' }}
+        </button>
+        <button type="button" class="btn btn-secondary" [attr.aria-pressed]="preview()" (click)="preview.set(!preview())">
+          {{ preview() ? 'Volver a editar' : 'Vista previa' }}
+        </button>
+        <button type="button" class="btn btn-primary" [disabled]="!!busy()" (click)="publish()">
+          {{ busy() === 'publish' ? 'Publicando…' : c.published_version ? 'Publicar nueva versión' : 'Publicar' }}
+        </button>
+        @if (c.status === 'published') {
+          @if (confirmArchive()) {
+            <span role="alert" class="kl-editor__confirm">Archivar retira el curso del catálogo.</span>
+            <button type="button" class="btn btn-primary" (click)="archive()">Sí, archivar</button>
+            <button type="button" class="btn btn-secondary" (click)="confirmArchive.set(false)">Cancelar</button>
+          } @else {
+            <button type="button" class="btn btn-secondary" [disabled]="!!busy()" (click)="confirmArchive.set(true)">Archivar</button>
+          }
+        }
+      </div>
+    </header>
+
+    <p class="sr-only" role="status" aria-live="polite">{{ notice() }}</p>
+    @if (notice()) {
+      <p class="kl-editor__notice" aria-hidden="true">{{ notice() }}</p>
+    }
+    @if (actionError()) {
+      <p class="kl-editor__error" role="alert">{{ actionError() }}</p>
+    }
+
+    <section class="kl-editor__issues" aria-labelledby="kl-issues-title">
+      <h2 id="kl-issues-title">
+        @if (dirty()) {
+          Guarda el borrador para revisar qué falta para publicar
+        } @else if (issues().length) {
+          Falta para publicar ({{ issues().length }})
+        } @else {
+          Listo para publicar
+        }
+      </h2>
+      @if (!dirty() && issues().length) {
+        <ul>
+          @for (issue of issues(); track $index) { <li>{{ issue }}</li> }
+        </ul>
+      }
+      <p class="kl-editor__hint">
+        Cada lección necesita al menos {{ minPreguntas }} preguntas. Con {{ minLecciones }} lecciones o más, el curso
+        da certificado a quien lo apruebe, después de tu revisión.
+        @if (!dirty()) {
+          {{ c.certifiable_when_published ? 'Este curso será certificable.' : 'Con menos lecciones será un curso de práctica.' }}
+        }
+      </p>
+    </section>
+
+    @if (!preview()) {
+      <section class="kl-editor__course" aria-labelledby="kl-course-data">
+        <h2 id="kl-course-data">Datos del curso</h2>
+        <div class="kl-editor__grid">
+          <label for="course-topic">Tema</label>
+          <input id="course-topic" [(ngModel)]="draft.topic" (ngModelChange)="touch()" maxlength="255" />
+          <label for="course-title">Título</label>
+          <input id="course-title" [(ngModel)]="draft.title" (ngModelChange)="touch()" maxlength="255" />
+          <label for="course-description">Descripción</label>
+          <textarea id="course-description" rows="3" [(ngModel)]="draft.description" (ngModelChange)="touch()" maxlength="4000"></textarea>
+        </div>
+      </section>
+    }
+
+    <div class="kl-editor__body">
+      <nav class="kl-editor__levels" aria-label="Lecciones del curso">
+        <h2>Lecciones</h2>
+        <ol>
+          @for (lvl of draft.levels; track $index; let li = $index) {
+            <li>
+              <button
+                type="button"
+                class="kl-editor__level"
+                [class.is-active]="selected() === li"
+                [attr.aria-current]="selected() === li ? 'step' : null"
+                (click)="selectLevel(li)"
+              >
+                <span>{{ li + 1 }}. {{ lvl.title || 'Lección sin título' }}</span>
+                <span class="kl-editor__level-count" [class.is-short]="lvl.questions.length < minPreguntas">
+                  {{ lvl.questions.length }}/{{ minPreguntas }} preguntas
+                </span>
+              </button>
+            </li>
+          }
+        </ol>
+        @if (!preview()) {
+          <button type="button" class="btn btn-secondary" (click)="addLevel()">Agregar lección</button>
+        }
+      </nav>
+
+      @if (level(); as lvl) {
+        @if (!preview()) {
+          <section class="kl-editor__level-edit" aria-labelledby="kl-level-title">
+            <header class="kl-editor__level-head">
+              <h2 id="kl-level-title">Lección {{ selected() + 1 }}</h2>
+              <div class="kl-editor__actions">
+                <button type="button" class="btn btn-secondary" [disabled]="selected() === 0" (click)="moveLevel(selected(), -1)">Subir</button>
+                <button type="button" class="btn btn-secondary" [disabled]="selected() === draft.levels.length - 1" (click)="moveLevel(selected(), 1)">Bajar</button>
+                <button type="button" class="btn btn-secondary" (click)="removeLevel(selected())">Eliminar lección</button>
+              </div>
+            </header>
+            <div class="kl-editor__grid">
+              <label for="level-title">Título de la lección</label>
+              <input id="level-title" [(ngModel)]="lvl.title" (ngModelChange)="touch()" maxlength="255" />
+              <label for="level-objectives">Objetivos (uno por línea)</label>
+              <textarea id="level-objectives" rows="3" [ngModel]="objectives(lvl)" (ngModelChange)="setObjectives(lvl, $event)"></textarea>
+              <label for="level-threshold">Puntaje para aprobar (%)</label>
+              <input id="level-threshold" type="number" min="0" max="100" [(ngModel)]="lvl.passing_threshold" (ngModelChange)="touch()" />
+              <label for="level-minutes">Minutos de lectura estimados</label>
+              <input id="level-minutes" type="number" min="1" max="600" [(ngModel)]="lvl.estimated_minutes" (ngModelChange)="touch()" />
+            </div>
+            <label class="kl-editor__content-label" for="level-content">Lectura de la lección (Markdown)</label>
+            <p id="level-content-hint" class="kl-editor__hint">
+              Es lo que el estudiante lee en el curso antes de la evaluación. Si la dejas vacía, verá los objetivos.
+            </p>
+            <textarea
+              id="level-content"
+              class="kl-editor__content"
+              rows="10"
+              maxlength="20000"
+              aria-describedby="level-content-hint"
+              [(ngModel)]="lvl.content_markdown"
+              (ngModelChange)="touch()"
+            ></textarea>
+
+            <h3>Preguntas ({{ lvl.questions.length }})</h3>
+            <ol class="kl-editor__questions">
+              @for (q of lvl.questions; track $index; let qi = $index) {
+                <li>
+                  <fieldset class="kl-editor__question">
+                    <legend>Pregunta {{ qi + 1 }}</legend>
+                    <label [for]="'q-prompt-' + qi">Enunciado</label>
+                    <textarea [id]="'q-prompt-' + qi" rows="2" [(ngModel)]="q.prompt" (ngModelChange)="touch()" maxlength="1000"></textarea>
+                    <div class="kl-editor__options">
+                      @for (letra of letras; track letra) {
+                        <label [for]="'q-' + qi + '-opt-' + letra">Opción {{ letra }}</label>
+                        <input [id]="'q-' + qi + '-opt-' + letra" [(ngModel)]="q.options[letra]" (ngModelChange)="touch()" maxlength="500" />
+                      }
+                    </div>
+                    <fieldset class="kl-editor__key">
+                      <legend>Respuesta correcta</legend>
+                      @for (letra of letras; track letra) {
+                        <label>
+                          <input
+                            type="radio"
+                            [name]="'key-' + selected() + '-' + qi"
+                            [value]="letra"
+                            [checked]="q.correct_option === letra"
+                            (change)="setKey(q, letra)"
+                          />
+                          {{ letra }}
+                        </label>
+                      }
+                    </fieldset>
+                    <label [for]="'q-expl-' + qi">Explicación (se muestra a quien falle)</label>
+                    <textarea [id]="'q-expl-' + qi" rows="2" [(ngModel)]="q.explanation" (ngModelChange)="touch()" maxlength="2000"></textarea>
+                    <button type="button" class="btn btn-secondary" (click)="removeQuestion(lvl, qi)">
+                      Eliminar pregunta {{ qi + 1 }}
+                    </button>
+                  </fieldset>
+                </li>
+              }
+            </ol>
+            <button type="button" class="btn btn-secondary" (click)="addQuestion(lvl)">Agregar pregunta</button>
+          </section>
+        } @else {
+          <section class="kl-editor__preview" aria-labelledby="kl-preview-title">
+            <header class="kl-editor__level-head">
+              <h2 id="kl-preview-title">Vista previa · Lección {{ selected() + 1 }}: {{ lvl.title || 'Lección sin título' }}</h2>
+              <label class="kl-editor__toggle">
+                <input type="checkbox" [checked]="showKey()" (change)="showKey.set(!showKey())" />
+                Mostrar respuestas correctas
+              </label>
+            </header>
+            <p class="kl-editor__hint">Así la verá un estudiante (sin la clave). Se aprueba con {{ lvl.passing_threshold }} %.</p>
+            <div class="kl-editor__reading">
+              @if (lvl.content_markdown.trim()) {
+                <kl-lesson-renderer [markdown]="lvl.content_markdown" />
+              } @else {
+                <p class="kl-editor__hint">Sin lectura propia: el estudiante verá estos objetivos.</p>
+                @if (lvl.learning_objectives.length) {
+                  <ul>
+                    @for (o of lvl.learning_objectives; track $index) { <li>{{ o }}</li> }
+                  </ul>
+                }
+              }
+            </div>
+            <ol class="kl-editor__questions">
+              @for (q of lvl.questions; track $index; let qi = $index) {
+                <li>
+                  <fieldset class="kl-editor__question">
+                    <legend>{{ q.prompt || 'Pregunta sin enunciado' }}</legend>
+                    @for (op of previewOptions(q); track op.letra) {
+                      <label class="kl-editor__preview-option" [class.is-key]="showKey() && q.correct_option === op.letra">
+                        <input type="radio" [name]="'preview-' + qi" disabled />
+                        {{ op.texto }}
+                        @if (showKey() && q.correct_option === op.letra) { <strong> · correcta</strong> }
+                      </label>
+                    }
+                    @if (showKey() && q.explanation) {
+                      <p class="kl-editor__hint">{{ q.explanation }}</p>
+                    }
+                  </fieldset>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+      } @else {
+        <kl-state-view state="empty" title="El curso no tiene lecciones" message="Agrega la primera lección para empezar." />
+      }
+    </div>
+  }
+</section>

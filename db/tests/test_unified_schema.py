@@ -15,8 +15,6 @@ from models.unified_schema import (
     CourseModuleRecord,
     CourseRecord,
     LearnerProfileRecord,
-    RubricCriterionRecord,
-    RubricRecord,
     UnifiedBase,
 )
 
@@ -31,8 +29,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 16
-    assert revs[0].revision == "0016_drop_orphan_tables"
+    assert len(revs) == 19
+    assert revs[0].revision == "0019_learning_paths_catalog"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -67,6 +65,29 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     assert "status" in {c["name"] for c in inspect(engine).get_columns("learner_profiles")}
     assert not ({"ai_traces", "user_course_progress"} & tables_after_up)
+
+    assert "level_attempts" in tables_after_up and not ({"rubrics", "rubric_criteria"} & tables_after_up)
+    assert "sync_status" in {c["name"] for c in inspect(engine).get_columns("courses")}
+
+    catalog_tables = {"catalog_courses", "catalog_course_versions", "catalog_enrollments", "certificate_reviews"}
+    assert catalog_tables <= tables_after_up
+    review_indexes = {idx["name"] for idx in inspect(engine).get_indexes("certificate_reviews")}
+    assert "ix_certificate_reviews_catalog_status" in review_indexes
+
+    # Rollback de 0019: retira el catálogo sin tocar los cursos
+    command.downgrade(cfg, "-1")
+    tables_after_0019_down = set(inspect(engine).get_table_names())
+    assert not (catalog_tables & tables_after_0019_down) and "courses" in tables_after_0019_down
+
+    # Rollback de 0018: recrea las rúbricas vacías y quita intentos y estado de sincronización
+    command.downgrade(cfg, "-1")
+    tables_after_0018_down = set(inspect(engine).get_table_names())
+    assert {"rubrics", "rubric_criteria"} <= tables_after_0018_down and "level_attempts" not in tables_after_0018_down
+    assert "sync_status" not in {c["name"] for c in inspect(engine).get_columns("courses")}
+
+    # Rollback de 0017: migración de datos sin cambios de esquema
+    command.downgrade(cfg, "-1")
+    assert "level_questions" in set(inspect(engine).get_table_names())
 
     # Rollback de 0016: recrea las tablas retiradas, vacías
     command.downgrade(cfg, "-1")
@@ -120,8 +141,6 @@ def test_unified_schema_create_and_roundtrip():
         "course_modules",
         "course_levels",
         "course_activities",
-        "rubrics",
-        "rubric_criteria",
         "glossary_terms",
         "user_activity_progress",
         "evaluations",
@@ -166,15 +185,6 @@ def test_unified_schema_create_and_roundtrip():
             target_topic="Inteligencia Artificial",
             profile_payload={"goals": ["Redes neuronales"]},
         )
-        rubric = RubricRecord(title="Rúbrica IA", passing_threshold=75.0)
-        rubric.criteria.append(
-            RubricCriterionRecord(
-                name="Claridad",
-                description="Explica backpropagation",
-                weight=1.0,
-                levels_spec=[{"label": "Logrado", "score": 90}],
-            )
-        )
         course = CourseRecord(
             user_ref="user-1",
             profile=profile,
@@ -185,7 +195,7 @@ def test_unified_schema_create_and_roundtrip():
             generation_metadata={"provider": "ollama", "model": "qwen2.5:7b"},
         )
         module = CourseModuleRecord(order_index=1, title="Módulo 1", description="Bases")
-        level = CourseLevelRecord(order_index=1, title="Nivel 1", rubric_id=rubric.id)
+        level = CourseLevelRecord(order_index=1, title="Nivel 1", rubric_id="rub-ia-1")
         level.activities.append(
             CourseActivityRecord(
                 title="Ejercicio de gradiente",
@@ -196,7 +206,7 @@ def test_unified_schema_create_and_roundtrip():
         module.levels.append(level)
         course.modules.append(module)
 
-        session.add_all([provider_cfg, profile, rubric, course])
+        session.add_all([provider_cfg, profile, course])
         session.commit()
 
         saved = session.query(CourseRecord).filter_by(user_ref="user-1").one()
@@ -411,9 +421,104 @@ def test_offline_sql_export_covers_every_migration(monkeypatch):
     assert "ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS evaluations_course_id_fkey" in up
     assert "CREATE INDEX IF NOT EXISTS ix_evaluations_course_id" in up
     assert "CREATE TABLE points_award_rejections" in up
-    assert up.count("CREATE TABLE ") == 45  # 44 tablas + alembic_version
+    assert up.count("CREATE TABLE ") == 50  # 49 tablas creadas en la historia + alembic_version
+    assert "CREATE TABLE catalog_course_versions" in up and "CREATE TABLE certificate_reviews" in up
+    assert "CREATE TABLE level_attempts" in up and "DROP TABLE rubric_criteria" in up
     assert "UPDATE learner_profiles SET status = 'diagnosed'" in up
 
     down = run("downgrade", "head:base")
     assert "DROP TABLE points_award_rejections" in down
     assert "DROP TABLE learner_profiles" in down
+
+
+def test_0017_reshuffles_question_keys_and_marks_course_source(tmp_path, monkeypatch):
+    """0017 conserva la opción correcta de cada pregunta (cambia su letra) y marca el origen de los cursos."""
+    db_file = tmp_path / "integrity.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    db_root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(db_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(db_root / "alembic"))
+    command.upgrade(cfg, "0016_drop_orphan_tables")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    now = "2026-12-05 00:00:00"
+    with engine.begin() as conn:
+        for course_id, rubric in (("c-bp", "rub-1"), ("c-own", None)):
+            conn.exec_driver_sql(
+                "INSERT INTO courses (id, user_ref, topic, title, description, learning_outcomes, is_catalog_seed,"
+                " status, generation_metadata, created_at) VALUES (?, 'u-1', 'SQL', 'Curso', '', '[]', 0, 'active', '{}', ?)",
+                (course_id, now),
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO course_levels (id, course_id, order_index, title, learning_objectives, passing_threshold,"
+                " rubric_id) VALUES (?, ?, 1, 'Nivel', '[]', 70.0, ?)",
+                (f"l-{course_id}", course_id, rubric),
+            )
+        for i in range(40):
+            conn.exec_driver_sql(
+                "INSERT INTO level_questions (id, level_id, prompt, options, correct_option, explanation)"
+                " VALUES (?, 'l-c-bp', 'P', ?, 'A', '')",
+                (f"q-{i}", '{"A": "correcta", "B": "b", "C": "c", "D": "d"}'),
+            )
+
+    command.upgrade(cfg, "0017_level_question_integrity")
+
+    import json
+
+    with engine.connect() as conn:
+        rows = conn.exec_driver_sql("SELECT options, correct_option FROM level_questions").all()
+        assert all(json.loads(options)[correct] == "correcta" for options, correct in rows)
+        assert len({correct for _, correct in rows}) > 1  # la clave deja de ser siempre "A"
+        sources = dict(conn.exec_driver_sql("SELECT id, generation_metadata FROM courses").all())
+        assert json.loads(sources["c-bp"])["source"] == "blueprint"
+        assert json.loads(sources["c-own"])["source"] == "authoring"
+
+
+def test_0018_renumbers_duplicates_and_closes_progress_status(tmp_path, monkeypatch):
+    """0018 renumera órdenes repetidos antes de la unicidad y deja el estado de progreso en in_progress/passed."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    db_file = tmp_path / "consistency.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    db_root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(db_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(db_root / "alembic"))
+    command.upgrade(cfg, "0017_level_question_integrity")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    now = "2026-12-05 00:00:00"
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO courses (id, user_ref, topic, title, description, learning_outcomes, is_catalog_seed, status,"
+            " generation_metadata, created_at) VALUES ('c1', 'u-1', 'SQL', 'Curso', '', '[]', 0, 'active', '{}', ?)",
+            (now,),
+        )
+        for level_id, order in (("l-a", 1), ("l-b", 2), ("l-c", 2), ("l-d", 3)):
+            conn.exec_driver_sql(
+                "INSERT INTO course_levels (id, course_id, order_index, title, learning_objectives, passing_threshold)"
+                " VALUES (?, 'c1', ?, 'Nivel', '[]', 70.0)",
+                (level_id, order),
+            )
+        for level_id, status, passed in (("l-a", "completed", 1), ("l-b", "in_progress", 0)):
+            conn.exec_driver_sql(
+                "INSERT INTO user_level_progress (id, user_ref, course_id, level_id, status, score, passed, feedback,"
+                " updated_at) VALUES (?, 'u-1', 'c1', ?, ?, 90.0, ?, '', ?)",
+                (f"p-{level_id}", level_id, status, passed, now),
+            )
+
+    command.upgrade(cfg, "0018_learning_paths_consistency")
+
+    with engine.connect() as conn:
+        orders = dict(conn.exec_driver_sql("SELECT id, order_index FROM course_levels ORDER BY id").all())
+        assert orders == {"l-a": 1, "l-b": 2, "l-c": 3, "l-d": 4}
+        statuses = dict(conn.exec_driver_sql("SELECT level_id, status FROM user_level_progress").all())
+        assert statuses == {"l-a": "passed", "l-b": "in_progress"}
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE user_level_progress SET status = 'completed' WHERE level_id = 'l-a'")
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO course_levels (id, course_id, order_index, title, learning_objectives, passing_threshold)"
+            " VALUES ('l-e', 'c1', 4, 'Duplicado', '[]', 70.0)"
+        )
+

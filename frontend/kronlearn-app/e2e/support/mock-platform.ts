@@ -74,6 +74,18 @@ export class FakeGamification {
   }
 }
 
+/** Árbol de learning-paths (`CourseTreeContract` 1.0.0) que usan lista de cursos, workspace y dashboard. */
+export const LEARNING_PATHS_TREE = [
+  {
+    schema_version: '1.0.0', course_id: 'c1', topic: 'Python', title: 'Python desde cero', description: 'Variables y bucles',
+    source: 'blueprint', certifiable: true, completed: false, completed_at: null, certificate_code: null,
+    levels: [
+      { id: 'lvl-1', order_index: 1, title: 'Variables', passing_threshold: 70, state: 'available', best_score: null },
+      { id: 'lvl-2', order_index: 2, title: 'Bucles', passing_threshold: 70, state: 'locked', best_score: null },
+    ],
+  },
+];
+
 export function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({
     status,
@@ -189,6 +201,10 @@ export async function mockPlatform(page: Page, game: FakeGamification, opts: { r
         updated_at: '2026-12-05T00:00:00Z',
       });
     }
+    if (path === '/api/v1/levels/me') return json(route, LEARNING_PATHS_TREE);
+    if (path === '/api/v1/levels/me/summary') {
+      return json(route, { schema_version: '1.0.0', user_ref: USER, courses_total: 1, courses_completed: 0, levels_total: 2, levels_passed: 1, certificates: 0 });
+    }
     if (path === '/api/v1/levels/lvl-1/questions') {
       return json(route, [
         { id: 'q1', level_id: 'lvl-1', prompt: '¿Qué imprime print(1 + 1)?', options: { A: '2', B: '11', C: 'Error', D: '1' } },
@@ -205,6 +221,8 @@ export async function mockPlatform(page: Page, game: FakeGamification, opts: { r
         course_completed: false,
         feedback: '¡Nivel superado!',
         certificate_code: null,
+        certifiable: true,
+        question_results: [{ question_id: 'q1', correct: true, explanation: '' }],
       });
     }
     if (path === '/api/v1/privacy/notice') {

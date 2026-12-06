@@ -1,10 +1,12 @@
 """Rutas REST v1 para Motor de Evaluación (Evaluación y Seguimiento)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from kronlearn_shared.contracts import QuestionGenerationRequestContract, QuestionGenerationResultContract
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.security import AuthUser, get_current_user, verify_internal_api_key
+from app.core.config import get_settings
+from app.core.security import AuthUser, get_current_user, require_service, verify_internal_api_key
 from app.db.session import get_db
 from app.repositories.evaluation_repo import EvaluationRepository
 from app.schemas.evaluation import (
@@ -12,8 +14,6 @@ from app.schemas.evaluation import (
     AppealResolveRequest,
     EvaluateRubricRequest,
     EvaluationAndAdaptationSignal,
-    GenerateLevelRequest,
-    GenerateLevelResponse,
     PeerReviewOut,
 )
 from app.services.ai_evaluator import EvaluationAIService
@@ -41,11 +41,12 @@ async def evaluate_submission(
     return await EvaluationAIService.evaluate_and_persist(db, user.user_ref, payload)
 
 
-@router.post("/generate-level", response_model=GenerateLevelResponse)
-async def generate_level(
-    payload: GenerateLevelRequest,
-    _user: AuthUser = Depends(get_current_user),
+@router.post("/internal/questions/generate", response_model=QuestionGenerationResultContract)
+async def generate_level_questions(
+    payload: QuestionGenerationRequestContract,
+    _caller: str = Depends(require_service(lambda: get_settings().question_generation_services)),
 ):
+    """Preguntas de un nivel para learning-paths (servicio ``levels``); no recibe datos del estudiante."""
     return await EvaluationAIService.generate_questions(payload)
 
 

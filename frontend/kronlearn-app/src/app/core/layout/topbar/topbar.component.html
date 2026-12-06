@@ -52,6 +52,13 @@
         <span class="kl-nav-label">Tutor IA</span>
       </button>
 
+      @if (userStore.isAuthor()) {
+        <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/autoria']" title="Autoría de cursos" aria-label="Autoría de cursos">
+          <lucide-icon [img]="icons.PencilRuler" [size]="17" />
+          <span class="kl-nav-label">Autoría</span>
+        </button>
+      }
+
       @if (userStore.isAdmin()) {
         <button type="button" class="home-btn kl-nav-btn" [routerLink]="['/admin']" title="Consola de Administración" aria-label="Consola de Administración">
           <lucide-icon [img]="icons.Settings" [size]="17" />
@@ -173,6 +180,14 @@
         <span>Tutor IA</span>
       </button>
     </li>
+    @if (userStore.isAuthor()) {
+      <li>
+        <button type="button" [routerLink]="['/autoria']" (click)="closeBurgerMenu()">
+          <lucide-icon [img]="icons.PencilRuler" [size]="18" />
+          <span>Autoría</span>
+        </button>
+      </li>
+    }
     @if (userStore.isAdmin()) {
       <li>
         <button type="button" [routerLink]="['/admin']" (click)="closeBurgerMenu()">

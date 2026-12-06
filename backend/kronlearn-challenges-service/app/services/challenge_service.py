@@ -7,7 +7,7 @@ import os
 import time
 
 from fastapi import HTTPException, status
-from kronlearn_shared.contracts import PointsAwardContract, gamification_url, profile_url
+from kronlearn_shared.contracts import CourseRefContract, PointsAwardContract, gamification_url, learning_paths_url, profile_url
 from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.security import AuthUser, pseudonymize_ref, resolve_internal_api_key
 from sqlalchemy.exc import IntegrityError
@@ -138,15 +138,20 @@ class ChallengeService:
                 default={},
             ),
             cls._http_client.get_json(
-                f"{settings.LEVELS_URL}/api/v1/levels/me",
+                learning_paths_url(settings.LEVELS_URL, "me"),
                 token=token,
                 default=[],
             ),
         )
         profile_data = profile_res.data if isinstance(profile_res.data, dict) else {}
-        courses_data = courses_res.data if isinstance(courses_res.data, list) else []
         topic = profile_data.get("target_topic") or "Aprendizaje General"
-        return AvailableChallengesOut(topic=topic, courses=courses_data)
+        # Solo la referencia del curso: el progreso por nivel no sale de learning-paths hacia challenges.
+        courses = [
+            CourseRefContract(course_id=c["course_id"], title=c["title"], topic=c["topic"])
+            for c in (courses_res.data if isinstance(courses_res.data, list) else [])
+            if isinstance(c, dict) and {"course_id", "title", "topic"} <= c.keys()
+        ]
+        return AvailableChallengesOut(topic=topic, courses=courses)
 
     @classmethod
     async def send_challenge(cls, db: Session, user: AuthUser, data: ChallengeSendIn):

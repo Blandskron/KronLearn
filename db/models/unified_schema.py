@@ -75,6 +75,8 @@ class CourseRecord(UnifiedBase):
     learning_outcomes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_catalog_seed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    # Sincronización de actividades con activities: synced, pending o failed (reintento interno).
+    sync_status: Mapped[str] = mapped_column(String(16), default="synced", server_default="synced", nullable=False)
     parent_course_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
     )
@@ -107,44 +109,14 @@ class CourseModuleRecord(UnifiedBase):
     )
 
 
-class RubricRecord(UnifiedBase):
-    """Rúbrica dinámica generada por Motor Curricular y evaluada por Motor de Evaluación."""
-
-    __tablename__ = "rubrics"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    passing_threshold: Mapped[float] = mapped_column(Float, default=70.0, nullable=False)
-    evaluation_methodology: Mapped[str] = mapped_column(String(64), default="mixed", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
-
-    criteria: Mapped[list["RubricCriterionRecord"]] = relationship(
-        back_populates="rubric", cascade="all, delete-orphan"
-    )
-
-
-class RubricCriterionRecord(UnifiedBase):
-    """Criterio evaluable dentro de una rúbrica."""
-
-    __tablename__ = "rubric_criteria"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    rubric_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("rubrics.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    weight: Mapped[float] = mapped_column(Float, nullable=False)
-    levels_spec: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-
-    rubric: Mapped[RubricRecord] = relationship(back_populates="criteria")
-
-
 class CourseLevelRecord(UnifiedBase):
     """Nivel dentro de un módulo, asociado a una rúbrica."""
 
     __tablename__ = "course_levels"
-    __table_args__ = (Index("idx_course_levels_order", "module_id", "order_index"),)
+    __table_args__ = (
+        Index("idx_course_levels_order", "module_id", "order_index"),
+        UniqueConstraint("course_id", "order_index", name="uq_course_levels_course_order"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     module_id: Mapped[str | None] = mapped_column(
@@ -153,9 +125,8 @@ class CourseLevelRecord(UnifiedBase):
     course_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    rubric_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("rubrics.id", ondelete="SET NULL"), nullable=True
-    )
+    # La rúbrica vive en el blueprint de curriculum (sin tabla propia desde 0018).
+    rubric_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     learning_objectives: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
@@ -422,7 +393,10 @@ class UserLevelProgressRecord(UnifiedBase):
     """Progreso por nivel en kronlearn-learning-paths-service."""
 
     __tablename__ = "user_level_progress"
-    __table_args__ = (UniqueConstraint("user_ref", "level_id", name="uq_user_lvl_progress"),)
+    __table_args__ = (
+        UniqueConstraint("user_ref", "level_id", name="uq_user_lvl_progress"),
+        CheckConstraint("status IN ('in_progress', 'passed')", name="ck_user_level_progress_status"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
@@ -441,6 +415,23 @@ class UserLevelProgressRecord(UnifiedBase):
     )
 
 
+class LevelAttemptRecord(UnifiedBase):
+    """Historial de intentos por nivel (enfriamiento entre intentos y exportación ARCO)."""
+
+    __tablename__ = "level_attempts"
+    __table_args__ = (Index("ix_level_attempts_user_level_created", "user_ref", "level_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    level_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("course_levels.id", ondelete="CASCADE"), nullable=False
+    )
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
 class UserCourseCompletionRecord(UnifiedBase):
     """Registro de finalización de curso y código de certificado."""
 
@@ -454,6 +445,87 @@ class UserCourseCompletionRecord(UnifiedBase):
     )
     certificate_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CatalogCourseRecord(UnifiedBase):
+    """Curso del catálogo de un instructor: borrador editable y número de la versión publicada vigente."""
+
+    __tablename__ = "catalog_courses"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'published', 'archived')", name="ck_catalog_courses_status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    owner_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    draft: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CatalogCourseVersionRecord(UnifiedBase):
+    """Contenido publicado e inmutable de un curso de catálogo."""
+
+    __tablename__ = "catalog_course_versions"
+    __table_args__ = (UniqueConstraint("catalog_course_id", "version", name="uq_catalog_course_versions"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    catalog_course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("catalog_courses.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[dict] = mapped_column(JSON, nullable=False)
+    published_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CatalogEnrollmentRecord(UnifiedBase):
+    """Inscripción de un estudiante: la versión que recibió y su copia en ``courses``."""
+
+    __tablename__ = "catalog_enrollments"
+    __table_args__ = (
+        UniqueConstraint("catalog_course_id", "user_ref", name="uq_catalog_enrollments_user"),
+        UniqueConstraint("course_id", name="uq_catalog_enrollments_course"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    catalog_course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("catalog_courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class CertificateReviewRecord(UnifiedBase):
+    """Revisión del instructor previa al certificado de un curso de catálogo."""
+
+    __tablename__ = "certificate_reviews"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_certificate_reviews_status"),
+        UniqueConstraint("course_id", name="uq_certificate_reviews_course"),
+        Index("ix_certificate_reviews_catalog_status", "catalog_course_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    catalog_course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("catalog_courses.id", ondelete="CASCADE"), nullable=False
+    )
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    student_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    average_score: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    reviewer_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    certificate_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class DebatePromptRecord(UnifiedBase):

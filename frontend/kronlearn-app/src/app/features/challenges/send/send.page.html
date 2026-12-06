@@ -66,9 +66,9 @@
             (ngModelChange)="courseId.set($event)"
           >
             <option value="">Sin curso específico</option>
-            @for (course of available()!.courses; track course.id || course.course_id || $index) {
-              <option [value]="course.id || course.course_id || ''">
-                {{ course.title || course.topic || course.id || 'Curso' }}
+            @for (course of available()!.courses; track course.course_id) {
+              <option [value]="course.course_id">
+                {{ course.title }}
               </option>
             }
           </select>

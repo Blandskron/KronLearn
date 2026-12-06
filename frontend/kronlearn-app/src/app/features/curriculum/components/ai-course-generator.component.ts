@@ -222,7 +222,8 @@ export class AiCourseGeneratorComponent {
   private async materializeBlueprint(blueprint: CourseBlueprint, topicLabel: string): Promise<void> {
     try {
       await firstValueFrom(
-        this.http.post(`${this.endpoints.levels}/api/v1/levels/courses/materialize`, blueprint)
+        // learning-paths pide el blueprint a curriculum: el navegador solo indica qué curso activar.
+        this.http.post(`${this.endpoints.levels}/api/v1/levels/courses/materialize`, { course_id: blueprint.course_id })
       );
       this.pendingBlueprint.set(null);
       this.toast.success(`Curso "${topicLabel}" creado y listo para comenzar`);

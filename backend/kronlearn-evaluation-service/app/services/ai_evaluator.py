@@ -1,5 +1,6 @@
 """Motor asíncrono de Motor de Evaluación (Evaluación por Rúbricas y Seguimiento)."""
 
+import asyncio
 import json
 import logging
 
@@ -7,6 +8,9 @@ from kronlearn_shared.ai import LLMGateway, get_llm_gateway
 from kronlearn_shared.contracts import (
     CriterionScore,
     EvaluationAndAdaptationSignal,
+    GeneratedQuestionContract,
+    QuestionGenerationRequestContract,
+    QuestionGenerationResultContract,
     RecommendedAdaptation,
     RubricSpec,
 )
@@ -19,13 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.repositories.evaluation_repo import EvaluationRepository
-from app.schemas.evaluation import (
-    EvaluateRubricRequest,
-    GeneratedQuestionOut,
-    GenerateLevelRequest,
-    GenerateLevelResponse,
-    default_universal_rubric,
-)
+from app.schemas.evaluation import EvaluateRubricRequest, default_universal_rubric
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +43,7 @@ class _LLMEvalEnvelope(BaseModel):
 
 
 class _QuestionsEnvelope(BaseModel):
-    questions: list[GeneratedQuestionOut]
+    questions: list[GeneratedQuestionContract]
 
 
 class EvaluationAIService:
@@ -227,50 +225,59 @@ class EvaluationAIService:
         return signal
 
     @classmethod
-    async def generate_questions(cls, req: GenerateLevelRequest) -> GenerateLevelResponse:
+    async def generate_questions(cls, req: QuestionGenerationRequestContract) -> QuestionGenerationResultContract:
+        """Preguntas de un nivel escritas por el modelo; sin modelo disponible responde ``fallback`` y ninguna.
+
+        No hay plantillas aquí: learning-paths tiene su banco de respaldo y marca el curso como no certificable.
+        Cada pregunta pasa por GeneratedQuestionContract (opciones distintas, índice válido) y se descartan
+        las repetidas; puede llegar menos de ``question_count`` y learning-paths completa con su banco.
+        """
+        used_fallback = False
+
         def _fallback() -> _QuestionsEnvelope:
-            stems = [
-                "¿Cuál es la mejor práctica para aplicar '{obj}' en {topic}?",
-                "Al evaluar un caso real de {topic}, ¿cómo se evidencia el dominio de '{obj}'?",
-                "¿Qué enfoque permite diagnosticar errores frecuentes al trabajar '{obj}' en {topic}?",
-                "¿Qué criterio distingue una solución avanzada de '{obj}' en {topic}?",
-            ]
-            questions: list[GeneratedQuestionOut] = []
-            for idx in range(req.question_count):
-                obj = req.learning_objectives[idx % len(req.learning_objectives)]
-                stem = stems[idx % len(stems)].format(obj=obj, topic=req.topic)
-                questions.append(
-                    GeneratedQuestionOut(
-                        question=stem,
-                        options=[
-                            "Aplicar el principio con validación iterativa y evidencia contextual",
-                            "Ignorar el contexto del problema",
-                            "Evitar la verificación de resultados",
-                            "Memorizar definiciones sin aplicarlas",
-                        ],
-                        correct_index=0,
-                        explanation=f"La práctica reflexiva y verificable consolida el objetivo: {obj}.",
-                    )
-                )
-            return _QuestionsEnvelope(questions=questions)
+            nonlocal used_fallback
+            used_fallback = True
+            return _QuestionsEnvelope(questions=[])
 
         messages = [
             {
                 "role": "system",
                 "content": (
-                    "Genera preguntas diagnósticas/formativas en JSON: "
-                    '{"questions": [{"question": str, "options": [str, str, str, str], "correct_index": int, "explanation": str}]}.'
+                    "Eres un diseñador instruccional. Escribe preguntas de opción múltiple que evalúen los objetivos "
+                    "del nivel indicado, en el idioma pedido, con exactamente una opción correcta, distractores "
+                    "plausibles, sin opciones del tipo 'todas las anteriores' y una explicación breve de la respuesta. "
+                    'Responde solo JSON: {"questions": [{"question": str, "options": [str, str, str, str], '
+                    '"correct_index": int, "explanation": str}]}.'
                 ),
             },
             {"role": "user", "content": json.dumps(req.model_dump(), ensure_ascii=False)},
         ]
-        env = await cls._gateway().generate_structured(
-            schema=_QuestionsEnvelope,
-            messages=messages,
-            fallback_fn=_fallback,
-            capability="question_generation",
+        try:
+            env = await asyncio.wait_for(
+                cls._gateway().generate_structured(
+                    schema=_QuestionsEnvelope,
+                    messages=messages,
+                    fallback_fn=_fallback,
+                    capability="question_generation",
+                ),
+                timeout=get_settings().QUESTION_GENERATION_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("Generación de preguntas excedió el tiempo para %s", req.topic)
+            env, used_fallback = _QuestionsEnvelope(questions=[]), True
+
+        unique: list[GeneratedQuestionContract] = []
+        seen: set[str] = set()
+        for question in env.questions:
+            key = question.question.strip().lower()
+            if key not in seen:
+                seen.add(key)
+                unique.append(question)
+        return QuestionGenerationResultContract(
+            topic=req.topic,
+            source="fallback" if used_fallback or not unique else "llm",
+            questions=unique[: req.question_count],
         )
-        return GenerateLevelResponse(topic=req.topic, questions=env.questions)
 
     @classmethod
     async def get_or_create_debate(cls, db: Session, topic: str | None = None):

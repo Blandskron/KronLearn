@@ -131,7 +131,7 @@ async def approve_level(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo administradores, instructores o revisores pueden aprobar niveles",
         )
-    return await CurriculumAIService.review_level(db, level_id, payload)
+    return await CurriculumAIService.review_level(db, level_id, payload, reviewer_ref=user.user_ref)
 
 
 @router.get("/internal/privacy/export/{user_ref}")

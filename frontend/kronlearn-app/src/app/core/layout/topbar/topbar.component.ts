@@ -15,6 +15,7 @@ import {
   LucideAngularModule,
   Medal,
   Menu,
+  PencilRuler,
   MessageSquare,
   Settings,
   Shield,
@@ -64,6 +65,7 @@ export class TopbarComponent implements OnInit {
     Trophy,
     Medal,
     Flame,
+    PencilRuler,
   };
   readonly formatSignedXp = formatSignedXp;
   private notifsApi = inject(NotificationsApi);

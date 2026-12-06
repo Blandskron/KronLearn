@@ -133,11 +133,20 @@
             </button>
 
             <button
-              *ngIf="cert.superado"
+              *ngIf="cert.certificado"
               class="cert-diploma-btn"
               (click)="verDiploma(cert.id)">
               🎓 Ver Diploma
             </button>
+            <span *ngIf="cert.superado && cert.revision === 'pending' && !cert.certificado" class="cert-practice-note">
+              Certificado en revisión del instructor
+            </span>
+            <span *ngIf="cert.superado && cert.revision === 'rejected'" class="cert-practice-note">
+              Certificado no aprobado: {{ cert.notaRevision }}
+            </span>
+            <span *ngIf="cert.superado && !cert.certificable" class="cert-practice-note">
+              {{ cert.preguntasDeRespaldo ? 'Preguntas de respaldo: curso de práctica sin certificado' : 'Curso de práctica: sin certificado' }}
+            </span>
           </div>
         </div>
       </div>

@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     CURRICULUM_URL: str = "http://curriculum:8007"
     INTERNAL_API_KEYS: str = ""
     IA_EVALUATION_TOKEN: str = ""
+    # Servicios (identidad `servicio:secreto` de INTERNAL_API_KEYS) que pueden pedir preguntas de un nivel.
+    QUESTION_GENERATION_ALLOWED_SERVICES: str = "levels"
+    # Tope por petición, menor que el de learning-paths (25 s): al vencer responde fallback, nunca inventa preguntas.
+    QUESTION_GENERATION_TIMEOUT_SECONDS: float = 20.0
+
+    @property
+    def question_generation_services(self) -> set[str]:
+        return {s.strip() for s in self.QUESTION_GENERATION_ALLOWED_SERVICES.split(",") if s.strip()}
 
 
 @lru_cache

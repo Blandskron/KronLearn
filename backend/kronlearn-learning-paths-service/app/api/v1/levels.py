@@ -1,84 +1,81 @@
-"""Rutas REST v1 para KRONLEARN-LEVELS-SERVICE."""
+"""Rutas REST v1 de learning-paths: cursos, niveles, evaluación y operaciones internas."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from kronlearn_shared.contracts import CourseBlueprint
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query, Response, status
+from kronlearn_shared.contracts import LevelApprovalContract, LevelApprovalResultContract
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import AuthUser, get_current_user, get_internal_api_key_dep
+from app.core.config import get_settings
+from app.core.security import AuthUser, get_current_user, require_service
 from app.db.session import get_db
 from app.repositories.levels_repo import LevelsRepository
 from app.schemas.level import (
-    CourseCreateIn,
     CourseTreeOut,
     EvaluateLevelIn,
     EvaluateLevelOut,
+    LearningProgressSummaryOut,
+    MaterializeCourseIn,
     QuestionPublicOut,
+    QuestionRegenOut,
+    SyncRetryOut,
 )
-from app.services.levels_service import LevelsService
+from app.services.activities_sync import ActivitiesSync
+from app.services.common import problem
+from app.services.course_builder import CourseBuilder
+from app.services.evaluation import LevelEvaluationService
+from app.services.progress import ProgressService
+from app.services.question_generation import QuestionRegenerator
 
 router = APIRouter(tags=["levels"])
 
 
-@router.post("/levels/courses", response_model=CourseTreeOut, status_code=status.HTTP_201_CREATED)
-def create_course(
-    payload: CourseCreateIn,
+def tree_of(db: Session, user_ref: str, course_id: str) -> CourseTreeOut:
+    """Árbol de un curso del estudiante (lo usan también las rutas del catálogo)."""
+    return next(t for t in ProgressService.list_user_courses_tree(db, user_ref) if t.course_id == course_id)
+
+
+@router.post(
+    "/levels/courses/materialize",
+    response_model=CourseTreeOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"description": "El curso ya estaba materializado (idempotente)"}},
+)
+async def materialize_course(
+    payload: MaterializeCourseIn,
+    response: Response,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    course = LevelsRepository.create_course(db, user.user_ref, payload)
-    trees = LevelsService.list_user_courses_tree(db, user.user_ref)
-    return next(t for t in trees if t.course_id == course.id)
-
-
-@router.post("/levels/courses/materialize", response_model=CourseTreeOut, status_code=status.HTTP_201_CREATED)
-async def materialize_course_blueprint(
-    blueprint: CourseBlueprint,
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-):
-    course = LevelsService.materialize_blueprint(db, user.user_ref, blueprint)
-    await LevelsService.sync_course_artifacts_to_activities(course, blueprint)
-    trees = LevelsService.list_user_courses_tree(db, user.user_ref)
-    return next(t for t in trees if t.course_id == course.id)
+    """Materializa un curso diseñado por curriculum con su mismo id. El blueprint se pide a curriculum."""
+    blueprint = await CourseBuilder.fetch_blueprint(user, payload.course_id)
+    course, created = await CourseBuilder.materialize(db, user.user_ref, blueprint)
+    if created:
+        try:
+            ActivitiesSync.prepare(course, blueprint)
+            db.commit()
+        except IntegrityError:
+            # Otra petición materializó el mismo curso mientras se generaban las preguntas: gana la primera.
+            db.rollback()
+            course = CourseBuilder.existing_course(db, user.user_ref, payload.course_id)
+            if course is None:
+                raise
+            created = False
+    if created:
+        await ActivitiesSync.push(db, course)
+    else:
+        response.status_code = status.HTTP_200_OK
+    return tree_of(db, user.user_ref, course.id)
 
 
 @router.get("/levels/me", response_model=list[CourseTreeOut])
 def get_my_courses(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)):
-    return LevelsService.list_user_courses_tree(db, user.user_ref)
+    return ProgressService.list_user_courses_tree(db, user.user_ref)
 
 
-@router.get("/certificaciones")
-def list_certifications_compat(
-    segmento: str = Query("alfa", deprecated=True, max_length=16),
-    db: Session = Depends(get_db),
-    user: AuthUser = Depends(get_current_user),
-):
-    """Cursos del estudiante con sus niveles. `segmento` es heredado: no filtra y solo se devuelve tal cual."""
-    trees = LevelsService.list_user_courses_tree(db, user.user_ref)
-    certificaciones = [
-        {
-            "id": t.course_id,
-            "nombre": t.title,
-            "segmento": segmento.capitalize(),
-            "descripcion": t.topic,
-            "superado": t.completed,
-            "bloqueado": False,
-            "niveles": [
-                {
-                    "id": lvl.id,
-                    "nombre": lvl.title,
-                    "descripcion": None,
-                    "orden": lvl.order_index,
-                    "superado": lvl.passed,
-                    "bloqueado": lvl.locked,
-                }
-                for lvl in t.levels
-            ],
-        }
-        for t in trees
-    ]
-    return {"segmento": segmento, "certificaciones": certificaciones}
+@router.get("/levels/me/summary", response_model=LearningProgressSummaryOut)
+def get_my_progress_summary(db: Session = Depends(get_db), user: AuthUser = Depends(get_current_user)):
+    """Conteos de cursos, niveles y certificados para otros servicios (activities)."""
+    return ProgressService.progress_summary(db, user.user_ref)
 
 
 @router.get("/levels/{level_id}/questions", response_model=list[QuestionPublicOut])
@@ -89,9 +86,9 @@ def get_level_questions(
 ):
     level = LevelsRepository.get_level_with_questions(db, level_id)
     if not level:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nivel no encontrado")
-    LevelsService.ensure_level_accessible(db, user.user_ref, level)
-    return LevelsService.ensure_min_questions(db, level)
+        raise problem(status.HTTP_404_NOT_FOUND, "level_not_found", "Nivel no encontrado")
+    ProgressService.ensure_level_accessible(db, user.user_ref, level)
+    return level.questions
 
 
 @router.post("/levels/evaluate", response_model=EvaluateLevelOut)
@@ -100,60 +97,34 @@ async def evaluate_level(
     db: Session = Depends(get_db),
     user: AuthUser = Depends(get_current_user),
 ):
-    return await LevelsService.evaluate_level(db, user, payload)
+    return await LevelEvaluationService.evaluate_level(db, user, payload)
 
 
-
-class GenerateNextLevelIn(BaseModel):
-    level_id: str | None = None
-
-
-@router.post("/levels/{user_ref}/generate-next", status_code=status.HTTP_202_ACCEPTED)
-def trigger_next_level(
-    user_ref: str,
-    payload: GenerateNextLevelIn | None = None,
+@router.post("/levels/internal/levels/{level_id}/approve", response_model=LevelApprovalResultContract)
+def approve_level(
+    level_id: str,
+    approval: LevelApprovalContract,
     db: Session = Depends(get_db),
-    _api_key: str = Depends(get_internal_api_key_dep()),
+    caller: str = Depends(require_service(lambda: get_settings().level_approval_services)),
 ):
-    courses = LevelsRepository.list_courses_for_user(db, user_ref)
-    progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
-    approved_level_id = payload.level_id if payload else None
-    unlocked_level_id: str | None = None
+    """Aprobación pedagógica de un nivel; solo servicios de LEVEL_APPROVAL_ALLOWED_SERVICES (curriculum)."""
+    return ProgressService.approve_level(db, level_id, approval, caller)
 
-    if approved_level_id:
-        for course in courses:
-            ordered_levels = sorted(course.levels, key=lambda lv: lv.order_index)
-            for idx, lvl in enumerate(ordered_levels):
-                if lvl.id == approved_level_id:
-                    LevelsRepository.upsert_level_progress(
-                        db=db,
-                        user_ref=user_ref,
-                        course_id=course.id,
-                        level_id=lvl.id,
-                        score=100.0,
-                        passed=True,
-                        feedback="Nivel aprobado por revisión pedagógica.",
-                    )
-                    if idx + 1 < len(ordered_levels):
-                        unlocked_level_id = ordered_levels[idx + 1].id
-                    break
-            if unlocked_level_id:
-                break
 
-    if not unlocked_level_id:
-        for course in courses:
-            ordered_levels = sorted(course.levels, key=lambda lv: lv.order_index)
-            for lvl in ordered_levels:
-                prog = progress_map.get(lvl.id)
-                if not (prog and prog.passed):
-                    unlocked_level_id = lvl.id
-                    break
-            if unlocked_level_id:
-                break
+@router.post("/levels/internal/sync/retry", response_model=SyncRetryOut)
+async def retry_activity_syncs(
+    db: Session = Depends(get_db),
+    _caller: str = Depends(require_service(lambda: get_settings().sync_retry_services)),
+):
+    """Reenvía a activities los cursos con sincronización pendiente o fallida (SYNC_RETRY_ALLOWED_SERVICES)."""
+    return await ActivitiesSync.retry_pending(db)
 
-    return {
-        "status": "accepted",
-        "user_ref": user_ref,
-        "courses_count": len(courses),
-        "unlocked_level_id": unlocked_level_id,
-    }
+
+@router.post("/levels/internal/questions/regenerate", response_model=QuestionRegenOut)
+async def regenerate_backup_questions(
+    limit: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _caller: str = Depends(require_service(lambda: get_settings().question_regen_services)),
+):
+    """Regenera con evaluation los niveles de respaldo que nadie rindió (QUESTION_REGEN_ALLOWED_SERVICES)."""
+    return await QuestionRegenerator.regenerate_pending(db, limit)

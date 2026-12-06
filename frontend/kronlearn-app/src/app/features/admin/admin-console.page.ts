@@ -10,7 +10,6 @@ import { CertificatesApi } from '../certificates/certificates.api';
 import { CurriculumApi } from '../curriculum/curriculum.api';
 import { AppealRecordOut, EvaluationApi } from '../evaluation/evaluation.api';
 import { ToastService } from '../../shared/services/toast.service';
-import { CourseAuthoringStudioComponent } from './course-authoring-studio.component';
 
 interface AiTransparencyInfo {
   ai_generated: boolean;
@@ -35,7 +34,6 @@ interface ServiceHealthStatus {
     BadgeComponent,
     BentoCardComponent,
     StateViewComponent,
-    CourseAuthoringStudioComponent,
   ],
   providers: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -323,7 +321,7 @@ interface ServiceHealthStatus {
           </form>
         </kl-bento-card>
 
-        <kl-course-authoring-studio />
+        <!-- La autoría de cursos vive en /autoria (catálogo con versiones; Ciclo 5 de learning-paths). -->
       </div>
     </section>
   `,

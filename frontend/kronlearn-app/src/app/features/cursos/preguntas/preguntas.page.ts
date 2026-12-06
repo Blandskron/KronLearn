@@ -1,198 +1,237 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
-import { CursosApi, Pregunta } from '../cursos.api';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ProgressTrackerComponent, StateViewComponent } from '../../../design-system';
+import { CursosApi, Curso, EvaluacionResponse, Nivel, Pregunta } from '../cursos.api';
 import { ProfileStore } from '../../profile/profile.store';
 import { tokenStore } from '../../../core/auth/token.store';
-import { FeedbackModalComponent, FeedbackData } from '../components/feedback-modal/feedback-modal.component';
-import { ToastService } from '../../../shared/services/toast.service';
+import { FeedbackModalComponent } from '../components/feedback-modal/feedback-modal.component';
 import { AppEventsService } from '../../../core/state/app-events.service';
 
+const LETRAS = ['A', 'B', 'C', 'D'] as const;
+
+/**
+ * Cuestionario de una lección (auditoría learning-paths, Ciclo 4): una pregunta por pantalla como grupo de
+ * radios nativo, progreso visible, volver atrás, foco en cada enunciado y errores en la propia vista. El
+ * resultado se muestra en un diálogo con los datos del servidor; nada viaja en la URL.
+ */
 @Component({
   standalone: true,
   selector: 'app-preguntas-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './preguntas.page.html',
   styleUrls: ['./preguntas.page.css'],
-  imports: [CommonModule, FormsModule, FeedbackModalComponent],
-  providers: [ProfileApi, CursosApi],
+  imports: [RouterLink, FeedbackModalComponent, ProgressTrackerComponent, StateViewComponent],
 })
 export class PreguntasPage implements OnInit {
-  private cursosApi = inject(CursosApi);
-  private profileStore = inject(ProfileStore);
-  private route = inject(ActivatedRoute);
-  public router = inject(Router);
-  private tokens = tokenStore();
-  private toast = inject(ToastService);
-  private events = inject(AppEventsService);
+  private readonly cursosApi = inject(CursosApi);
+  private readonly profileStore = inject(ProfileStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly tokens = tokenStore();
+  private readonly events = inject(AppEventsService);
 
-  nivelId = signal<string | null>(null);
-  preguntas = signal<Pregunta[]>([]);
-  respuestas = signal<Record<string, string>>({});
-  cargando = signal<boolean>(true);
-  enviando = signal<boolean>(false); // 🟢 NUEVO ESTADO DE CARGA AL ENVIAR
-  indiceActual = signal<number>(0);
-  mostrarIdea = signal<boolean>(false);
+  private readonly enunciado = viewChild<ElementRef<HTMLElement>>('enunciado');
 
-  // Modal de feedback
-  showFeedbackModal = signal<boolean>(false);
-  feedbackData = signal<FeedbackData | null>(null);
+  readonly nivelId = signal<string | null>(null);
+  readonly curso = signal<Curso | null>(null);
+  readonly preguntas = signal<Pregunta[]>([]);
+  readonly respuestas = signal<Record<string, string>>({});
+  readonly cargando = signal(true);
+  readonly enviando = signal(false);
+  readonly indice = signal(0);
+  /** Error de carga (nivel bloqueado, sin acceso o servicio caído) y si tiene sentido reintentar. */
+  readonly errorCarga = signal<string | null>(null);
+  readonly cargaReintentable = signal(true);
+  /** Falta elegir una respuesta en la pregunta actual. */
+  readonly errorPregunta = signal<string | null>(null);
+  /** El envío falló (enfriamiento, servicio caído); las respuestas se conservan. */
+  readonly errorEnvio = signal<string | null>(null);
+  readonly envioReintentable = signal(true);
+  readonly resultado = signal<EvaluacionResponse | null>(null);
 
-  ngOnInit() {
+  readonly nivel = computed<Nivel | null>(
+    () => this.curso()?.niveles.find((n) => String(n.id) === this.nivelId()) ?? null
+  );
+  readonly titulo = computed(() => {
+    const nivel = this.nivel();
+    return nivel ? `Evaluación · Lección ${nivel.orden}: ${nivel.nombre}` : 'Evaluación de la lección';
+  });
+  readonly volverA = computed(() => {
+    const c = this.curso();
+    return c ? ['/cursos', c.id, 'workspace'] : ['/cursos/list'];
+  });
+  readonly actual = computed<Pregunta | null>(() => this.preguntas()[this.indice()] ?? null);
+  readonly esUltima = computed(() => this.indice() === this.preguntas().length - 1);
+  readonly respondidas = computed(() => {
+    const r = this.respuestas();
+    return this.preguntas().filter((p) => r[String(p.id)]).length;
+  });
+
+  ngOnInit(): void {
     const nivelId = this.route.snapshot.paramMap.get('id');
     if (!nivelId) {
-      this.router.navigate(['/dashboard']);
+      void this.router.navigate(['/cursos/list']);
       return;
     }
     this.nivelId.set(nivelId);
-    this.obtenerPerfilYPreguntas();
-  }
-
-  private obtenerPerfilYPreguntas() {
-    const token = this.tokens.accessToken();
-    if (!token) {
-      this.router.navigate(['/login']);
+    // Versiones anteriores guardaban aquí un resultado con cifras inventadas: se elimina.
+    if (typeof localStorage !== 'undefined') localStorage.removeItem('last_evaluation');
+    if (!this.tokens.accessToken()) {
+      void this.router.navigate(['/login']);
       return;
     }
-
     // Sin perfil o con el diagnóstico pendiente, se retoma el onboarding antes de practicar.
     void this.profileStore.pendingRoute().then((route) => {
-      if (route) this.router.navigate([route]);
+      if (route) void this.router.navigate([route]);
       else void this.cargarPreguntas();
     });
   }
 
-  private async cargarPreguntas() {
+  async cargarPreguntas(): Promise<void> {
     const nivelId = this.nivelId();
     if (!nivelId) return;
-
+    this.cargando.set(true);
+    this.errorCarga.set(null);
+    // El curso solo da contexto (título y enlace de vuelta): si falla, el cuestionario sigue.
+    void this.cursosApi
+      .getCursos()
+      .then((cursos) => this.curso.set(cursos.find((c) => c.niveles.some((n) => String(n.id) === nivelId)) ?? null))
+      .catch(() => this.curso.set(null));
     try {
-      this.cargando.set(true);
-      const preguntas = await this.cursosApi.getPreguntas(nivelId);
-      this.preguntas.set(preguntas);
+      this.preguntas.set(await this.cursosApi.getPreguntas(nivelId));
+      this.indice.set(0);
     } catch (err) {
-      console.error('❌ Error al cargar preguntas:', err);
+      this.errorCarga.set(mensajeDeError(err, 'No pudimos cargar las preguntas de esta lección.'));
+      this.cargaReintentable.set(esReintentable(err));
     } finally {
       this.cargando.set(false);
     }
+    this.enfocarEnunciado();
   }
 
-  seleccionar(preguntaId: string | number, opcion: string) {
+  opciones(p: Pregunta): { letra: string; texto: string }[] {
+    return LETRAS.map((letra) => ({
+      letra,
+      texto: (p[`respuesta_${letra.toLowerCase()}` as keyof Pregunta] as string) ?? '',
+    })).filter((o) => o.texto);
+  }
+
+  seleccionar(preguntaId: string | number, opcion: string): void {
     this.respuestas.update((r) => ({ ...r, [String(preguntaId)]: opcion }));
+    this.errorPregunta.set(null);
   }
 
-  obtenerRespuesta(p: Pregunta, opcion: string): string {
-    const key = `respuesta_${opcion.toLowerCase()}` as keyof Pregunta;
-    return (p[key] as string) ?? '';
+  anterior(): void {
+    if (this.indice() === 0 || this.enviando()) return;
+    this.errorPregunta.set(null);
+    this.indice.update((i) => i - 1);
+    this.enfocarEnunciado();
   }
 
-  toggleIdea() {
-    this.mostrarIdea.update((v) => !v);
-  }
-
-  siguiente() {
-    const preguntaActual = this.preguntas()[this.indiceActual()];
-
-    // Validar que haya respondido la pregunta actual antes de avanzar
-    if (!this.respuestas()[preguntaActual.id]) {
-      this.toast.show('⚠️ Por favor selecciona una respuesta antes de continuar', 'warning');
+  siguiente(): void {
+    const actual = this.actual();
+    if (!actual || this.enviando()) return;
+    if (!this.respuestas()[String(actual.id)]) {
+      this.errorPregunta.set('Elige una respuesta para continuar.');
       return;
     }
-
-    if (this.indiceActual() < this.preguntas().length - 1) {
-      this.indiceActual.update((i) => i + 1);
-      this.mostrarIdea.set(false);
-    } else {
-      this.enviar();
+    if (this.esUltima()) {
+      void this.enviar();
+      return;
     }
+    this.indice.update((i) => i + 1);
+    this.enfocarEnunciado();
   }
 
-  async enviar() {
+  async enviar(): Promise<void> {
     const nivelId = this.nivelId();
     if (!nivelId) return;
-
-    // Validar que se hayan respondido todas las preguntas
-    const totalPreguntas = this.preguntas().length;
-    const totalRespondidas = Object.keys(this.respuestas()).length;
-
-    if (totalRespondidas < totalPreguntas) {
-      this.toast.show(`⚠️ Debes responder todas las preguntas antes de enviar (${totalRespondidas}/${totalPreguntas})`, 'warning');
+    const pendiente = this.preguntas().findIndex((p) => !this.respuestas()[String(p.id)]);
+    if (pendiente >= 0) {
+      this.indice.set(pendiente);
+      this.errorPregunta.set('Te falta responder esta pregunta antes de enviar.');
+      this.enfocarEnunciado();
       return;
     }
 
-    const payload = {
-      nivel_id: nivelId,
-      respuestas: Object.entries(this.respuestas()).map(([pid, seleccionada]) => ({
-        pregunta_id: pid,
-        seleccionada,
-        correcta: '',
-      })),
-    };
-
+    this.enviando.set(true);
+    this.errorEnvio.set(null);
     try {
-      this.enviando.set(true); // 🌀 Mostrar loading antes de enviar
-      const result = await this.cursosApi.enviarEvaluacion(payload);
-
-      // Guardar último resultado en localStorage para EVALUATION dashboard
-      const evaluationData = {
-        score: result.score ?? 68,
-        threshold: result.threshold ?? 75,
-        strengths: result.strengths,
-        growth_areas: result.growth_areas,
-        superado: result.superado,
-        timestamp: new Date().toISOString()
-      };
-      localStorage.setItem('last_evaluation', JSON.stringify(evaluationData));
-
-      // Si NO superó el nivel, mostrar modal con feedback
-      if (!result.superado) {
-        this.feedbackData.set({
-          score: result.score ?? 68,
-          threshold: result.threshold ?? 75,
-          strengths: result.strengths ?? [
-            { area: 'Pensamiento analítico', detail: '23% por encima del promedio del grupo' },
-            { area: 'Capacidad de síntesis', detail: 'Excelente en actividades de reflexión' },
-            { area: 'Participación activa', detail: '92% de asistencia' }
-          ],
-          growthAreas: result.growth_areas ?? [
-            { area: 'Aplicación práctica', detail: 'Profundizar en ejemplos concretos (+15% efectividad)' },
-            { area: 'Argumentación estructurada', detail: 'Fortalecer el uso de frameworks de análisis' }
-          ],
-          recommendations: result.recommendations ?? [
-            { title: 'Sigue tu ruta', desc: 'He preparado 3 micro-actividades específicas que fortalecerán exactamente las áreas identificadas. Sigue avanzando para comenzar.' },
-            { title: 'Formato micro-learning', desc: 'Cada actividad toma 5-7 minutos. Completa las 3 y estarás listo para el siguiente nivel. El análisis predictivo indica 85% de probabilidad de éxito.' }
-          ],
-          feedback: result.feedback || 'Los datos muestran un progreso sólido en tu desarrollo. Has demostrado habilidades significativas que son la base para el siguiente nivel.'
-        });
-        this.showFeedbackModal.set(true);
-      } else {
-        // Nivel aprobado: el saldo de XP cambió en el servidor (anuncio "+N XP" y topbar al día).
-        this.events.emitPointsRefresh();
-        // Si superó, navegar a resultado como antes
-        this.router.navigate([`/cursos/niveles/${nivelId}/resultado`], {
-          queryParams: { superado: result.superado, feedback: result.feedback },
-        });
-      }
+      const result = await this.cursosApi.enviarEvaluacion({
+        nivel_id: nivelId,
+        respuestas: this.preguntas().map((p) => ({ pregunta_id: p.id, seleccionada: this.respuestas()[String(p.id)] })),
+      });
+      // Nivel aprobado en un curso certificable: el saldo de XP cambió en el servidor.
+      if (result.passed && result.certifiable) this.events.emitPointsRefresh();
+      this.resultado.set(result);
     } catch (err) {
-      console.error('❌ Error al enviar respuestas', err);
+      this.errorEnvio.set(mensajeDeError(err, 'No pudimos enviar tus respuestas. Inténtalo de nuevo.'));
+      this.envioReintentable.set(esReintentable(err));
     } finally {
       this.enviando.set(false);
     }
   }
 
-  closeFeedbackModal() {
-    this.showFeedbackModal.set(false);
-    this.router.navigate(['/dashboard']);
+  closeFeedbackModal(): void {
+    this.resultado.set(null);
   }
 
-  goToActivities() {
-    this.showFeedbackModal.set(false);
-    // Por ahora redirige a la lista de actividades existente
-    this.router.navigate(['/actividad/list']); // Ruta a micro-actividades
+  /** Vuelve a la lección evaluada para repasar antes del siguiente intento. */
+  reviewLesson(): void {
+    const res = this.resultado();
+    this.resultado.set(null);
+    void this.router.navigate(res ? ['/cursos', res.course_id, 'workspace'] : ['/cursos/list'], {
+      queryParams: res ? { nivel: res.level_id } : undefined,
+    });
   }
 
-  goToProgress() {
-    this.showFeedbackModal.set(false);
-    this.router.navigate(['/dashboard']); // Ruta al dashboard con progreso
+  /** Tras aprobar, el workspace abre la siguiente lección pendiente. */
+  continueCourse(): void {
+    const res = this.resultado();
+    this.resultado.set(null);
+    void this.router.navigate(res ? ['/cursos', res.course_id, 'workspace'] : ['/cursos/list']);
   }
+
+  openCertificate(code: string): void {
+    this.resultado.set(null);
+    // El código viaja como state para que no quede en la URL.
+    void this.router.navigate(['/certificates/preview'], { state: { code } });
+  }
+
+  goToProgress(): void {
+    this.resultado.set(null);
+    void this.router.navigate(['/dashboard']);
+  }
+
+  private enfocarEnunciado(): void {
+    afterNextRender(() => this.enunciado()?.nativeElement.focus(), { injector: this.injector });
+  }
+}
+
+/** Mensaje del servidor (`detail.message`) o uno genérico; el 429 de enfriamiento y el 403 de nivel bloqueado se explican tal cual. */
+function mensajeDeError(err: unknown, fallback: string): string {
+  if (err instanceof HttpErrorResponse) {
+    const detail = err.error?.detail;
+    if (detail && typeof detail === 'object' && typeof detail.message === 'string') return detail.message;
+    if (typeof detail === 'string' && err.status < 500) return detail;
+  }
+  return fallback;
+}
+
+/** Bloqueos (403), inexistentes (404) y enfriamientos (429) no se arreglan reintentando al instante. */
+function esReintentable(err: unknown): boolean {
+  return !(err instanceof HttpErrorResponse && [403, 404, 429].includes(err.status));
 }

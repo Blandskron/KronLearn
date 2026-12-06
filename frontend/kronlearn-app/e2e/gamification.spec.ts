@@ -10,14 +10,17 @@ test.describe('Gamificación — Ciclo 3', () => {
     const xpLink = page.getByRole('link', { name: /XP\. Ver mi progreso/ }).first();
     await expect(xpLink).toHaveAccessibleName('4.980 XP. Ver mi progreso');
 
-    await page.getByRole('button', { name: '2', exact: true }).click();
-    await page.locator('.btn-siguiente').click();
+    await page.getByRole('radio', { name: '2', exact: true }).check();
+    await page.getByRole('button', { name: 'Enviar respuestas' }).click();
 
     await expect(page.getByRole('status').filter({ hasText: '+50 XP' })).toContainText(
       '+50 XP · Nivel completado: Variables · ¡Nuevo rango: Practicante!'
     );
     await expect(xpLink).toHaveAccessibleName('5.030 XP. Ver mi progreso');
 
+    // El resultado se muestra en un diálogo modal (Ciclo 4 de learning-paths): se cierra antes de seguir.
+    await expect(page.getByRole('dialog', { name: 'Nivel aprobado' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await xpLink.click();
     await expect(page).toHaveURL(/\/gamification\/points$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Mi progreso' })).toBeVisible();

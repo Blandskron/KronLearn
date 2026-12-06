@@ -2,18 +2,27 @@
 
 from datetime import datetime, timezone
 import logging
+import secrets
 
 import httpx
 from fastapi import HTTPException, status
-from kronlearn_shared.contracts import CourseBlueprint, PointsAwardContract, PointsSourceLiteral, gamification_url
+from kronlearn_shared.contracts import (
+    CourseBlueprint,
+    LevelApprovalContract,
+    LevelApprovalResultContract,
+    PointsAwardContract,
+    PointsSourceLiteral,
+    gamification_url,
+)
 from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.orchestration import MIN_LESSONS_FOR_CERTIFICATE
-from kronlearn_shared.security import AuthUser, resolve_internal_api_key
-from sqlalchemy import inspect, text
+from kronlearn_shared.security import AuthUser, SlidingWindowRateLimiter, resolve_internal_api_key
+from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.metrics import ATTEMPT_COOLDOWNS, CERTIFICATES, COURSES_CREATED, LEVEL_APPROVALS, LEVEL_ATTEMPTS
 from app.models.level import Course, CourseLevel, LevelQuestion
 from app.repositories.levels_repo import LevelsRepository
 from app.schemas.level import (
@@ -21,12 +30,47 @@ from app.schemas.level import (
     CourseTreeOut,
     EvaluateLevelIn,
     EvaluateLevelOut,
+    LearningProgressSummaryOut,
     LevelNodeOut,
     LevelSeedIn,
+    QuestionResultOut,
     QuestionSeedIn,
 )
 
 logger = logging.getLogger(__name__)
+
+SOURCE_BLUEPRINT = "blueprint"
+SOURCE_AUTHORING = "authoring"
+_ATTEMPTS = SlidingWindowRateLimiter()
+
+
+def problem(status_code: int, code: str, message: str, headers: dict[str, str] | None = None) -> HTTPException:
+    return HTTPException(status_code=status_code, detail={"code": code, "message": message}, headers=headers)
+
+
+def shuffle_question(question: QuestionSeedIn) -> QuestionSeedIn:
+    """Baraja el texto de las opciones conservando las letras, para que la clave no siga un patrón."""
+    letters = sorted(question.options)
+    texts = [question.options[k] for k in letters]
+    right = question.options[question.correct_option]
+    secrets.SystemRandom().shuffle(texts)
+    options = dict(zip(letters, texts))
+    correct = next(k for k, v in options.items() if v == right)
+    return question.model_copy(update={"options": options, "correct_option": correct})
+
+
+def course_source(course: Course) -> str:
+    """Origen del curso. Los cursos previos a la marca se deducen: con rúbrica = blueprint, sin ella = autoría."""
+    meta = course.generation_metadata if isinstance(course.generation_metadata, dict) else {}
+    source = meta.get("source")
+    if source in (SOURCE_BLUEPRINT, SOURCE_AUTHORING):
+        return source
+    return SOURCE_BLUEPRINT if any(lvl.rubric_id for lvl in course.levels) else SOURCE_AUTHORING
+
+
+def is_certifiable(course: Course) -> bool:
+    """Solo los cursos materializados desde un blueprint otorgan puntos y certificado (decisión D1 del roadmap)."""
+    return course_source(course) == SOURCE_BLUEPRINT
 
 
 class LevelsService:
@@ -194,7 +238,7 @@ class LevelsService:
                 explanation="Cada nivel sirve como base acumulativa para desafíos progresivamente más complejos.",
             ),
         ]
-        return bank[: max(count, len(bank))]
+        return [shuffle_question(q) for q in bank[: max(count, len(bank))]]
 
     @classmethod
     def ensure_min_questions(
@@ -251,7 +295,9 @@ class LevelsService:
     ) -> None:
         """Sincroniza actividades estructuradas y glosario del curso hacia kronlearn-activities-service."""
         settings = get_settings()
-        if not settings.ACTIVITIES_URL or not settings.IA_LEVELS_TOKEN:
+        api_key = cls._internal_api_key(settings)
+        if not settings.ACTIVITIES_URL or not api_key:
+            logger.warning("Sincronización con activities omitida: falta ACTIVITIES_URL o la clave levels:")
             return
 
         bp_activities_by_idx: dict[int, list] = {}
@@ -306,7 +352,7 @@ class LevelsService:
                     }
                 )
 
-        headers = cls._headers(api_key=settings.IA_LEVELS_TOKEN)
+        headers = cls._headers(api_key=api_key)
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 if activities_payload:
@@ -382,9 +428,8 @@ class LevelsService:
                 )
                 order += 1
         if not levels_in:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="El blueprint no contiene niveles para materializar",
+            raise problem(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "empty_blueprint", "El blueprint no contiene niveles para materializar"
             )
 
         # Garantizar mínimo 10 lecciones de 10 preguntas cada una por tema materializado
@@ -418,7 +463,7 @@ class LevelsService:
             existing_titles.add(full_title.strip().lower())
             order += 1
 
-        return LevelsRepository.create_course(
+        course = LevelsRepository.create_course(
             db,
             user_ref,
             CourseCreateIn(
@@ -427,7 +472,30 @@ class LevelsService:
                 description=blueprint.description,
                 levels=levels_in,
             ),
+            generation_metadata={"source": SOURCE_BLUEPRINT, "blueprint_course_id": blueprint.course_id},
+            learning_outcomes=list(blueprint.learning_outcomes),
         )
+        COURSES_CREATED.inc(source=SOURCE_BLUEPRINT)
+        return course
+
+    @classmethod
+    def create_authored_course(cls, db: Session, user: AuthUser, data: CourseCreateIn) -> Course:
+        """Curso de autoría: solo roles de autor; es de práctica (sin puntos ni certificado) hasta el catálogo."""
+        if not user.has_any_role(get_settings().authoring_roles):
+            raise problem(
+                status.HTTP_403_FORBIDDEN, "authoring_forbidden", "Solo instructores o administradores pueden crear cursos"
+            )
+        levels = [
+            lvl.model_copy(update={"questions": [shuffle_question(q) for q in lvl.questions]}) for lvl in data.levels
+        ]
+        course = LevelsRepository.create_course(
+            db,
+            user.user_ref,
+            data.model_copy(update={"levels": levels}),
+            generation_metadata={"source": SOURCE_AUTHORING},
+        )
+        COURSES_CREATED.inc(source=SOURCE_AUTHORING)
+        return course
 
     @classmethod
     def ensure_min_levels_for_course(
@@ -487,57 +555,109 @@ class LevelsService:
 
     @classmethod
     def list_user_courses_tree(cls, db: Session, user_ref: str) -> list[CourseTreeOut]:
-        """Calcula desbloqueo secuencial POR CURSO (nunca global)."""
+        """Árbol de cursos con un estado por nivel. Desbloqueo secuencial POR CURSO (nunca global)."""
         courses = LevelsRepository.list_courses_for_user(db, user_ref)
         for course in courses:
             cls.ensure_min_levels_for_course(db, course)
         progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
+        completions = LevelsRepository.get_completions_map(db, user_ref)
 
         trees: list[CourseTreeOut] = []
         for course in courses:
-            sorted_levels = sorted(course.levels, key=lambda item: item.order_index)
-            previous_passed = True  # El nivel 1 de CADA curso siempre inicia desbloqueado
+            previous_passed = True  # El nivel 1 de CADA curso siempre inicia disponible
             nodes: list[LevelNodeOut] = []
-            all_passed = bool(sorted_levels)
-
-            for lvl in sorted_levels:
+            for lvl in sorted(course.levels, key=lambda item: item.order_index):
                 prog = progress_map.get(lvl.id)
-                passed = bool(prog and prog.passed)
-                locked = not previous_passed
+                if prog and prog.passed:
+                    state = "passed"
+                elif not previous_passed:
+                    state = "locked"
+                elif prog:
+                    state = "in_progress"
+                else:
+                    state = "available"
                 nodes.append(
                     LevelNodeOut(
                         id=lvl.id,
                         order_index=lvl.order_index,
                         title=lvl.title,
                         passing_threshold=lvl.passing_threshold,
-                        status=prog.status if prog else ("locked" if locked else "unlocked"),
-                        passed=passed,
-                        locked=locked,
-                        score=prog.score if prog else None,
+                        state=state,
+                        best_score=prog.score if prog else None,
                     )
                 )
-                previous_passed = passed
-                if not passed:
-                    all_passed = False
-
+                previous_passed = state == "passed"
+            completion = completions.get(course.id)
             trees.append(
                 CourseTreeOut(
                     course_id=course.id,
                     topic=course.topic,
                     title=course.title,
-                    completed=all_passed,
+                    description=course.description or "",
+                    source=course_source(course),
+                    certifiable=is_certifiable(course),
+                    completed=bool(nodes) and all(n.state == "passed" for n in nodes),
+                    completed_at=completion.completed_at if completion else None,
+                    certificate_code=completion.certificate_code if completion else None,
                     levels=nodes,
                 )
             )
         return trees
 
     @classmethod
-    def _internal_api_key(cls, settings) -> str:
-        return resolve_internal_api_key(
-            getattr(settings, "INTERNAL_API_KEYS", ""),
-            cls.SERVICE_NAME,
-            legacy_token=getattr(settings, "IA_LEVELS_TOKEN", ""),
+    def progress_summary(cls, db: Session, user_ref: str) -> LearningProgressSummaryOut:
+        """Conteos para otros servicios; no lee niveles ni escribe (a diferencia del árbol)."""
+        courses = LevelsRepository.list_courses_for_user(db, user_ref)
+        progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
+        completions = LevelsRepository.get_completions_map(db, user_ref)
+        levels_total = sum(len(c.levels) for c in courses)
+        levels_passed = sum(1 for c in courses for lvl in c.levels if progress_map.get(lvl.id) and progress_map[lvl.id].passed)
+        courses_completed = sum(
+            1 for c in courses if c.levels and all(progress_map.get(lvl.id) and progress_map[lvl.id].passed for lvl in c.levels)
         )
+        return LearningProgressSummaryOut(
+            user_ref=user_ref,
+            courses_total=len(courses),
+            courses_completed=courses_completed,
+            levels_total=levels_total,
+            levels_passed=levels_passed,
+            certificates=sum(1 for c in completions.values() if c.certificate_code),
+        )
+
+    @classmethod
+    def approve_level(
+        cls, db: Session, level_id: str, approval: LevelApprovalContract, caller: str
+    ) -> LevelApprovalResultContract:
+        """Aprobación pedagógica: marca el nivel como aprobado para el estudiante y devuelve el siguiente.
+
+        Idempotente. No otorga puntos (no es un intento del estudiante) y deja constancia de quién aprobó.
+        """
+        level = LevelsRepository.get_level_with_questions(db, level_id)
+        if not level or level.course.user_ref != approval.user_ref:
+            raise problem(status.HTTP_404_NOT_FOUND, "level_not_found", "El nivel no existe para ese estudiante")
+        current = LevelsRepository.get_user_progress_map(db, approval.user_ref).get(level.id)
+        score = max(level.passing_threshold, current.score if current else 0.0)
+        reviewer = f", revisor {approval.reviewer_ref}" if approval.reviewer_ref else ""
+        LevelsRepository.upsert_level_progress(
+            db=db,
+            user_ref=approval.user_ref,
+            course_id=level.course_id,
+            level_id=level.id,
+            score=score,
+            passed=True,
+            feedback=f"Nivel aprobado por revisión pedagógica ({caller}{reviewer}).",
+        )
+        LEVEL_APPROVALS.inc(service=caller)
+        logger.info("Nivel aprobado por revisión pedagógica (servicio=%s, nivel=%s)", caller, level.id)
+        ordered = sorted(level.course.levels, key=lambda lv: lv.order_index)
+        following = [lv for lv in ordered if lv.order_index > level.order_index]
+        return LevelApprovalResultContract(
+            level_id=level.id, user_ref=approval.user_ref, next_level_id=following[0].id if following else None
+        )
+
+    @classmethod
+    def _internal_api_key(cls, settings) -> str:
+        return resolve_internal_api_key(settings.INTERNAL_API_KEYS, cls.SERVICE_NAME)
 
     @classmethod
     async def _award_points(
@@ -586,51 +706,6 @@ class LevelsService:
             )
 
     @classmethod
-    async def _verify_rubric_approval(
-        cls,
-        user: AuthUser,
-        course: Course,
-        avg_score: float,
-        passed_levels: int,
-        total_questions: int,
-    ) -> tuple[bool, str]:
-        """Solicita aprobación final de rúbrica al servicio de evaluación antes de emitir certificado."""
-        if avg_score < 70.0:
-            return (
-                False,
-                f"El promedio global del curso ({avg_score:.1f}%) no alcanza el umbral mínimo de certificación (70.0%).",
-            )
-        settings = get_settings()
-        submission_summary = (
-            f"Cierre de curso '{course.title}' sobre {course.topic}. "
-            f"El estudiante completó y aprobó {passed_levels} lecciones estructuradas "
-            f"con {total_questions} preguntas evaluadas y un promedio global de {avg_score:.1f}%. "
-            f"Evidencia consolidada de comprensión conceptual, resolución práctica y transferencia aplicada."
-        )
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                r = await client.post(
-                    f"{settings.EVALUATION_URL}/api/v1/evaluation/evaluate-rubric",
-                    json={
-                        "course_id": course.id,
-                        "module_id": "final-certification",
-                        "level_id": course.levels[-1].id if course.levels else "final",
-                        "topic": course.topic,
-                        "submission_text": submission_summary,
-                    },
-                    headers=cls._headers(token=user.raw_token, api_key=cls._internal_api_key(settings)),
-                )
-                if r.status_code in (200, 201):
-                    data = r.json()
-                    approved = bool(data.get("objective_met") or data.get("passed"))
-                    summary = str(data.get("personalized_feedback") or data.get("feedback_summary") or "")
-                    return approved, summary
-                logger.warning("Revisión de rúbrica devolvió HTTP %s: %s", r.status_code, r.text[:200])
-        except Exception as exc:
-            logger.warning("No se pudo verificar aprobación de rúbrica: %s", exc)
-        return False, "No se obtuvo aprobación de la evaluación de rúbrica."
-
-    @classmethod
     async def _issue_certificate(
         cls,
         user: AuthUser,
@@ -669,51 +744,118 @@ class LevelsService:
     def ensure_level_accessible(cls, db: Session, user_ref: str, level: CourseLevel) -> dict:
         """Verifica propiedad del curso y desbloqueo secuencial de niveles previos."""
         if level.course.user_ref != user_ref:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a este nivel")
+            raise problem(status.HTTP_403_FORBIDDEN, "level_forbidden", "No tienes acceso a este nivel")
         progress_map = LevelsRepository.get_user_progress_map(db, user_ref)
         for prior in level.course.levels:
             if prior.order_index < level.order_index:
                 prior_prog = progress_map.get(prior.id)
                 if not (prior_prog and prior_prog.passed):
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Nivel bloqueado: completa los niveles anteriores primero",
+                    raise problem(
+                        status.HTTP_403_FORBIDDEN,
+                        "level_locked",
+                        "Nivel bloqueado: completa los niveles anteriores primero",
                     )
         return progress_map
 
     @classmethod
+    def _check_attempt_allowed(cls, user_ref: str, level_id: str) -> None:
+        """Enfriamiento por nivel (decisión D2): evita adivinar la clave con reintentos inmediatos."""
+        limit = get_settings().LEVEL_ATTEMPTS_PER_HOUR
+        try:
+            _ATTEMPTS.check(f"{user_ref}:{level_id}", limit=limit, window_seconds=3600)
+        except HTTPException as exc:
+            ATTEMPT_COOLDOWNS.inc()
+            raise problem(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "attempt_cooldown",
+                f"Ya usaste tus {limit} intentos de esta hora para este nivel. Repasa la lección y vuelve más tarde.",
+                headers=exc.headers,
+            ) from exc
+
+    @staticmethod
+    def reset_attempts() -> None:
+        _ATTEMPTS.reset()
+
+    @classmethod
+    def _meets_certificate_policy(cls, db: Session, course: Course, progress_map: dict) -> tuple[bool, float, str]:
+        """Criterio objetivo (decisión D3): 10 lecciones de 10 preguntas, todas aprobadas y promedio mínimo."""
+        settings = get_settings()
+        levels = course.levels
+        question_counts = dict(
+            db.query(LevelQuestion.level_id, func.count(LevelQuestion.id))
+            .filter(LevelQuestion.level_id.in_([lvl.id for lvl in levels]))
+            .group_by(LevelQuestion.level_id)
+            .all()
+        )
+        scores = [float(progress_map[lvl.id].score) for lvl in levels if lvl.id in progress_map]
+        average = round(sum(scores) / len(scores), 2) if scores else 0.0
+        if len(levels) < cls.MIN_LEVELS_FOR_CERTIFICATE or min(
+            (question_counts.get(lvl.id, 0) for lvl in levels), default=0
+        ) < cls.MIN_QUESTIONS_PER_LEVEL:
+            return (
+                False,
+                average,
+                f" Para obtener certificado se requieren al menos {cls.MIN_LEVELS_FOR_CERTIFICATE} lecciones "
+                f"de {cls.MIN_QUESTIONS_PER_LEVEL} preguntas cada una.",
+            )
+        if average < settings.CERTIFICATE_MIN_AVERAGE:
+            return (
+                False,
+                average,
+                f" Tu promedio del curso es {average:.1f}% y el certificado requiere "
+                f"{settings.CERTIFICATE_MIN_AVERAGE:.1f}%: mejora tus niveles con menor puntaje.",
+            )
+        return True, average, ""
+
+    @classmethod
     async def evaluate_level(cls, db: Session, user: AuthUser, payload: EvaluateLevelIn) -> EvaluateLevelOut:
-        """Evalúa respuestas contra la clave real almacenada en BD (nunca del cliente)."""
+        """Corrige contra la clave guardada (nunca la del cliente) y decide puntos y certificado."""
         settings = get_settings()
         level: CourseLevel | None = LevelsRepository.get_level_with_questions(db, payload.level_id)
         if not level:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nivel no encontrado")
+            raise problem(status.HTTP_404_NOT_FOUND, "level_not_found", "Nivel no encontrado")
         prior_progress_map = cls.ensure_level_accessible(db, user.user_ref, level)
         if not level.questions:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El nivel no tiene preguntas")
+            raise problem(status.HTTP_400_BAD_REQUEST, "level_without_questions", "El nivel no tiene preguntas")
 
-        key_by_qid = {q.id: q.correct_option.strip().upper() for q in level.questions}
         submitted_by_qid: dict[str, str] = {}
         for ans in payload.answers:
             if ans.question_id in submitted_by_qid:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No se permiten respuestas duplicadas para la misma pregunta",
+                raise problem(
+                    status.HTTP_400_BAD_REQUEST,
+                    "duplicate_answer",
+                    "No se permiten respuestas duplicadas para la misma pregunta",
                 )
             submitted_by_qid[ans.question_id] = ans.selected_option.strip().upper()
+        known = {q.id for q in level.questions}
+        if set(submitted_by_qid) - known:
+            raise problem(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "unknown_question",
+                "Hay respuestas a preguntas que no pertenecen a este nivel",
+            )
+        cls._check_attempt_allowed(user.user_ref, level.id)
 
-        correct_count = sum(
-            1 for qid, expected in key_by_qid.items() if submitted_by_qid.get(qid) == expected
-        )
-
+        results = [
+            QuestionResultOut(
+                question_id=q.id,
+                correct=submitted_by_qid.get(q.id) == q.correct_option.strip().upper(),
+                explanation=q.explanation or "",
+            )
+            for q in level.questions
+        ]
+        correct_count = sum(1 for r in results if r.correct)
         score = round((correct_count / len(level.questions)) * 100.0, 2)
         passed = score >= level.passing_threshold
         was_already_passed = bool(prior_progress_map.get(level.id) and prior_progress_map[level.id].passed)
+        certifiable = is_certifiable(level.course)
         feedback = (
             f"¡Nivel '{level.title}' superado con {score:.1f}%!"
             if passed
             else f"Obtuviste {score:.1f}% (requerido: {level.passing_threshold:.1f}%). Repasa y vuelve a intentarlo."
         )
+        if not certifiable:
+            feedback += " Este es un curso de práctica: no otorga puntos ni certificado."
 
         LevelsRepository.upsert_level_progress(
             db=db,
@@ -724,8 +866,9 @@ class LevelsService:
             passed=passed,
             feedback=feedback,
         )
+        LEVEL_ATTEMPTS.inc(result="passed" if passed else "failed")
 
-        if passed and not was_already_passed:
+        if certifiable and passed and not was_already_passed:
             await cls._award_points(
                 user.user_ref,
                 settings.POINTS_PER_LEVEL,
@@ -741,45 +884,12 @@ class LevelsService:
         )
 
         certificate_code: str | None = None
-        if course_completed:
-            is_blueprint_course = any(lvl.rubric_id for lvl in level.course.levels)
-            meets_cert_policy = True
-            rubric_note = ""
-
-            if is_blueprint_course:
-                total_levels = len(level.course.levels)
-                level_q_counts = [
-                    db.query(LevelQuestion).filter(LevelQuestion.level_id == lvl.id).count()
-                    for lvl in level.course.levels
-                ]
-                min_q_in_course = min(level_q_counts) if level_q_counts else 0
-                if total_levels < cls.MIN_LEVELS_FOR_CERTIFICATE or min_q_in_course < cls.MIN_QUESTIONS_PER_LEVEL:
-                    meets_cert_policy = False
-                    rubric_note = (
-                        f" Para obtener certificado se requieren al menos {cls.MIN_LEVELS_FOR_CERTIFICATE} lecciones "
-                        f"de {cls.MIN_QUESTIONS_PER_LEVEL} preguntas cada una."
-                    )
-                else:
-                    scores = [
-                        float(progress_map[lvl.id].score)
-                        for lvl in level.course.levels
-                        if lvl.id in progress_map
-                    ]
-                    avg_score = sum(scores) / len(scores) if scores else score
-                    rubric_approved, rubric_summary = await cls._verify_rubric_approval(
-                        user=user,
-                        course=level.course,
-                        avg_score=avg_score,
-                        passed_levels=total_levels,
-                        total_questions=sum(level_q_counts),
-                    )
-                    if not rubric_approved:
-                        meets_cert_policy = False
-                        rubric_note = (
-                            f" Certificado pendiente de aprobación de rúbrica. {rubric_summary}".rstrip()
-                        )
-
-            if meets_cert_policy:
+        if course_completed and certifiable:
+            eligible, average, note = cls._meets_certificate_policy(db, level.course, progress_map)
+            if not eligible:
+                CERTIFICATES.inc(outcome="policy_unmet")
+                feedback += note
+            else:
                 completion, is_new = LevelsRepository.get_or_create_course_completion(
                     db, user.user_ref, level.course_id
                 )
@@ -792,20 +902,14 @@ class LevelsService:
                         source_ref=level.course_id,
                         idempotency_key=f"course-complete:{level.course_id}",
                     )
-                if not completion.certificate_code:
-                    certificate_code = await cls._issue_certificate(
-                        user,
-                        level.course,
-                        evaluation_score=avg_score if "avg_score" in locals() else score,
-                    )
+                certificate_code = completion.certificate_code
+                if not certificate_code:
+                    certificate_code = await cls._issue_certificate(user, level.course, evaluation_score=average)
                     if certificate_code:
                         LevelsRepository.get_or_create_course_completion(
                             db, user.user_ref, level.course_id, certificate_code=certificate_code
                         )
-                else:
-                    certificate_code = completion.certificate_code
-            elif rubric_note:
-                feedback = f"{feedback}{rubric_note}"
+                    CERTIFICATES.inc(outcome="issued" if certificate_code else "issuer_failed")
 
         return EvaluateLevelOut(
             level_id=level.id,
@@ -816,4 +920,6 @@ class LevelsService:
             course_completed=course_completed,
             feedback=feedback,
             certificate_code=certificate_code,
+            certifiable=certifiable,
+            question_results=results,
         )

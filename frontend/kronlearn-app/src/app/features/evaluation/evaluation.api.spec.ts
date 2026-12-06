@@ -28,21 +28,8 @@ describe('EvaluationApi', () => {
     httpMock.verify();
   });
 
-  it('envía GenerateLevelRequest válido a /generate-level', () => {
-    api
-      .generateLevel({
-        topic: 'Estadística',
-        learning_objectives: ['Calcular varianza'],
-        question_count: 3,
-      })
-      .subscribe((res) => {
-        expect(res.topic).toBe('Estadística');
-      });
-
-    const req = httpMock.expectOne('http://localhost:8006/api/v1/evaluation/generate-level');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body.question_count).toBe(3);
-    req.flush({ topic: 'Estadística', questions: [] });
+  it('ya no expone la generación suelta de niveles (la hace learning-paths al materializar)', () => {
+    expect('generateLevel' in api).toBe(false);
   });
 
   it('consulta analytics/competencies y resuelve apelaciones humanas', () => {

@@ -68,6 +68,7 @@ def _build_test_app(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
+    monkeypatch.setenv("INTERNAL_API_KEYS", "levels:levels-secret,challenges:challenges-secret")
 
     from app.core.config import get_settings
 
@@ -145,19 +146,22 @@ def test_evaluation_rubric_eval_generation_and_forum_flow(tmp_path, monkeypatch)
         assert r_hist.status_code == 200
         assert len(r_hist.json()) == 1
 
-        # 3. Generación de preguntas agnóstica al tema (genera exactamente question_count)
-        r_gen = client.post(
-            "/api/v1/evaluation/generate-level",
-            headers=headers,
-            json={
-                "topic": "Astrofísica Básica",
-                "learning_objectives": ["Comprender la gravedad orbital"],
-                "question_count": 3,
-            },
-        )
+        # 3. Generación de preguntas: solo learning-paths (`levels`); sin modelo responde fallback sin inventar
+        gen_body = {
+            "topic": "Astrofísica Básica",
+            "level_title": "Órbitas",
+            "learning_objectives": ["Comprender la gravedad orbital"],
+            "question_count": 3,
+        }
+        gen_url = "/api/v1/evaluation/internal/questions/generate"
+        assert client.post("/api/v1/evaluation/generate-level", headers=headers, json=gen_body).status_code == 404
+        assert client.post(gen_url, headers=headers, json=gen_body).status_code == 401
+        assert client.post(gen_url, headers={"X-API-KEY": "challenges:challenges-secret"}, json=gen_body).status_code == 403
+        r_gen = client.post(gen_url, headers={"X-API-KEY": "levels:levels-secret"}, json=gen_body)
         assert r_gen.status_code == 200
         assert r_gen.json()["topic"] == "Astrofísica Básica"
-        assert len(r_gen.json()["questions"]) == 3
+        assert r_gen.json()["source"] == "fallback"
+        assert r_gen.json()["questions"] == []
 
         # 4. Foro comunitario autenticado sin SQL cross-DB
         assert client.get("/api/v1/forum/current").status_code == 401
@@ -497,3 +501,38 @@ def test_submission_stays_local_without_external_ai_consent(tmp_path, monkeypatc
         consents["purposes"] = frozenset({"educational_profiling"})
         assert client.post("/api/v1/evaluation/evaluate-rubric", headers=headers, json=body).status_code == 201
     assert modes == [True, False]
+
+
+def test_generated_questions_are_validated_and_deduplicated(monkeypatch):
+    """Un modelo que repite preguntas o pide más de las solicitadas no llega tal cual a learning-paths."""
+    import asyncio
+
+    from kronlearn_shared.contracts import QuestionGenerationRequestContract
+
+    from app.services.ai_evaluator import EvaluationAIService, _QuestionsEnvelope
+
+    item = {"options": ["A1", "B1", "C1", "D1"], "correct_index": 2, "explanation": "Porque C1 cumple el objetivo."}
+    envelope = _QuestionsEnvelope.model_validate(
+        {
+            "questions": [
+                {"question": "¿Pregunta uno?", **item},
+                {"question": "¿pregunta UNO?", **item},
+                {"question": "¿Pregunta dos?", **item},
+                {"question": "¿Pregunta tres?", **item},
+            ]
+        }
+    )
+
+    class _Gateway:
+        async def generate_structured(self, **_kwargs):
+            return envelope
+
+    monkeypatch.setattr(EvaluationAIService, "_gateway", staticmethod(lambda external_allowed=True: _Gateway()))
+    result = asyncio.run(
+        EvaluationAIService.generate_questions(
+            QuestionGenerationRequestContract(topic="SQL", learning_objectives=["Leer filas"], question_count=2)
+        )
+    )
+    assert result.source == "llm"
+    assert [q.question for q in result.questions] == ["¿Pregunta uno?", "¿Pregunta dos?"]
+    assert result.questions[0].correct_index == 2

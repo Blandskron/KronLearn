@@ -47,25 +47,6 @@ class EvaluateRubricRequest(BaseModel):
     rubric: RubricSpec | None = None
 
 
-class GenerateLevelRequest(BaseModel):
-    topic: str = Field(..., min_length=2)
-    learning_objectives: list[str] = Field(..., min_length=1)
-    prior_knowledge_level: str = "beginner"
-    question_count: int = Field(default=5, ge=1, le=20)
-
-
-class GeneratedQuestionOut(BaseModel):
-    question: str
-    options: list[str]
-    correct_index: int
-    explanation: str
-
-
-class GenerateLevelResponse(BaseModel):
-    topic: str
-    questions: list[GeneratedQuestionOut]
-
-
 class DebateAnswerCreate(BaseModel):
     content: str = Field(..., min_length=2, max_length=2000)
     topic: str = "Aprendizaje Universal"
@@ -131,9 +112,6 @@ __all__ = [
     "DebatePromptOut",
     "EvaluateRubricRequest",
     "EvaluationAndAdaptationSignal",
-    "GenerateLevelRequest",
-    "GenerateLevelResponse",
-    "GeneratedQuestionOut",
     "PeerReviewOut",
     "default_universal_rubric",
 ]

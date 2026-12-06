@@ -1,11 +1,12 @@
 """Contratos compartidos entre microservicios y frontend para retos entre pares."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import Field
 
 from kronlearn_shared.contracts.base import KronLearnBaseModel
+from kronlearn_shared.contracts.learning_paths import CourseRefContract
 
 ChallengeStatusLiteral = Literal["sent", "accepted", "rejected", "cancelled", "completed"]
 ChallengeRoleFilterLiteral = Literal["all", "sent", "received"]
@@ -46,7 +47,7 @@ class AvailableChallengesContract(KronLearnBaseModel):
     """Contexto de tema y cursos disponibles del estudiante para proponer un reto."""
 
     topic: str
-    courses: list[dict[str, Any]] = Field(default_factory=list)
+    courses: list[CourseRefContract] = Field(default_factory=list)
 
 
 class ChallengeScoreSubmitContract(KronLearnBaseModel):

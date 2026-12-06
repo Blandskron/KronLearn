@@ -5,7 +5,7 @@ Guía operativa para provisión, diagnóstico, rollback y recuperación del ecos
 ---
 
 ## 1. Provisión Independiente de Base de Datos (`db/`)
-La base de datos `kronlearn_db` (42 tablas del esquema unificado) se crea y migra **antes** de iniciar los microservicios:
+La base de datos `kronlearn_db` (41 tablas del esquema unificado) se crea y migra **antes** de iniciar los microservicios:
 
 ```bash
 # Instalar esquema completo (Alembic head)
@@ -22,6 +22,28 @@ PYTHONPATH=db python db/scripts/db_manager.py export-sql
 ### Migraciones destructivas (aprobación humana)
 - `0015_profile_status_outbox`: borra los eventos `profile.*` del outbox (no se recuperan con el downgrade).
 - `0016_drop_orphan_tables`: elimina `user_course_progress` y `ai_traces`; el downgrade las recrea vacías. Antes de aplicarla en producción, respaldar ambas tablas (`pg_dump -t user_course_progress -t ai_traces`).
+- `0018_learning_paths_consistency`: **destructiva**. Elimina `rubrics` y `rubric_criteria` (la rúbrica vive en el blueprint de curriculum) y renumera niveles con orden repetido antes de crear la unicidad `(course_id, order_index)`. Respaldar antes: `pg_dump -t rubrics -t rubric_criteria -t course_levels`. El downgrade recrea las rúbricas vacías.
+- `0019_learning_paths_catalog`: no destructiva. Crea `catalog_courses`, `catalog_course_versions`, `catalog_enrollments` y `certificate_reviews` para el catálogo de instructores. El downgrade las elimina con su contenido (las copias de los estudiantes quedan en `courses`).
+- `0017_level_question_integrity`: migración de datos. Rebaraja las opciones de todas las preguntas (cambia la letra correcta, no la opción correcta) y marca el origen de cada curso. Un estudiante con un cuestionario abierto durante el despliegue debe recargarlo. El downgrade no restaura el orden anterior.
+
+### learning-paths: tareas de operación
+- **Completado único de cursos antiguos** (después de `0018`): `docker compose exec levels python -m app.scripts.complete_courses`. Lleva los cursos de blueprint a 10 lecciones de 10 preguntas; antes lo hacía cada lectura. Es idempotente.
+- **Reintentar sincronizaciones con activities**: `POST /api/v1/levels/internal/sync/retry` con la clave `ops:` (red interna; nginx bloquea `/internal/`). Responde `{attempted, synced, failed}`; la métrica `kronlearn_learning_paths_activity_syncs_total{outcome="failed"}` indica cuándo hace falta.
+- **Catálogo de instructores (Ciclo 5)**: autores = `AUTHORING_ROLES` en levels y el grupo `instructor` o `admin` en auth (el frontend muestra "Autoría" con esos grupos). Aprobar un certificado lo emite con la identidad `levels:` (sin el JWT del estudiante): certificates debe aceptar esa clave en `INTERNAL_API_KEYS`. Revisiones atrasadas: `SELECT catalog_course_id, count(*) FROM certificate_reviews WHERE status = 'pending' GROUP BY 1;`.
+- **Preguntas generadas (Ciclo 3)**: evaluation escribe las preguntas al materializar; necesita la identidad `levels:` en `INTERNAL_API_KEYS` (la misma variable en ambos servicios) y un proveedor LLM configurado. Si `kronlearn_learning_paths_level_questions_total{source="template"}` sube, revisar el proveedor de evaluation: esos cursos quedan como práctica (sin puntos ni certificado). Cuando evaluation vuelva a tener modelo, regenerar: `docker compose exec levels python -m app.scripts.regenerate_questions 50` (o `POST /api/v1/levels/internal/questions/regenerate` con la clave `ops:`). Solo cambia niveles que nadie rindió. Cursos por origen de preguntas: `SELECT generation_metadata->>'question_source' AS origen, count(*) FROM courses GROUP BY 1;` (`NULL` = curso anterior al Ciclo 3, conserva su condición).
+
+### Certificados emitidos desde cursos de autoría (revisión, auditoría learning-paths)
+Antes del Ciclo 0, cualquier usuario podía crear un curso propio y certificarlo. Para decidir si se revocan, este informe lista los certificados de cursos sin rúbrica (después de `0017` son los de origen `authoring`):
+
+```sql
+SELECT ucc.user_ref, c.title, ucc.certificate_code, ucc.completed_at
+FROM user_course_completions ucc
+JOIN courses c ON c.id = ucc.course_id
+WHERE ucc.certificate_code IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM course_levels cl WHERE cl.course_id = c.id AND cl.rubric_id IS NOT NULL)
+ORDER BY ucc.completed_at;
+```
+La revocación se hace en certificates y requiere aprobación humana.
 
 ### Rollback de Migraciones
 ```bash
@@ -74,6 +96,8 @@ Local, contra el stack Docker: `cd frontend/kronlearn-app && KRONLEARN_E2E_URL=h
 | --- | --- | --- |
 | `429` o caída de proveedor LLM remoto | Límite de tasa en Groq/API externa | `LLMGateway` conmuta automáticamente a `ollama` o `deterministic` según `LLM_FALLBACK_CHAIN`. |
 | Error `UndefinedTable` al iniciar servicio | BD no migrada previamente | Ejecutar `PYTHONPATH=db python db/scripts/db_manager.py install` o verificar contenedor `db-migrate`. |
+| Cursos nuevos sin certificado y con "preguntas de respaldo" | evaluation no pudo escribir preguntas (sin proveedor LLM, tiempo agotado o `403` por falta de la clave `levels:`) | Revisar logs de levels ("evaluation no generó preguntas"), `INTERNAL_API_KEYS` y `QUESTION_GENERATION_*` en levels y evaluation; después correr `app.scripts.regenerate_questions`. |
+| Un curso del catálogo no muestra la lectura de sus lecciones | activities no respondió al inscribirse (`sync_status=failed`) | `POST /api/v1/levels/internal/sync/retry` con la clave `ops:`; la métrica `activity_syncs_total{outcome="failed"}` lo señala. |
 | `503` en `/ready` | PostgreSQL inaccesible | Verificar `DATABASE_URL` y estado del servicio `postgres`. |
 | `429` en `points/add-internal` | Un servicio superó `POINTS_DAILY_CAP_PER_ISSUER` para un usuario | Revisar `points_award_rejections` por `issuer_service`; si es legítimo, subir el tope o hacer un ajuste administrativo con motivo. |
 | Supresión `partial` en `DELETE /privacy/me` | Algún servicio no respondió | Queda un evento `privacy.user_erasure_requested` pendiente; ejecutar `POST /api/v1/privacy/internal/erasure/retry` en profile (con `X-API-KEY`) hasta que el DSAR quede `completed`. |

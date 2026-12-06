@@ -83,6 +83,7 @@ def _build_test_app(tmp_path, monkeypatch, priv_pem: str | None = None, pub_pem:
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("IA_CURRICULUM_TOKEN", "curriculum-secret")
+    monkeypatch.setenv("INTERNAL_API_KEYS", "curriculum:curriculum-secret")
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
 
     from app.core.config import get_settings
@@ -154,6 +155,11 @@ def test_curriculum_course_design_review_and_training(tmp_path, monkeypatch):
             assert r_app.status_code == 200
             assert r_app.json()["next_level_triggered"] is True
             mock_post.assert_awaited_once()
+            # Ruta registrada en kronlearn-shared, clave propia y quién revisó
+            call = mock_post.await_args
+            assert call.args[0].endswith("/api/v1/levels/internal/levels/lvl-1/approve")
+            assert call.kwargs["headers"]["X-API-KEY"] == "curriculum:curriculum-secret"
+            assert call.kwargs["json"]["user_ref"] == "user-55" and call.kwargs["json"]["reviewer_ref"]
 
         # 4. QuickTraining vía repositorio (paginado y activo)
         r_qt = client.post(
@@ -574,3 +580,15 @@ def test_fetch_learner_profile_maps_profile_service_answers(monkeypatch):
     assert asyncio.run(profile_source.fetch_learner_profile("tok")).target_topic == "SQL"
     assert answers["url"].endswith("/api/v1/profile/me")
 
+
+
+def test_provider_exposes_registered_course_route(tmp_path, monkeypatch):
+    """Contrato: learning-paths pide el blueprint en CURRICULUM_ENDPOINTS["course_me"] y recibe un CourseBlueprint."""
+    from kronlearn_shared.contracts import CURRICULUM_ENDPOINTS
+
+    app, _ = _build_test_app(tmp_path, monkeypatch)
+    method, path = CURRICULUM_ENDPOINTS["course_me"]
+    operation = app.openapi()["paths"].get(path, {}).get(method.lower())
+    assert operation is not None, f"curriculum no expone {method} {path}"
+    schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema["$ref"].rsplit("/", 1)[-1] == "CourseBlueprint"

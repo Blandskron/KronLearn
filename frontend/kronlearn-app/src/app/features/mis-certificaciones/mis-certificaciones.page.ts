@@ -8,10 +8,7 @@ import { CertificatePublic } from '../certificates/models';
 import { CertificateWalletComponent } from '../certificates/components/certificate-wallet.component';
 import { firstValueFrom } from 'rxjs';
 
-interface CertificacionConEstado extends Curso {
-  superado: boolean;
-  bloqueado: boolean;
-}
+type CertificacionConEstado = Curso;
 
 @Component({
   standalone: true,
@@ -19,7 +16,6 @@ interface CertificacionConEstado extends Curso {
   imports: [CommonModule, RouterModule, CertificateWalletComponent],
   templateUrl: './mis-certificaciones.page.html',
   styleUrls: ['./mis-certificaciones.page.css'],
-  providers: [CursosApi],
 })
 export class MisCertificacionesPage implements OnInit {
   private cursosApi = inject(CursosApi);
@@ -36,9 +32,6 @@ export class MisCertificacionesPage implements OnInit {
     pct: 0,
   });
 
-  // Mapeo de nombre de certificación a código de certificado
-  private certificateCodes = new Map<string, string>();
-
   ngOnInit() {
     this.loadCertificaciones();
   }
@@ -52,28 +45,16 @@ export class MisCertificacionesPage implements OnInit {
         firstValueFrom(this.certificatesApi.getByUser()).catch(() => [])
       ]);
 
-      // Mapear códigos de certificados por nombre de curso y almacenar en billetera
+      // learning-paths ya entrega el estado del curso y su código de certificado: no se adivina por título.
       this.issuedCertificates.set(userCertificates);
-      this.certificateCodes.clear();
-      userCertificates.forEach(cert => {
-        this.certificateCodes.set(cert.course_name, cert.certificate_code);
-        this.certificateCodes.set(cert.course_name.trim().toLowerCase(), cert.certificate_code);
-      });
+      this.certificaciones.set(data);
 
-      const certificacionesProcesadas = data.map((c) => {
-        const superado = c.niveles.length >= 10 && c.niveles.every((n) => n.superado);
-        return { ...c, superado, bloqueado: false };
-      });
-
-      this.certificaciones.set(certificacionesProcesadas);
-
-      const completed = certificacionesProcesadas.filter((c) => c.superado).length;
-      const total = certificacionesProcesadas.length;
+      const completed = data.filter((c) => c.superado).length;
+      const total = data.length;
       const pct = total ? Math.round((completed / total) * 100) : 0;
 
       this.stats.set({ completed, total, pct });
-    } catch (err) {
-      console.error('❌ Error al cargar certificaciones:', err);
+    } catch {
       this.toast.error('No se pudieron cargar las certificaciones.');
     } finally {
       this.loading.set(false);
@@ -84,8 +65,8 @@ export class MisCertificacionesPage implements OnInit {
     this.router.navigate(['/dashboard']);
   }
 
-  goToCursoDetalle(certificacionId: string | number) {
-    this.router.navigate(['/cursos', certificacionId, 'niveles']);
+  goToCursoDetalle(certificacionId: string) {
+    this.router.navigate(['/cursos', certificacionId, 'workspace']);
   }
 
   getNivelCompletados(cert: CertificacionConEstado): number {
@@ -99,36 +80,28 @@ export class MisCertificacionesPage implements OnInit {
     return Math.round((completados / total) * 100);
   }
 
-  verDiploma(certificacionId: string | number) {
-    // Buscar la certificación por ID para obtener su nombre
-    const cert = this.certificaciones().find(c => String(c.id) === String(certificacionId));
+  verDiploma(certificacionId: string) {
+    const cert = this.certificaciones().find((c) => c.id === certificacionId);
     if (!cert) {
       this.toast.error('No se encontró la certificación.');
       return;
     }
-
-    // Certificados antiguos se emitieron con el sufijo " - Alfa" en el título del curso.
-    const courseNameWithSegment = `${cert.nombre} - Alfa`;
-
-    // Buscar el código por título exacto del curso o con el sufijo heredado (case-insensitive)
-    const certificateCode =
-      this.certificateCodes.get(cert.nombre) ||
-      this.certificateCodes.get(cert.nombre.trim().toLowerCase()) ||
-      this.certificateCodes.get(courseNameWithSegment) ||
-      this.certificateCodes.get(courseNameWithSegment.trim().toLowerCase());
-
-    if (!certificateCode) {
+    if (!cert.certificado) {
       this.toast.error(
-        'Aún no tienes certificado emitido para este curso. Completa las 10 lecciones (10 preguntas c/u) y obtén aprobación de rúbrica.'
+        cert.revision === 'pending'
+          ? 'Tu certificado está en revisión del instructor del curso.'
+          : cert.revision === 'rejected'
+            ? `El instructor no aprobó tu certificado: ${cert.notaRevision ?? 'revisa tus lecciones'}. Vuelve a rendir una lección para pedir otra revisión.`
+            : cert.certificable
+          ? 'Tu certificado todavía no está emitido. Completa las 10 lecciones con un promedio de al menos 70 %.'
+          : cert.preguntasDeRespaldo
+            ? 'Las preguntas de este curso son de respaldo porque no se pudieron generar: es de práctica y no emite certificado.'
+            : 'Este es un curso de práctica: no emite certificado.'
       );
       return;
     }
-
-    // Navegar a la página de vista previa con el código del certificado
-    // Pasamos el código como state para que no sea visible en la URL
-    this.router.navigate(['/certificates/preview'], {
-      state: { code: certificateCode }
-    });
+    // El código viaja como state para que no quede en la URL.
+    this.router.navigate(['/certificates/preview'], { state: { code: cert.certificado } });
   }
 
   previewCertificate(code: string) {

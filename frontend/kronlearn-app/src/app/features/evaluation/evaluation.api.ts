@@ -36,25 +36,6 @@ export interface EvaluationSignalResponse {
   evaluated_at: string;
 }
 
-export interface GenerateLevelRequest {
-  topic: string;
-  learning_objectives: string[];
-  prior_knowledge_level?: 'none' | 'beginner' | 'intermediate' | 'advanced';
-  question_count?: number;
-}
-
-export interface GeneratedQuestionOut {
-  question: string;
-  options: string[];
-  correct_index: number;
-  explanation: string;
-}
-
-export interface GenerateLevelResponse {
-  topic: string;
-  questions: GeneratedQuestionOut[];
-}
-
 export interface AiTransparencyNotice {
   ai_generated: boolean;
   disclosure: string;
@@ -140,13 +121,6 @@ export class EvaluationApi {
     return this.http.get<EvaluationSignalResponse[]>(
       `${this.endpoints.evaluation}/api/v1/evaluation/evaluations/me`,
       { params }
-    );
-  }
-
-  generateLevel(dto: GenerateLevelRequest): Observable<GenerateLevelResponse> {
-    return this.http.post<GenerateLevelResponse>(
-      `${this.endpoints.evaluation}/api/v1/evaluation/generate-level`,
-      dto
     );
   }
 

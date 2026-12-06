@@ -224,8 +224,13 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
                 new=AsyncMock(return_value=ServiceResult(ok=True, data=badges_6500)),
             ),
             patch(
-                "app.services.clients.ServiceClients.get_levels",
-                new=AsyncMock(return_value=ServiceResult(ok=True, data=[{"course_id": "c1", "levels": [{"status": "completed"}]}])),
+                "app.services.clients.ServiceClients.get_learning_summary",
+                new=AsyncMock(
+                    return_value=ServiceResult(
+                        ok=True,
+                        data={"user_ref": "student-1", "courses_total": 2, "courses_completed": 1, "levels_total": 20, "levels_passed": 12, "certificates": 1},
+                    )
+                ),
             ),
             patch(
                 "app.services.clients.ServiceClients.get_user_certificates",
@@ -235,7 +240,8 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
             r_summary = client.get("/api/v1/activities/progress-summary", headers=student_headers)
             assert r_summary.status_code == 200
             assert r_summary.json()["learning_topic"] == "Python Asíncrono"
-            assert r_summary.json()["modules_completed"] == 1
+            assert r_summary.json()["courses_completed"] == 1
+            assert r_summary.json()["levels_completed"] == 12
             assert r_summary.json()["points"] == 6500
             assert r_summary.json()["tier_name"] == "Practicante"
             assert r_summary.json()["degraded_services"] == []
@@ -270,8 +276,8 @@ def test_activities_rbac_contracts_progress_glossary_and_badges(tmp_path, monkey
             patch("app.services.clients.ServiceClients.get_points_balance", new=AsyncMock(return_value=down)),
             patch("app.services.clients.ServiceClients.get_badges", new=AsyncMock(return_value=down)),
             patch(
-                "app.services.clients.ServiceClients.get_levels",
-                new=AsyncMock(return_value=ServiceResult(ok=True, data=[])),
+                "app.services.clients.ServiceClients.get_learning_summary",
+                new=AsyncMock(return_value=ServiceResult(ok=True, data={})),
             ),
         ):
             r_deg = client.get("/api/v1/activities/progress-summary", headers=student_headers)

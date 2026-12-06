@@ -13,10 +13,8 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | --- | --- |
 | `learner_profiles` | Perfil cognitivo, temática objetivo, nivel previo, ritmo, idioma y estado del diagnóstico (`status`: `draft`/`diagnosed`, migración `0015`). Nombre y país cifrados; solo el tramo de edad. |
 | `diagnostic_scenarios` | Escenarios diagnósticos generados dinámicamente por perfil. |
-| `courses` | Cursos personalizados multi-temática con `parent_course_id` y `generation_metadata`. |
+| `courses` | Cursos personalizados multi-temática con `parent_course_id`, `generation_metadata` (origen y payload de sincronización pendiente) y `sync_status` (`synced`, `pending`, `failed`). Un curso materializado conserva el id de su blueprint en curriculum. |
 | `course_modules` | Módulos ordenados dentro de cada curso. |
-| `rubrics` | Rúbricas dinámicas con umbral de aprobación (`passing_threshold`). |
-| `rubric_criteria` | Criterios ponderados de evaluación por rúbrica. |
 | `course_levels` | Niveles de aprendizaje asociados a curso/módulo y rúbrica. |
 | `course_activities` | Actividades adaptativas vinculadas a niveles y temáticas. |
 | `glossary_terms` | Glosario contextual por tema o curso. |
@@ -30,7 +28,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | Tabla | Servicio Consumidor |
 | --- | --- |
 | `course_blueprints`, `curriculum_reviews`, `quick_training` | `kronlearn-curriculum-service` |
-| `level_questions`, `user_level_progress`, `user_course_completions` | `kronlearn-learning-paths-service` |
+| `level_questions`, `user_level_progress` (estado `in_progress`/`passed`), `level_attempts` (historial de intentos), `user_course_completions` | `kronlearn-learning-paths-service`. `course_levels` es único por `(course_id, order_index)`. Las rúbricas viven en el blueprint de curriculum (`rubrics` y `rubric_criteria` se retiraron en `0018`). Catálogo de instructores (`0019`): `catalog_courses` (borrador), `catalog_course_versions` (versiones publicadas e inmutables), `catalog_enrollments` (versión recibida y copia en `courses`) y `certificate_reviews` (revisión del instructor antes del certificado) |
 | `user_activity_progress` | `kronlearn-activities-service` / progreso (el progreso por nivel vive en `user_level_progress`, learning-paths; `user_course_progress` y `ai_traces` se retiraron en `0016`) |
 | `evaluations`, `evaluation_appeals`, `peer_reviews`, `debate_prompts`, `debate_answers` | `kronlearn-evaluation-service` |
 | `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `kronlearn-coaching-service` |

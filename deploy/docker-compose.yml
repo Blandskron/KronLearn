@@ -136,11 +136,13 @@ services:
       CORS_ALLOW_ORIGINS: http://localhost:4200
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
       CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
+      APP_ENV: ${APP_ENV:-dev}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
-      IA_LEVELS_TOKEN: ${IA_LEVELS_TOKEN:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       EVALUATION_URL: http://evaluation:8006
       ACTIVITIES_URL: http://activities:8004
       CERTIFICATES_URL: http://certificates:8008
+      CURRICULUM_URL: http://curriculum:8007
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }

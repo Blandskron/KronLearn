@@ -12,7 +12,7 @@
 | `GET` | `/api/v1/curriculum/courses/{course_id}` | JWT | Obtiene un `CourseBlueprint` propio por `course_id` |
 | `DELETE` | `/api/v1/curriculum/courses/{course_id}` | JWT | Elimina un `CourseBlueprint` propio por `course_id` (`204 No Content`) |
 | `GET` | `/api/v1/curriculum/reviews` | JWT | Lista revisiones pedagógicas (estudiantes ven solo las propias; revisores pueden filtrar por `level_id`/`user_ref`) |
-| `PATCH` | `/api/v1/curriculum/levels/{level_id}/approve` | JWT (`admin`, `instructor`, `reviewer`) | Revisión pedagógica asistida y notificación `POST /api/v1/levels/{user_ref}/generate-next` hacia `LEVELS_URL` |
+| `PATCH` | `/api/v1/curriculum/levels/{level_id}/approve` | JWT (`admin`, `instructor`, `reviewer`) | Revisión pedagógica asistida; si se aprueba, llama a `POST /api/v1/levels/internal/levels/{level_id}/approve` de learning-paths (`LevelApprovalContract`, con el revisor) usando la clave `curriculum:` |
 | `GET` | `/api/v1/curriculum/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación DSAR interna de `course_blueprints` y `curriculum_reviews` |
 | `DELETE` | `/api/v1/curriculum/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión DSAR interna de `course_blueprints` y `curriculum_reviews` |
 | `GET` | `/api/v1/training/` | JWT | Lista prácticas rápidas activas y paginadas (`topic`, `limit`, `offset`, sin `correct_option`) |

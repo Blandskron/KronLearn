@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   AiDisclosureBadgeComponent,
   BadgeComponent,
@@ -18,18 +18,26 @@ import {
 } from '../../../design-system';
 import { SafeStorageService } from '../../../core/platform/safe-storage.service';
 import { ActivitiesApi, CourseActivity } from '../activities.api';
-import { Curso, CursosApi, Nivel } from '../cursos.api';
+import { Curso, CursosApi, Nivel, type LevelState } from '../cursos.api';
 import { LessonRendererComponent } from '../components/lesson-renderer.component';
 import { InteractiveSandboxComponent } from '../components/interactive-sandbox.component';
 import { AppEventsService } from '../../../core/state/app-events.service';
 
 type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
 
+const ESTADO_NIVEL: Record<LevelState, { texto: string; tono: 'emerald' | 'cyan' | 'indigo' | 'neutral' }> = {
+  passed: { texto: 'Aprobada', tono: 'emerald' },
+  in_progress: { texto: 'En curso', tono: 'cyan' },
+  available: { texto: 'Disponible', tono: 'indigo' },
+  locked: { texto: 'Bloqueada', tono: 'neutral' },
+};
+
 @Component({
   selector: 'app-course-workspace-page',
   standalone: true,
   imports: [
     FormsModule,
+    RouterLink,
     BentoCardComponent,
     BadgeComponent,
     StateViewComponent,
@@ -40,10 +48,10 @@ type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="kl-workspace" [class.kl-workspace--focus]="focusMode()">
+    <section class="kl-workspace" [class.kl-workspace--focus]="focusMode()" aria-labelledby="kl-workspace-title">
       <header class="kl-workspace__topbar">
         <div>
-          <h1>{{ curso()?.nombre || 'Aula Virtual Adaptativa' }}</h1>
+          <h1 id="kl-workspace-title">{{ curso()?.nombre || 'Aula Virtual Adaptativa' }}</h1>
           <p class="kl-muted">{{ curso()?.descripcion || 'Contenido académico estructurado y adaptativo.' }}</p>
         </div>
         <div class="kl-workspace__controls">
@@ -61,28 +69,55 @@ type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
       } @else if (!curso()) {
         <kl-state-view state="empty" title="Curso no encontrado" message="Selecciona un curso activo para abrir el aula." />
       } @else {
+        @if (curso()!.superado) {
+          <section class="kl-workspace__done" aria-labelledby="kl-done-title">
+            <h2 id="kl-done-title"><span aria-hidden="true">🎉 </span>¡Completaste este curso!</h2>
+            @if (curso()!.certificado; as code) {
+              <p>Aprobaste las {{ niveles().length }} lecciones y tu certificado ya está disponible.</p>
+              <button type="button" class="btn btn-primary" (click)="openCertificate(code)">Ver mi certificado</button>
+            } @else if (curso()!.revision === 'pending') {
+              <p>Aprobaste las {{ niveles().length }} lecciones. Tu certificado está en revisión del instructor del curso.</p>
+            } @else if (curso()!.revision === 'rejected') {
+              <p role="note">
+                El instructor no aprobó tu certificado todavía: «{{ curso()!.notaRevision }}». Repasa y vuelve a
+                rendir una lección para pedir otra revisión.
+              </p>
+            } @else if (curso()!.certificable) {
+              <p>Aprobaste las {{ niveles().length }} lecciones. Tu certificado todavía no está emitido.</p>
+              <a class="btn btn-secondary" routerLink="/mis-certificaciones">Revisar Mis certificaciones</a>
+            } @else {
+              <p>
+                {{ curso()!.preguntasDeRespaldo
+                  ? 'Este curso usó preguntas de respaldo: es de práctica y no emite certificado.'
+                  : 'Este es un curso de práctica: no emite certificado.' }}
+              </p>
+            }
+          </section>
+        }
         <div class="kl-workspace__grid">
           @if (!focusMode()) {
             <aside class="kl-workspace__sidebar" aria-label="Niveles del curso">
               <kl-bento-card title="Ruta de Aprendizaje" [glass]="true">
                 <kl-progress-tracker [completed]="completedCount()" [total]="niveles().length" />
-                <ul class="kl-level-list">
+                <ol class="kl-level-list">
                   @for (lvl of niveles(); track lvl.id; let idx = $index) {
                     <li>
                       <button
                         type="button"
                         class="kl-level-item"
                         [class.is-active]="activeIndex() === idx"
+                        [class.is-locked]="lvl.bloqueado"
+                        [attr.aria-current]="activeIndex() === idx ? 'step' : null"
                         (click)="selectLevel(idx)"
                       >
                         <span>{{ idx + 1 }}. {{ lvl.nombre }}</span>
-                        <kl-badge [tone]="lvl.superado ? 'emerald' : 'neutral'">
-                          {{ lvl.superado ? 'Logrado' : 'Pendiente' }}
+                        <kl-badge [tone]="estado(lvl).tono">
+                          @if (lvl.bloqueado) { <span aria-hidden="true">🔒 </span> }{{ estado(lvl).texto }}
                         </kl-badge>
                       </button>
                     </li>
                   }
-                </ul>
+                </ol>
               </kl-bento-card>
             </aside>
           }
@@ -153,6 +188,11 @@ type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
                   [topic]="curso()?.nombre || current.nombre"
                 />
 
+                @if (lockReason(); as reason) {
+                  <p id="kl-lock-reason" class="kl-workspace__lock" role="note">
+                    <span aria-hidden="true">🔒 </span>{{ reason }}
+                  </p>
+                }
                 <footer class="kl-workspace__nav">
                   <button
                     type="button"
@@ -162,8 +202,14 @@ type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
                   >
                     Anterior
                   </button>
-                  <button type="button" class="btn btn-primary" (click)="openAssessment(current.id)">
-                    Evaluar esta lección (10 preguntas)
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [disabled]="current.bloqueado"
+                    [attr.aria-describedby]="current.bloqueado ? 'kl-lock-reason' : null"
+                    (click)="openAssessment(current.id)"
+                  >
+                    {{ current.superado ? 'Volver a evaluar esta lección' : 'Evaluar esta lección' }}
                   </button>
                   <button
                     type="button"
@@ -178,8 +224,9 @@ type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
             }
           </section>
         </div>
+        <p class="sr-only" aria-live="polite">{{ announcement() }}</p>
       }
-    </main>
+    </section>
   `,
   styles: [`
     .kl-workspace {
@@ -220,7 +267,26 @@ type NoteSyncState = 'idle' | 'saving' | 'saved_cloud' | 'saved_local';
       border: 1px solid var(--border-subtle);
       text-align: left;
     }
-    .kl-level-item.is-active { border-color: var(--kron-indigo); }
+    .kl-level-item.is-active { border-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); }
+    .kl-level-item.is-locked span:first-child { color: var(--text-secondary); }
+    .kl-workspace__done {
+      padding: var(--space-5);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--status-success);
+      background: var(--bg-surface);
+      display: grid;
+      gap: var(--space-3);
+      justify-items: start;
+    }
+    .kl-workspace__done h2 { margin: 0; font-size: 1.25rem; }
+    .kl-workspace__done p { margin: 0; color: var(--text-secondary); }
+    .kl-workspace__lock {
+      margin: var(--space-6) 0 0;
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-md);
+      border: 1px dashed var(--border-strong);
+      color: var(--text-secondary);
+    }
     .kl-activity-meta {
       display: flex;
       flex-wrap: wrap;
@@ -307,6 +373,19 @@ export class CourseWorkspacePage implements OnInit {
     Math.round(this.activeActivity()?.my_progress?.progress_ratio ?? 0)
   );
   readonly activityCompleted = computed(() => this.activityProgressPct() >= 100);
+  /** Por qué la lección activa no se puede evaluar todavía (null si se puede). */
+  readonly lockReason = computed(() => {
+    const lvl = this.activeLevel();
+    if (!lvl?.bloqueado) return null;
+    const previa = this.niveles()[this.activeIndex() - 1];
+    return previa
+      ? `Aprueba la lección ${previa.orden} («${previa.nombre}») para desbloquear esta evaluación.`
+      : 'Esta lección todavía está bloqueada.';
+  });
+  readonly announcement = computed(() => {
+    const lvl = this.activeLevel();
+    return lvl ? `Lección ${this.activeIndex() + 1} de ${this.niveles().length}: ${lvl.nombre}. ${this.estado(lvl).texto}.` : '';
+  });
 
   readonly lessonMarkdown = computed(() => {
     const lvl = this.activeLevel();
@@ -347,6 +426,7 @@ export class CourseWorkspacePage implements OnInit {
       const selected =
         (idParam ? cursos.find((c) => String(c.id) === String(idParam)) : cursos[0]) || null;
       this.curso.set(selected);
+      this.activeIndex.set(this.initialIndex(selected));
 
       if (selected) {
         await this.loadCourseActivities(String(selected.id));
@@ -357,6 +437,25 @@ export class CourseWorkspacePage implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** Lección pedida con `?nivel=` (al volver a repasar) o la primera pendiente que se pueda evaluar. */
+  private initialIndex(curso: Curso | null): number {
+    const niveles = curso?.niveles ?? [];
+    const pedida = this.route.snapshot.queryParamMap?.get('nivel');
+    const porId = pedida ? niveles.findIndex((n) => String(n.id) === pedida) : -1;
+    if (porId >= 0) return porId;
+    const pendiente = niveles.findIndex((n) => !n.superado && !n.bloqueado);
+    return pendiente >= 0 ? pendiente : 0;
+  }
+
+  estado(lvl: Nivel): { texto: string; tono: 'emerald' | 'cyan' | 'indigo' | 'neutral' } {
+    return ESTADO_NIVEL[lvl.estado];
+  }
+
+  openCertificate(code: string): void {
+    // El código viaja como state para que no quede en la URL.
+    void this.router.navigate(['/certificates/preview'], { state: { code } });
   }
 
   private async loadCourseActivities(courseId: string): Promise<void> {
@@ -478,6 +577,7 @@ export class CourseWorkspacePage implements OnInit {
   }
 
   openAssessment(nivelId: string | number): void {
+    if (this.activeLevel()?.bloqueado) return;
     void this.router.navigate(['/cursos/niveles', nivelId, 'preguntas']);
   }
 }

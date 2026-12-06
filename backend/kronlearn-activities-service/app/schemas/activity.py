@@ -101,7 +101,7 @@ class ProgressSummaryOut(BaseModel):
     user_ref: str
     learning_topic: str | None = None
     points: int
-    modules_completed: int
+    courses_completed: int = 0
     levels_completed: int = 0
     activities_completed: int = 0
     activities_in_progress: int = 0

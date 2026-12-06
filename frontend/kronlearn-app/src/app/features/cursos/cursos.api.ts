@@ -5,25 +5,99 @@ import { ENV_SERVICES } from '../../core/config/environment.token';
 import { environment } from '../../../environments/environment';
 import { tokenStore } from '../../core/auth/token.store';
 
-// === Tipos ===
+// === Contrato de learning-paths (kronlearn-shared `CourseTreeContract` 1.0.0) ===
+export type LevelState = 'locked' | 'available' | 'in_progress' | 'passed';
+
+export interface LevelNode {
+  id: string;
+  order_index: number;
+  title: string;
+  passing_threshold: number;
+  state: LevelState;
+  best_score: number | null;
+}
+
+/** Revisión del instructor previa al certificado de un curso de catálogo (Ciclo 5). */
+export type RevisionCertificado = 'pending' | 'approved' | 'rejected';
+
+export interface CourseTree {
+  schema_version: string;
+  course_id: string;
+  topic: string;
+  title: string;
+  description: string;
+  /** catalog: copia de una versión del catálogo de un instructor (Ciclo 5). */
+  source: 'blueprint' | 'authoring' | 'catalog';
+  /** Origen de las preguntas (Ciclo 3); ausente o null en cursos anteriores. */
+  question_source?: 'llm' | 'mixed' | 'template' | null;
+  certifiable: boolean;
+  completed: boolean;
+  completed_at: string | null;
+  certificate_code: string | null;
+  certificate_review?: RevisionCertificado | null;
+  certificate_review_note?: string | null;
+  levels: LevelNode[];
+}
+
+// === Modelo de vista de las páginas de cursos (se deriva del contrato, nunca al revés) ===
 export interface Nivel {
-  id: string | number;
+  id: string;
   nombre: string;
   descripcion: string | null;
   orden: number;
+  estado: LevelState;
   superado: boolean;
   bloqueado: boolean;
+  mejorPuntaje: number | null;
 }
 
 export interface Curso {
-  id: string | number;
+  id: string;
   nombre: string;
-  /** Heredado: learning-paths aún lo envía pero ya no distingue cursos. */
-  segmento?: string;
+  tema: string;
   descripcion: string | null;
   niveles: Nivel[];
-  superado?: boolean;
-  bloqueado?: boolean; 
+  superado: boolean;
+  bloqueado: boolean;
+  /** false en cursos de práctica (autoría o solo preguntas de respaldo): no emiten certificado. */
+  certificable: boolean;
+  /** true si ninguna pregunta se pudo generar y el curso usa solo plantillas de respaldo. */
+  preguntasDeRespaldo: boolean;
+  /** Curso de catálogo del que el estudiante se inscribió. */
+  delCatalogo: boolean;
+  /** Estado de la revisión del instructor (solo catálogo, al completar) y su comentario si la rechazó. */
+  revision: RevisionCertificado | null;
+  notaRevision: string | null;
+  certificado: string | null;
+}
+
+export function cursoDesdeArbol(tree: CourseTree): Curso {
+  return {
+    id: tree.course_id,
+    nombre: tree.title,
+    tema: tree.topic,
+    descripcion: tree.description || null,
+    niveles: [...tree.levels]
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((lvl) => ({
+        id: lvl.id,
+        nombre: lvl.title,
+        descripcion: null,
+        orden: lvl.order_index,
+        estado: lvl.state,
+        superado: lvl.state === 'passed',
+        bloqueado: lvl.state === 'locked',
+        mejorPuntaje: lvl.best_score,
+      })),
+    superado: tree.completed,
+    bloqueado: false,
+    certificable: tree.certifiable,
+    preguntasDeRespaldo: tree.question_source === 'template',
+    delCatalogo: tree.source === 'catalog',
+    revision: tree.certificate_review ?? null,
+    notaRevision: tree.certificate_review_note ?? null,
+    certificado: tree.certificate_code,
+  };
 }
 
 export interface Pregunta {
@@ -34,7 +108,6 @@ export interface Pregunta {
   respuesta_b: string;
   respuesta_c: string;
   respuesta_d: string;
-  idea: string;
 }
 
 export interface EvaluacionPayload {
@@ -42,34 +115,31 @@ export interface EvaluacionPayload {
   respuestas: {
     pregunta_id: string | number;
     seleccionada: string;
-    correcta: string;
   }[];
 }
 
-export interface StrengthItem {
-  area: string;
-  detail: string;
+/** Resultado de una pregunta: el servidor revela si acertaste y la explicación, nunca la letra correcta. */
+export interface ResultadoPregunta {
+  question_id: string;
+  correct: boolean;
+  explanation: string;
 }
 
-export interface GrowthAreaItem {
-  area: string;
-  detail: string;
-}
-
-export interface RecommendationItem {
-  title: string;
-  desc: string;
-}
-
+/** Respuesta de POST /levels/evaluate tal como la envía learning-paths (sin datos inventados). */
 export interface EvaluacionResponse {
-  nivel_id: number;
-  superado: boolean;
+  level_id: string;
+  course_id: string;
+  score: number;
+  threshold: number;
+  passed: boolean;
+  course_completed: boolean;
   feedback: string;
-  score?: number;
-  threshold?: number;
-  strengths?: StrengthItem[];
-  growth_areas?: GrowthAreaItem[];
-  recommendations?: RecommendationItem[];
+  certificate_code: string | null;
+  /** pending: curso de catálogo completado cuyo certificado espera la revisión del instructor. */
+  certificate_review?: RevisionCertificado | null;
+  /** false en cursos de práctica: no otorgan puntos ni certificado. */
+  certifiable: boolean;
+  question_results: ResultadoPregunta[];
 }
 
 // === API Service ===
@@ -92,16 +162,14 @@ export class CursosApi {
   }
 
   /**
-   * 🔹 Cursos del estudiante con sus niveles
-   * GET /api/v1/certificaciones (learning-paths; el antiguo "segmento" ya no filtra nada)
+   * 🔹 Cursos del estudiante con su estado por nivel y certificado
+   * GET /api/v1/levels/me (`CourseTreeContract`)
    */
   async getCursos(): Promise<Curso[]> {
-    return firstValueFrom(
-      this.http.get<{ certificaciones: Curso[] }>(
-        `${this.BASE}/certificaciones`,
-        { headers: this.headers() }
-      )
-    ).then((res) => res.certificaciones);
+    const trees = await firstValueFrom(
+      this.http.get<CourseTree[]>(`${this.BASE}/levels/me`, { headers: this.headers() })
+    );
+    return trees.map(cursoDesdeArbol);
   }
 
   /**
@@ -116,8 +184,6 @@ export class CursosApi {
           level_id: string;
           prompt: string;
           options: Record<string, string>;
-          hint?: string;
-          explanation?: string;
         }>
       >(`${this.BASE}/levels/${nivelId}/questions`, { headers: this.headers() })
     );
@@ -129,10 +195,6 @@ export class CursosApi {
       respuesta_b: q.options['B'] ?? q.options['b'] ?? '',
       respuesta_c: q.options['C'] ?? q.options['c'] ?? '',
       respuesta_d: q.options['D'] ?? q.options['d'] ?? '',
-      idea:
-        q.hint?.trim() ||
-        q.explanation?.trim() ||
-        'Analiza el objetivo principal de este nivel y descarta las opciones que contradicen la práctica.',
     }));
   }
 
@@ -143,14 +205,8 @@ export class CursosApi {
   async enviarEvaluacion(
     payload: EvaluacionPayload
   ): Promise<EvaluacionResponse> {
-    const res = await firstValueFrom(
-      this.http.post<{
-        level_id: string;
-        score: number;
-        threshold: number;
-        passed: boolean;
-        feedback: string;
-      }>(
+    return firstValueFrom(
+      this.http.post<EvaluacionResponse>(
         `${this.BASE}/levels/evaluate`,
         {
           level_id: String(payload.nivel_id),
@@ -162,12 +218,5 @@ export class CursosApi {
         { headers: this.headers() }
       )
     );
-    return {
-      nivel_id: Number(res.level_id) || 0,
-      superado: res.passed,
-      feedback: res.feedback,
-      score: res.score,
-      threshold: res.threshold,
-    };
   }
 }

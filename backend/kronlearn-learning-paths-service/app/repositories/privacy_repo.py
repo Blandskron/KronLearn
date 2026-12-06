@@ -1,4 +1,9 @@
-"""Derechos ARCO de learning-paths: cursos personalizados, progreso por nivel y cursos completados.
+"""Derechos ARCO de learning-paths: cursos personalizados, progreso por nivel, intentos, cursos completados,
+inscripciones y revisiones de certificado del catálogo.
+
+Los cursos de catálogo que un instructor escribió son contenido compartido del que dependen otros estudiantes:
+al suprimir al instructor se conservan y se reemplaza su referencia por ``erased`` (autor, quien publicó cada
+versión y quien resolvió cada revisión).
 
 Los cursos de catálogo (``is_catalog_seed``) son contenido compartido y nunca se borran. Al borrar un
 curso personalizado, PostgreSQL elimina en cascada lo que cuelga de él en otros servicios (módulos,
@@ -6,10 +11,23 @@ actividades y glosario del curso, y el progreso sobre ellos), porque se generó 
 usuario.
 """
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from app.models.level import Course, CourseLevel, LevelQuestion, UserCourseCompletion, UserLevelProgress
+from app.models.level import (
+    CatalogCourse,
+    CatalogCourseVersion,
+    CatalogEnrollment,
+    CertificateReview,
+    Course,
+    CourseLevel,
+    LevelAttempt,
+    LevelQuestion,
+    UserCourseCompletion,
+    UserLevelProgress,
+)
+
+ERASED_REF = "erased"
 
 
 class LearningPathsPrivacyRepository:
@@ -36,6 +54,24 @@ class LearningPathsPrivacyRepository:
             select(UserCourseCompletion)
             .where(UserCourseCompletion.user_ref == user_ref)
             .order_by(UserCourseCompletion.completed_at, UserCourseCompletion.id)
+        ).all()
+        attempts = db.scalars(
+            select(LevelAttempt)
+            .where(LevelAttempt.user_ref == user_ref)
+            .order_by(LevelAttempt.created_at, LevelAttempt.id)
+        ).all()
+        enrollments = db.scalars(
+            select(CatalogEnrollment)
+            .where(CatalogEnrollment.user_ref == user_ref)
+            .order_by(CatalogEnrollment.created_at, CatalogEnrollment.id)
+        ).all()
+        reviews = db.scalars(
+            select(CertificateReview)
+            .where(CertificateReview.user_ref == user_ref)
+            .order_by(CertificateReview.requested_at, CertificateReview.id)
+        ).all()
+        authored = db.scalars(
+            select(CatalogCourse).where(CatalogCourse.owner_ref == user_ref).order_by(CatalogCourse.created_at)
         ).all()
         return {
             "courses": [
@@ -72,6 +108,48 @@ class LearningPathsPrivacyRepository:
                 }
                 for c in completions
             ],
+            "level_attempts": [
+                {
+                    "course_id": a.course_id,
+                    "level_id": a.level_id,
+                    "score": a.score,
+                    "passed": a.passed,
+                    "created_at": a.created_at.isoformat(),
+                }
+                for a in attempts
+            ],
+            "catalog_enrollments": [
+                {
+                    "catalog_course_id": e.catalog_course_id,
+                    "version": e.version,
+                    "course_id": e.course_id,
+                    "created_at": e.created_at.isoformat(),
+                }
+                for e in enrollments
+            ],
+            "certificate_reviews": [
+                {
+                    "course_id": r.course_id,
+                    "student_name": r.student_name,
+                    "average_score": r.average_score,
+                    "status": r.status,
+                    "note": r.note,
+                    "certificate_code": r.certificate_code,
+                    "requested_at": r.requested_at.isoformat(),
+                    "decided_at": r.decided_at.isoformat() if r.decided_at else None,
+                }
+                for r in reviews
+            ],
+            "authored_catalog_courses": [
+                {
+                    "id": c.id,
+                    "title": c.title,
+                    "status": c.status,
+                    "published_version": c.published_version,
+                    "created_at": c.created_at.isoformat(),
+                }
+                for c in authored
+            ],
         }
 
     @classmethod
@@ -80,6 +158,27 @@ class LearningPathsPrivacyRepository:
         no lo aplica sin ``PRAGMA foreign_keys``)."""
         own_courses = cls._own_courses(user_ref)
         own_levels = select(CourseLevel.id).where(CourseLevel.course_id.in_(own_courses))
+        reviews = db.execute(
+            delete(CertificateReview).where(
+                (CertificateReview.user_ref == user_ref) | CertificateReview.course_id.in_(own_courses)
+            )
+        ).rowcount
+        enrollments = db.execute(
+            delete(CatalogEnrollment).where(
+                (CatalogEnrollment.user_ref == user_ref) | CatalogEnrollment.course_id.in_(own_courses)
+            )
+        ).rowcount
+        authored = db.execute(
+            update(CatalogCourse).where(CatalogCourse.owner_ref == user_ref).values(owner_ref=ERASED_REF)
+        ).rowcount
+        db.execute(
+            update(CatalogCourseVersion)
+            .where(CatalogCourseVersion.published_by == user_ref)
+            .values(published_by=ERASED_REF)
+        )
+        db.execute(
+            update(CertificateReview).where(CertificateReview.reviewer_ref == user_ref).values(reviewer_ref=ERASED_REF)
+        )
         progress = db.execute(
             delete(UserLevelProgress).where(
                 (UserLevelProgress.user_ref == user_ref) | UserLevelProgress.course_id.in_(own_courses)
@@ -90,6 +189,9 @@ class LearningPathsPrivacyRepository:
                 (UserCourseCompletion.user_ref == user_ref) | UserCourseCompletion.course_id.in_(own_courses)
             )
         ).rowcount
+        attempts = db.execute(
+            delete(LevelAttempt).where((LevelAttempt.user_ref == user_ref) | LevelAttempt.course_id.in_(own_courses))
+        ).rowcount
         questions = db.execute(delete(LevelQuestion).where(LevelQuestion.level_id.in_(own_levels))).rowcount
         levels = db.execute(delete(CourseLevel).where(CourseLevel.course_id.in_(own_courses))).rowcount
         courses = db.execute(
@@ -98,7 +200,11 @@ class LearningPathsPrivacyRepository:
         return {
             "user_level_progress": progress,
             "user_course_completions": completions,
+            "level_attempts": attempts,
             "level_questions": questions,
             "course_levels": levels,
             "courses": courses,
+            "certificate_reviews": reviews,
+            "catalog_enrollments": enrollments,
+            "catalog_courses_pseudonymized": authored,
         }

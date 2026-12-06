@@ -1,72 +1,86 @@
-<section
-  class="page-wrapper"
-  *ngIf="!cargando() && !enviando(); else estadoTpl"
->
-  <div
-    *ngIf="preguntas().length > 0; else noQuestionsTpl"
-    class="pregunta-container"
-  >
-    <div class="pregunta-card">
-      <h2>Pregunta {{ indiceActual() + 1 }} / {{ preguntas().length }}</h2>
-      <h3>{{ preguntas()[indiceActual()].pregunta }}</h3>
-      <p class="competencia">🧩 {{ preguntas()[indiceActual()].competencia }}</p>
+<section class="kl-quiz" aria-labelledby="kl-quiz-title">
+  <header class="kl-quiz__header">
+    <h1 id="kl-quiz-title" class="kl-quiz__title">{{ titulo() }}</h1>
+    <a class="kl-quiz__back" [routerLink]="volverA()">Volver al curso</a>
+  </header>
 
-      <div class="opciones-grid">
-        <button
-          *ngFor="let opcion of ['A', 'B', 'C', 'D']"
-          class="opcion-btn"
-          [class.selected]="respuestas()[preguntas()[indiceActual()].id] === opcion"
-          (click)="seleccionar(preguntas()[indiceActual()].id, opcion)"
-        >
-          {{ obtenerRespuesta(preguntas()[indiceActual()], opcion) }}
+  @if (cargando()) {
+    <kl-state-view state="loading" />
+  } @else if (errorCarga()) {
+    <kl-state-view
+      state="error"
+      title="No puedes responder esta lección ahora"
+      [message]="errorCarga()!"
+      [retryable]="cargaReintentable()"
+      (retry)="cargarPreguntas()"
+    />
+  } @else if (!preguntas().length) {
+    <kl-state-view
+      state="empty"
+      title="Esta lección todavía no tiene preguntas"
+      message="Vuelve al curso y continúa con otra lección."
+    />
+  } @else if (actual(); as p) {
+    <kl-progress-tracker label="Preguntas respondidas" [completed]="respondidas()" [total]="preguntas().length" />
+
+    <form class="kl-quiz__card" novalidate (submit)="$event.preventDefault(); siguiente()">
+      <fieldset class="kl-quiz__question" [attr.aria-describedby]="errorPregunta() ? 'kl-quiz-error' : null">
+        <legend class="kl-quiz__legend">
+          <span class="kl-quiz__count">Pregunta {{ indice() + 1 }} de {{ preguntas().length }}</span>
+          <span id="kl-quiz-prompt" class="kl-quiz__prompt" tabindex="-1" #enunciado>{{ p.pregunta }}</span>
+        </legend>
+
+        <div class="kl-quiz__options" role="radiogroup" aria-labelledby="kl-quiz-prompt">
+          @for (op of opciones(p); track op.letra) {
+            <label class="kl-quiz__option" [class.is-selected]="respuestas()['' + p.id] === op.letra">
+              <input
+                type="radio"
+                [name]="'pregunta-' + p.id"
+                [value]="op.letra"
+                [checked]="respuestas()['' + p.id] === op.letra"
+                [disabled]="enviando()"
+                (change)="seleccionar(p.id, op.letra)"
+              />
+              <span>{{ op.texto }}</span>
+            </label>
+          }
+        </div>
+
+        @if (errorPregunta()) {
+          <p id="kl-quiz-error" class="kl-quiz__error" role="alert">{{ errorPregunta() }}</p>
+        }
+      </fieldset>
+
+      @if (errorEnvio()) {
+        <kl-state-view
+          state="error"
+          title="No pudimos corregir tus respuestas"
+          [message]="errorEnvio()!"
+          [retryable]="envioReintentable()"
+          (retry)="enviar()"
+        />
+      }
+
+      <div class="kl-quiz__actions">
+        <button type="button" class="btn btn-secondary" [disabled]="indice() === 0 || enviando()" (click)="anterior()">
+          Anterior
+        </button>
+        <!-- aria-disabled y no disabled: el botón conserva el foco mientras se envía y el diálogo se lo devuelve. -->
+        <button type="submit" class="btn btn-primary" [attr.aria-disabled]="enviando()" [attr.aria-busy]="enviando()">
+          @if (!esUltima()) { Siguiente } @else if (enviando()) { Enviando respuestas… } @else { Enviar respuestas }
         </button>
       </div>
-
-      <div class="idea-box" *ngIf="mostrarIdea()">
-        💡 <strong>Pista:</strong> {{ preguntas()[indiceActual()].idea }}
-      </div>
-
-      <div class="acciones">
-        <button class="btn-pista" (click)="toggleIdea()">
-          {{ mostrarIdea() ? 'Ocultar pista' : 'Ver pista 💡' }}
-        </button>
-
-        <button class="btn-siguiente" (click)="siguiente()">
-          {{
-            indiceActual() === preguntas().length - 1
-              ? 'Enviar respuestas 🚀'
-              : 'Siguiente ➡️'
-          }}
-        </button>
-      </div>
-    </div>
-  </div>
+    </form>
+  }
 </section>
 
-<!-- 🌀 Estados de carga -->
-<ng-template #estadoTpl>
-  <div class="loading-container">
-    <div class="spinner"></div>
-    <p *ngIf="cargando()">Cargando preguntas del nivel {{ nivelId() }}...</p>
-    <p *ngIf="enviando()">Enviando tus respuestas... ✉️</p>
-  </div>
-</ng-template>
-
-<!-- ⚠️ No hay preguntas -->
-<ng-template #noQuestionsTpl>
-  <div class="no-questions">
-    <p>😅 No hay preguntas disponibles para este nivel.</p>
-    <button class="btn-volver" (click)="router.navigate(['/dashboard'])">
-      Volver al Dashboard
-    </button>
-  </div>
-</ng-template>
-
-<!-- Modal de Feedback EVALUATION -->
-<app-feedback-modal
-  *ngIf="showFeedbackModal() && feedbackData()"
-  [feedbackData]="feedbackData()!"
-  (closed)="closeFeedbackModal()"
-  (startActivitiesEvent)="goToActivities()"
-  (goToDashboardEvent)="goToProgress()">
-</app-feedback-modal>
+@if (resultado(); as res) {
+  <app-feedback-modal
+    [result]="res"
+    [preguntas]="preguntas()"
+    (closed)="closeFeedbackModal()"
+    (reviewLesson)="reviewLesson()"
+    (continueCourse)="continueCourse()"
+    (openCertificate)="openCertificate($event)"
+    (goToProgress)="goToProgress()" />
+}

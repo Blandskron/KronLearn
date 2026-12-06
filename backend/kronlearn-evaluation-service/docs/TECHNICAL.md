@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `GET` | `/health`, `/ready` | Pública | Observabilidad y verificación de BD (`SELECT 1`) |
 | `POST` | `/api/v1/evaluation/evaluate-rubric` (alias `/evaluate`) | JWT | Evalúa evidencia contra rúbrica del servidor y emite `EvaluationAndAdaptationSignal` (sin `target_agent`) |
-| `POST` | `/api/v1/evaluation/generate-level` | JWT | Genera `question_count` (1–20) preguntas formativas sobre cualquier temática |
+| `POST` | `/api/v1/evaluation/internal/questions/generate` | `X-API-KEY` de `QUESTION_GENERATION_ALLOWED_SERVICES` (`levels`) | Escribe las preguntas de un nivel (`QuestionGenerationRequestContract` → `QuestionGenerationResultContract`). Sin modelo o al vencer `QUESTION_GENERATION_TIMEOUT_SECONDS` responde `source=fallback` sin preguntas. Reemplaza a `generate-level` (retirado) |
 | `GET` | `/api/v1/evaluation/evaluations/me` | JWT | Historial paginado (`limit`, `offset`) de evaluaciones del usuario |
 | `GET` | `/api/v1/evaluation/evaluations/{evaluation_id}` | JWT (propietario o revisor) | Detalle de una evaluación persistida |
 | `GET` | `/api/v1/evaluation/ai-transparency` | Pública | Aviso de transparencia IA (EU AI Act Art. 50 / GDPR Art. 22) |
@@ -30,4 +30,4 @@
 - `DebatePromptRecord` (`debate_prompts`) y `DebateAnswerRecord` (`debate_answers`).
 
 ## Consentimiento de IA externa
-`POST /evaluation/evaluate-rubric` consulta `ai_external_processing` con `ConsentChecker` (`PROFILE_URL` y la clave `evaluation:` de `INTERNAL_API_KEYS`). Sin ese consentimiento, la entrega se evalúa solo con modelos locales o el evaluador determinista. `generate-level` no envía datos del estudiante (solo tema y objetivos) y no lo consulta.
+`POST /evaluation/evaluate-rubric` consulta `ai_external_processing` con `ConsentChecker` (`PROFILE_URL` y la clave `evaluation:` de `INTERNAL_API_KEYS`). Sin ese consentimiento, la entrega se evalúa solo con modelos locales o el evaluador determinista. La generación de preguntas no recibe datos del estudiante (solo tema, título y objetivos del nivel) y no lo consulta.

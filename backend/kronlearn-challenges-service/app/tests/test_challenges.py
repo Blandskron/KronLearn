@@ -418,7 +418,18 @@ def test_cycle4_available_degradation_error_paths_and_ready_503(tmp_path, monkey
         if "profile" in str(url):
             resp.json.return_value = {"target_topic": "Ciberseguridad"}
         else:
-            resp.json.return_value = [{"id": "course-1", "title": "Seguridad Web"}]
+            # Árbol de learning-paths (CourseTreeContract): challenges solo debe quedarse con la referencia
+            resp.json.return_value = [
+                {
+                    "course_id": "course-1",
+                    "title": "Seguridad Web",
+                    "topic": "Ciberseguridad",
+                    "source": "blueprint",
+                    "certifiable": True,
+                    "completed": False,
+                    "levels": [{"id": "l1", "order_index": 1, "title": "XSS", "passing_threshold": 70.0, "state": "available"}],
+                }
+            ]
         return resp
 
     async def _fake_get_fail(self, url, **kwargs):
@@ -436,7 +447,7 @@ def test_cycle4_available_degradation_error_paths_and_ready_503(tmp_path, monkey
             assert r_avail.status_code == 200
             assert r_avail.json() == {
                 "topic": "Ciberseguridad",
-                "courses": [{"id": "course-1", "title": "Seguridad Web"}],
+                "courses": [{"course_id": "course-1", "title": "Seguridad Web", "topic": "Ciberseguridad"}],
             }
 
         # GET /available degradación controlada cuando upstream devuelve 503

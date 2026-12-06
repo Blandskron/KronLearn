@@ -9,6 +9,31 @@ from kronlearn_shared.contracts.activities import (
     GlossaryBatchSyncIn,
     GlossarySyncItem,
 )
+from kronlearn_shared.contracts.curriculum import CURRICULUM_ENDPOINTS, curriculum_url
+from kronlearn_shared.contracts.evaluation import (
+    EVALUATION_CONTRACT_VERSION,
+    EVALUATION_ENDPOINTS,
+    GeneratedQuestionContract,
+    QuestionGenerationRequestContract,
+    QuestionGenerationResultContract,
+    evaluation_url,
+)
+from kronlearn_shared.contracts.learning_paths import (
+    LEARNING_PATHS_CONTRACT_VERSION,
+    LEARNING_PATHS_ENDPOINTS,
+    CourseRefContract,
+    CourseSourceLiteral,
+    CourseTreeContract,
+    EvaluateLevelResultContract,
+    LearningProgressSummaryContract,
+    LevelApprovalContract,
+    LevelApprovalResultContract,
+    LevelNodeContract,
+    CertificateReviewLiteral,
+    LevelStateLiteral,
+    QuestionResultContract,
+    learning_paths_url,
+)
 from kronlearn_shared.contracts.profile import (
     CONSENT_PURPOSES,
     PROFILE_CONTRACT_VERSION,
@@ -81,6 +106,28 @@ from kronlearn_shared.contracts.challenges import (
 )
 
 __all__ = [
+    "CURRICULUM_ENDPOINTS",
+    "curriculum_url",
+    "EVALUATION_CONTRACT_VERSION",
+    "EVALUATION_ENDPOINTS",
+    "GeneratedQuestionContract",
+    "QuestionGenerationRequestContract",
+    "QuestionGenerationResultContract",
+    "evaluation_url",
+    "LEARNING_PATHS_CONTRACT_VERSION",
+    "LEARNING_PATHS_ENDPOINTS",
+    "CourseRefContract",
+    "CourseSourceLiteral",
+    "CourseTreeContract",
+    "EvaluateLevelResultContract",
+    "LearningProgressSummaryContract",
+    "LevelApprovalContract",
+    "LevelApprovalResultContract",
+    "LevelNodeContract",
+    "CertificateReviewLiteral",
+    "LevelStateLiteral",
+    "QuestionResultContract",
+    "learning_paths_url",
     "CONSENT_PURPOSES",
     "PROFILE_CONTRACT_VERSION",
     "PROFILE_ENDPOINTS",

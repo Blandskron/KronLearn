@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
-from kronlearn_shared.contracts import ActivityBatchSyncIn, GlossaryBatchSyncIn
+from kronlearn_shared.contracts import ActivityBatchSyncIn, GlossaryBatchSyncIn, LearningProgressSummaryContract
 from kronlearn_shared.security import AuthUser
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.repositories.activity_repo import ActivityRepository, FlashcardRepository, GlossaryRepository
@@ -126,7 +127,7 @@ class ActivityService:
         profile_res, points_res, levels_res = await asyncio.gather(
             ServiceClients.get_profile(token),
             ServiceClients.get_points_balance(token),
-            ServiceClients.get_levels(token),
+            ServiceClients.get_learning_summary(token),
         )
         degraded: list[str] = []
         if profile_res.degraded:
@@ -140,14 +141,12 @@ class ActivityService:
         balance = points_res.data or {}
         points = int(balance.get("total_points", 0) or 0)
         tier_name = (balance.get("tier") or {}).get("name") or TIER_UNAVAILABLE
-        levels = levels_res.data
-
-        completed = 0
-        for item in levels:
-            if isinstance(item, dict) and isinstance(item.get("levels"), list):
-                completed += sum(1 for lvl in item["levels"] if lvl.get("status") == "completed")
-            elif isinstance(item, dict) and item.get("status") == "completed":
-                completed += 1
+        try:
+            learning = LearningProgressSummaryContract.model_validate({"user_ref": user.user_ref, **levels_res.data})
+        except ValidationError:
+            learning = LearningProgressSummaryContract(user_ref=user.user_ref)
+            if "levels" not in degraded:
+                degraded.append("levels")
 
         user_progress_rows = ActivityRepository.list_user_progress(db, user.user_ref, limit=500)
         activities_completed = sum(1 for p in user_progress_rows if p.progress_ratio >= 100.0)
@@ -162,8 +161,8 @@ class ActivityService:
             user_ref=user.user_ref,
             learning_topic=profile.get("target_topic"),
             points=points,
-            modules_completed=completed,
-            levels_completed=completed,
+            courses_completed=learning.courses_completed,
+            levels_completed=learning.levels_passed,
             activities_completed=activities_completed,
             activities_in_progress=activities_in_progress,
             average_activity_progress=avg_activity_progress,

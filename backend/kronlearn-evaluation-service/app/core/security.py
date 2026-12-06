@@ -1,6 +1,8 @@
 """Autenticación JWT RS256 y X-API-KEY interna delegadas a kronlearn_shared."""
 
-from fastapi import Header
+from collections.abc import Callable, Iterable
+
+from fastapi import Header, HTTPException, status
 from kronlearn_shared.security import APIKeyValidator, AuthUser, create_jwt_dependency
 
 from app.core.config import get_settings
@@ -16,4 +18,19 @@ def verify_internal_api_key(x_api_key: str | None = Header(default=None, alias="
     return APIKeyValidator(keys).as_dependency()(x_api_key=x_api_key)
 
 
-__all__ = ["AuthUser", "get_current_user", "verify_internal_api_key"]
+def require_service(allowed: Callable[[], Iterable[str]]):
+    """Dependencia: `X-API-KEY` de un servicio de `allowed` (identidad `servicio:secreto`, sin tokens IA_*)."""
+
+    def _verify(x_api_key: str | None = Header(default=None, alias="X-API-KEY")) -> str:
+        caller = APIKeyValidator(get_settings().INTERNAL_API_KEYS).verify_service(x_api_key)
+        if caller not in set(allowed()):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "service_forbidden", "message": f"El servicio {caller} no puede hacer esta operación"},
+            )
+        return caller
+
+    return _verify
+
+
+__all__ = ["AuthUser", "get_current_user", "require_service", "verify_internal_api_key"]

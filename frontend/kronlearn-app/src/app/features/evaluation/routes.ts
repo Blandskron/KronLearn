@@ -11,11 +11,7 @@ export const EVALUATION_ROUTES: Routes = [
     title: 'Evaluación Formativa',
     data: { breadcrumb: 'Evaluar' }
   },
-  {
-    path: 'generate-level',
-    loadComponent: () =>
-      import('./generate-level/generate-level.page').then(m => m.GenerateLevelPage),
-    title: 'Generar Nivel',
-    data: { breadcrumb: 'Generar Nivel' }
-  }
+  // Las preguntas de cada nivel se escriben al materializar el curso (learning-paths, Ciclo 3):
+  // la antigua página suelta "Generar Nivel" se retiró y su enlace lleva a Mis cursos.
+  { path: 'generate-level', redirectTo: '/cursos/list', pathMatch: 'full' }
 ];

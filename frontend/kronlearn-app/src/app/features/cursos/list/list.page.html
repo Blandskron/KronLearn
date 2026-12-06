@@ -1,30 +1,58 @@
-<section class="page-wrapper">
-  <h1>Cursos disponibles</h1>
-  <p *ngIf="loading()">Cargando...</p>
+<section class="kl-courses" aria-labelledby="kl-courses-title">
+  <header class="kl-courses__header">
+    <h1 id="kl-courses-title">Mis cursos</h1>
+    <p class="kl-courses__lead">Aprueba cada lección para desbloquear la siguiente.</p>
+    <a class="kl-courses__catalog" routerLink="/cursos/catalogo">Explorar el catálogo de cursos</a>
+  </header>
 
-  <div *ngIf="!loading()" class="cursos-list">
-    <div
-      class="curso-card"
-      *ngFor="let c of cursos()"
-      [class.bloqueado]="c.bloqueado"
-      [class.superado]="c.superado"
-      (click)="openNiveles(c)"
-    >
-      <div class="curso-info">
-        <h2>{{ c.nombre }}</h2>
-        <p>{{ c.descripcion }}</p>
-      </div>
-
-      <div class="curso-footer">
-        <span>{{ c.niveles.length }} niveles</span>
-        <span
-          class="estado"
-          [class.text-green]="c.superado"
-          [class.text-gray]="c.bloqueado"
-        >
-          {{ c.superado ? '✅ Completado' : c.bloqueado ? '🔒 Bloqueado' : '🟢 Disponible' }}
-        </span>
-      </div>
-    </div>
-  </div>
+  @if (loading()) {
+    <kl-state-view state="loading" />
+  } @else if (error()) {
+    <kl-state-view state="error" title="No pudimos cargar tus cursos" [message]="error()!" (retry)="load()" />
+  } @else if (!cursos().length) {
+    <kl-state-view
+      state="empty"
+      title="Todavía no tienes cursos"
+      message="Cuando se active tu ruta de aprendizaje, tus cursos aparecerán aquí. También puedes inscribirte en un curso del catálogo."
+    />
+  } @else {
+    <ul class="kl-courses__list">
+      @for (c of cursos(); track c.id) {
+        <li class="kl-course" [class.kl-course--done]="c.superado">
+          <h2 class="kl-course__title">
+            <a class="kl-course__link" [routerLink]="['/cursos', c.id, 'workspace']">{{ c.nombre }}</a>
+          </h2>
+          @if (c.descripcion) {
+            <p class="kl-course__desc">{{ c.descripcion }}</p>
+          }
+          <div class="kl-course__badges">
+            @if (c.superado) {
+              <kl-badge tone="emerald">Completado</kl-badge>
+            } @else if (aprobadas(c) > 0) {
+              <kl-badge tone="cyan">En curso</kl-badge>
+            } @else {
+              <kl-badge tone="indigo">Sin empezar</kl-badge>
+            }
+            @if (c.certificado) {
+              <kl-badge tone="gold">Certificado emitido</kl-badge>
+            } @else if (c.revision === 'pending') {
+              <kl-badge tone="violet">Certificado en revisión</kl-badge>
+            } @else if (c.revision === 'rejected') {
+              <kl-badge tone="danger">Certificado no aprobado</kl-badge>
+            } @else if (!c.certificable) {
+              <kl-badge tone="neutral">{{ c.preguntasDeRespaldo ? 'Práctica · preguntas de respaldo' : 'Práctica · sin certificado' }}</kl-badge>
+            }
+          </div>
+          <kl-progress-tracker
+            [label]="'Lecciones aprobadas de ' + c.nombre"
+            [completed]="aprobadas(c)"
+            [total]="c.niveles.length"
+          />
+          @if (siguiente(c); as next) {
+            <p class="kl-course__next">Sigue con {{ next }}</p>
+          }
+        </li>
+      }
+    </ul>
+  }
 </section>

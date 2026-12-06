@@ -9,15 +9,18 @@ from kronlearn_shared.contracts import (
     CourseBlueprint,
     EvaluationAndAdaptationSignal,
     LearnerProfile,
+    LevelApprovalContract,
     LevelSpec,
     ModuleSpec,
     RubricCriterion,
     RubricLevel,
     RubricSpec,
+    learning_paths_url,
 )
 from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.orchestration import MIN_LESSONS_FOR_CERTIFICATE, validate_pedagogical_coherence
+from kronlearn_shared.security import resolve_internal_api_key
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -327,7 +330,9 @@ class CurriculumAIService:
         )
 
     @classmethod
-    async def review_level(cls, db: Session, level_id: str, req: ApproveLevelRequest) -> ApproveLevelResponse:
+    async def review_level(
+        cls, db: Session, level_id: str, req: ApproveLevelRequest, reviewer_ref: str | None = None
+    ) -> ApproveLevelResponse:
         settings = get_settings()
         fallback_feedback = PedagogicalReviewFeedback(
             summary=f"Revisión pedagógica completada para '{req.title}' ({req.decision}).",
@@ -363,12 +368,12 @@ class CurriculumAIService:
         triggered = False
 
         if req.decision == "approved" and settings.LEVELS_URL:
-            internal_keys = [k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()]
-            api_key = internal_keys[0] if internal_keys else settings.IA_CURRICULUM_TOKEN
-            safe_ref = quote(req.user_ref, safe="")
+            # learning-paths solo acepta la identidad `curriculum:` (los tokens IA_* ya no sirven allí).
+            api_key = resolve_internal_api_key(settings.INTERNAL_API_KEYS, "curriculum")
+            approval = LevelApprovalContract(user_ref=req.user_ref, reviewer_ref=reviewer_ref, note=req.reviewer_note)
             result = await cls._get_http_client().post_json(
-                f"{settings.LEVELS_URL}/api/v1/levels/{safe_ref}/generate-next",
-                payload={"level_id": level_id},
+                learning_paths_url(settings.LEVELS_URL, "approve_level", level_id=quote(level_id, safe="")),
+                payload=approval.model_dump(mode="json"),
                 api_key=api_key or None,
                 default={},
             )

@@ -16,10 +16,11 @@ def levels_service(monkeypatch):
     from app.core.config import get_settings
 
     get_settings.cache_clear()
-    from app.services.levels_service import LevelsService
+    from app.services.common import http_client
+    from app.services.evaluation import LevelEvaluationService
 
-    yield LevelsService
-    asyncio.run(LevelsService.aclose_http_client())
+    yield LevelEvaluationService
+    asyncio.run(http_client.aclose())
     get_settings.cache_clear()
 
 
@@ -30,7 +31,7 @@ def _award(service, **overrides):
         "idempotency_key": "level-pass:lvl-1",
         **overrides,
     }
-    return asyncio.run(service._award_points("u1", 50, "Nivel completado: Intro", **kwargs))
+    return asyncio.run(service.award_points("u1", 50, "Nivel completado: Intro", **kwargs))
 
 
 def test_award_sends_shared_contract_with_idempotency_and_own_key(levels_service):
@@ -67,7 +68,6 @@ def test_award_retries_transient_failures_and_logs_final_error(levels_service, c
 
 def test_award_is_skipped_and_logged_without_internal_key(levels_service, monkeypatch, caplog):
     monkeypatch.setenv("INTERNAL_API_KEYS", "")
-    monkeypatch.setenv("IA_LEVELS_TOKEN", "")
     from app.core.config import get_settings
 
     get_settings.cache_clear()
