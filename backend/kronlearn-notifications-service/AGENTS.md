@@ -11,3 +11,12 @@ Centraliza el envío (vía `X-API-KEY`) y lectura/gestión (vía JWT) de notific
 ## Protocolo de Trabajo
 1. Consultar `docs/TECHNICAL.md`.
 2. Validar con `PYTHONPATH=backend/kronlearn-notifications-service python -m pytest backend/kronlearn-notifications-service/app/tests -v`.
+
+## Al modificar el módulo
+1. Agrega el nuevo tipo al `Literal` `NotificationType` en `app/schemas/notification.py`.
+2. Si un nuevo microservicio envía notificaciones, agrega su token en `Settings` (`app/core/config.py`), `.env.example` e `ia_keys.py`.
+
+## Criterios de aceptación
+1. `POST /send` rechaza claves inválidas (`403`) y persiste notificaciones válidas (`201`).
+2. `PATCH /{id}/read` y `GET /me/latest` confirman cambios en BD (`db.commit()`).
+3. `/health` responde `200`.

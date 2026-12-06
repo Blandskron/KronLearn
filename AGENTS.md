@@ -2,19 +2,20 @@
 
 ## Visión y Estándar
 **KronLearn** es un ecosistema Open Source (licencia **MIT**) y **Agents-First & Human-Friendly** gobernado bajo **KronForge v3.5.0**. Cada uno de los 14 módulos (`backend/kronlearn-*`, `frontend/` y `db/`) es autónomo y contiene:
-- `README.md`: propósito, arquitectura, instalación, variables de entorno y ejecución.
-- `AGENTS.md`: reglas, restricciones y protocolo de trabajo para agentes de IA.
+- `README.md`: propósito, instalación, variables de entorno y pruebas (para personas).
+- `AGENTS.md`: reglas, protocolo de trabajo, procedimientos al modificar el módulo y **criterios de aceptación** con sus comandos.
 - `docs/TECHNICAL.md`: endpoints, contratos, modelos de datos e integraciones.
-- `docs/QUALITY_GATES.md`: criterios de aceptación y comandos de validación.
-- `.agents/skills/<skill>/SKILL.md`: capacidades especializadas del módulo.
+
+Documentos transversales: `ARCHITECTURE.md`, `DATA_SCHEMA.md` (inventario de tablas), `RUNBOOK.md` (operación y migraciones), `CHANGELOG.md` y `docs/compliance/` (privacidad).
 
 ## Reglas Globales
-1. Antes de editar un módulo, lee su `AGENTS.md`, `docs/TECHNICAL.md` y su `SKILL.md`.
-2. Ejecuta siempre los Quality Gates del módulo (`docs/QUALITY_GATES.md`) y `npx --yes kronforge validate .` antes de avanzar a otro.
+1. Antes de editar un módulo, lee su `AGENTS.md` y su `docs/TECHNICAL.md`.
+2. Cumple los criterios de aceptación del `AGENTS.md` del módulo y `npx --yes kronforge validate .` antes de avanzar a otro.
 3. Mantén la **transparencia de IA**: nunca expongas cantidad, identidad ni topología interna de agentes en el frontend o contratos públicos.
 4. No almacenes secretos, credenciales ni claves API en el código fuente, configuraciones o bundles cliente.
 5. **Aprobación humana obligatoria**: solicita aprobación humana explícita antes de ejecutar acciones sensibles o irreversibles (`git push`, migraciones o rollbacks destructivos en producción, rotación de claves/secretos o publicación de releases).
 6. Nunca inventes comandos, rutas ni resultados de pruebas; reporta únicamente evidencia observada.
+7. Mantén la documentación mínima: actualiza el archivo existente que corresponda antes de crear uno nuevo.
 
 ## Comandos Canónicos del Repositorio
 - **Validación KronForge**: `npm run quality` (`npx --yes kronforge validate . && npx --yes kronforge score .`)

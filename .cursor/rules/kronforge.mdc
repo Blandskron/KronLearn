@@ -3,5 +3,5 @@ description: KronForge agents-first operational rules for kronlearn-ecosystem
 alwaysApply: true
 ---
 
-Lee `AGENTS.md` y los packs activos en `.kronforge/packs/` antes de modificar el repositorio.
+Lee `AGENTS.md` y el `AGENTS.md` del módulo que vas a modificar antes de cambiar el repositorio.
 Este adaptador no reemplaza `AGENTS.md` ni relaja pruebas, permisos o seguridad.

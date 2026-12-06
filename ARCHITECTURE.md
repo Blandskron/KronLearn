@@ -7,6 +7,7 @@
 - **Universalidad Temática**: El modelo curricular y de perfilamiento (`backend/kronlearn-shared` + `db/`) es agnóstico a la temática, permitiendo diseñar, evaluar y certificar cursos dinámicos sobre cualquier área de conocimiento.
 - **Transparencia de Inteligencia Artificial**: Los motores internos colaboran mediante contratos Pydantic v2 versionados (`LearnerProfile`, `CourseBlueprint`, `RubricSpec`, `EvaluationAndAdaptationSignal`) sin exponer su cantidad ni estructura interna al usuario final.
 - **Resiliencia y Observabilidad**: Todos los servicios implementan `/health`, `/ready`, logging estructurado JSON y propagación de `X-Trace-ID` mediante `CorrelationIdMiddleware`.
+- **Dos orígenes de cursos**: los personalizados (curriculum diseña el `CourseBlueprint`, learning-paths lo materializa con preguntas de evaluation) y los del catálogo de instructores (versiones publicadas e inmutables; cada estudiante inscrito recibe su copia y el certificado pasa por la revisión del instructor).
 
 ## 2. Diagrama de Flujo Adaptativo
 
@@ -17,7 +18,9 @@ flowchart LR
     PROF -->|"LearnerProfile + Outbox"| CURR["kronlearn-curriculum-service (8007)"]
     CURR -->|"CourseBlueprint + RubricSpec"| LP["kronlearn-learning-paths-service (8003)"]
     CURR --> ACT["kronlearn-activities-service (8004)"]
-    LP --> EVAL["kronlearn-evaluation-service (8006)"]
+    LP -->|"Preguntas por nivel"| EVAL["kronlearn-evaluation-service (8006)"]
+    INST["Instructores (catálogo)"] -->|"Versiones publicadas"| LP
+    LP -->|"Lecturas por lección"| ACT
     ACT --> EVAL
     EVAL -->|"EvaluationAndAdaptationSignal"| PROF
     EVAL -->|"Recalibración dinámica"| CURR

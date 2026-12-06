@@ -1,16 +1,29 @@
-# Guía de Contribución (`CONTRIBUTING.md`)
+# Guía de Contribución
 
-¡Gracias por contribuir a **KronLearn**!
+¡Gracias por contribuir a **KronLearn**! El proyecto es **Agents-First y Human-Friendly**: personas y agentes de IA siguen las mismas reglas, descritas en [`AGENTS.md`](AGENTS.md).
 
-## Estándares de Desarrollo
-1. **Estructura Agents-First**: Todo cambio en un servicio debe mantener actualizados su `README.md`, `AGENTS.md`, `docs/TECHNICAL.md`, `docs/QUALITY_GATES.md` y `.agents/skills/*/SKILL.md`.
-2. **Calidad y Pruebas**:
-   - Python: Cumplir tipado, Pydantic v2 y pasar `pytest` / `manage.py test` del módulo afectado.
-   - Frontend: Pasar `npm run build` (`ng build`) sin errores de TypeScript o SSR.
-   - Base de datos: Todo cambio de esquema se gestiona con migraciones reversibles en `backend/kronlearn-db/alembic/versions/`.
-3. **Seguridad**: Nunca incluir credenciales, tokens, IPs privadas ni API keys en el código o en archivos de entorno de ejemplo.
+## Documentación por módulo
+Cada módulo (`backend/kronlearn-*`, `frontend/`, `db/`) tiene tres archivos, y todo cambio los mantiene al día:
+- `README.md`: propósito, instalación, variables de entorno y pruebas.
+- `AGENTS.md`: reglas, protocolo de trabajo y **criterios de aceptación** con sus comandos.
+- `docs/TECHNICAL.md`: endpoints, contratos, modelos de datos e integraciones.
 
-## Flujo de Trabajo Local
-1. Crea una rama descriptiva desde la rama principal.
-2. Realiza tus cambios siguiendo las reglas del `AGENTS.md` del módulo correspondiente.
-3. Ejecuta los Quality Gates del módulo antes de solicitar revisión.
+Los cambios visibles van en [`CHANGELOG.md`](CHANGELOG.md); los de operación, en [`RUNBOOK.md`](RUNBOOK.md); los de esquema, en [`DATA_SCHEMA.md`](DATA_SCHEMA.md).
+
+## Estándares
+1. **Pruebas:** pasa los criterios de aceptación del `AGENTS.md` del módulo (Python: `pytest`/`manage.py test`; frontend: typecheck, Vitest, Playwright y build).
+2. **Base de datos:** todo cambio de esquema es una migración reversible en `db/alembic/versions/` reflejada en `db/models/unified_schema.py`. Las destructivas requieren aprobación humana.
+3. **Contratos compartidos:** cambios en `backend/kronlearn-shared` (`LearnerProfile`, `CourseBlueprint`, `RubricSpec`, `EvaluationAndAdaptationSignal`, rutas `*_ENDPOINTS`) deben ser compatibles hacia atrás o traer plan de migración, y se validan en todos los servicios consumidores.
+4. **Seguridad:** nunca incluyas credenciales, tokens, IPs privadas ni API keys en el código o en `.env.example`.
+
+## Flujo de trabajo
+- **Hasta la primera versión estable:** los cambios van directo a `main`, con los criterios de aceptación en verde y aprobación humana antes del push.
+- **Después:** rama descriptiva desde `main` y revisión antes de integrar.
+
+## Gobernanza
+**KronLearn** es Open Source (MIT), liderado por **Bastián Landskron (`@Blandskron`)** con mantenedores por módulo, siguiendo el marco **KronForge**. Los mantenedores del ecosistema aprueban cambios en `backend/kronlearn-shared`, `db/`, `ARCHITECTURE.md` y políticas de seguridad; los de módulo, la calidad y los criterios de aceptación de su módulo.
+
+## Soporte y contacto
+- Documentación técnica: el `README.md` y `docs/TECHNICAL.md` de cada módulo; despliegue local en `RUNBOOK.md`.
+- Seguridad (sin issues públicos): `security@blandskron.com` — ver [`SECURITY.md`](SECURITY.md).
+- Legal y licenciamiento: `legal@blandskron.com`.

@@ -1,6 +1,6 @@
 # `kronlearn-learning-paths-service`
 
-Microservicio de **Rutas de Aprendizaje, Progresión por Curso y Evaluación de Niveles** de **KronLearn** (puerto `8003`).
+Microservicio de **cursos, progresión, evaluación de niveles, catálogo de instructores y certificación** de **KronLearn** (puerto `8003`).
 
 ## Instalación y Ejecución
 
@@ -10,10 +10,13 @@ pip install -e ../kronlearn-shared
 uvicorn app.main:app --host 0.0.0.0 --port 8003
 ```
 
-## Variables de Entorno (`.env.example`)
-- `DATABASE_URL`, `JWT_PUBLIC_KEY_PATH`, `CORS_ALLOW_ORIGINS`, `INTERNAL_API_KEYS`
-- `GAMIFICATION_URL`, `CERTIFICATES_URL`, `NOTIFICATIONS_URL`, `IA_LEVELS_TOKEN`
-- `POINTS_PER_LEVEL` (`50`), `POINTS_COURSE_BONUS` (`200`)
+## Variables de Entorno
+- `DATABASE_URL`, `JWT_PUBLIC_KEY_PATH`, `CORS_ALLOW_ORIGINS`, `APP_ENV`, `METRICS_TOKEN`
+- `INTERNAL_API_KEYS` (identidad saliente `levels:`), `LEVEL_APPROVAL_ALLOWED_SERVICES`, `SYNC_RETRY_ALLOWED_SERVICES`, `QUESTION_REGEN_ALLOWED_SERVICES`
+- `CURRICULUM_URL`, `EVALUATION_URL`, `ACTIVITIES_URL`, `GAMIFICATION_URL`, `CERTIFICATES_URL`
+- `AUTHORING_ROLES`, `LEVEL_ATTEMPTS_PER_HOUR`, `CERTIFICATE_MIN_AVERAGE`, `POINTS_PER_LEVEL`, `POINTS_COURSE_BONUS`, `QUESTION_GENERATION_*`
+
+La lista completa y su efecto están en `docs/TECHNICAL.md`.
 
 ## Pruebas
 

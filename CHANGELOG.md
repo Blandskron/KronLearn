@@ -1,5 +1,13 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Limpieza de documentación
+> Solo documentación. Sin cambios de código ni de esquema.
+
+- Cada módulo queda con `README.md`, `AGENTS.md` y `docs/TECHNICAL.md`. Las reglas de `.agents/skills/*/SKILL.md` y los criterios de `docs/QUALITY_GATES.md` pasan a secciones del `AGENTS.md` de su módulo ("Al modificar el módulo" y "Criterios de aceptación").
+- Se corrigen documentos desactualizados: learning-paths (sin tokens `IA_LEVELS_TOKEN` ni `generate-next`; catálogo y revisiones), evaluation (`generate-level` reemplazado por la ruta interna), learner-profile (sin eventos `profile.*` ni `update-from-ia`), auth (sin `IA_AUTH_TOKEN`), frontend (sesión en memoria, rutas de autoría y catálogo, Vitest y Playwright), `db/` (19 migraciones), `PRIVACY.md` (sin `ai_traces`), `CONTRIBUTING.md` (ruta `db/alembic`, flujo directo a `main` hasta la versión estable) y la matriz de cumplimiento (estado actual de GAP-01…GAP-12).
+- Fusiones: el catálogo de tablas de `db/docs/TECHNICAL.md` queda solo en `DATA_SCHEMA.md`; `frontend/docs/FRONTEND_ARCHITECTURE.md` en `frontend/docs/TECHNICAL.md`; el registro de riesgos y el checklist de cumplimiento en `docs/compliance/README.md`; `deploy/README.md` en `RUNBOOK.md`; la nota de tipografías en el `TECHNICAL.md` de certificates; `GOVERNANCE.md` y `SUPPORT.md` en `CONTRIBUTING.md`.
+- Los adaptadores de Copilot y Cursor dejan de citar `.kronforge/packs/`, que no existe.
+
 ## [Sin publicar] — learning-paths: pendientes de los Ciclos 3 y 5
 > Entregado sin ejecutar. Sin migraciones.
 

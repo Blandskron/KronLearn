@@ -1,26 +1,13 @@
-# Documentación Técnica — `kronlearn-db`
+# Documentación Técnica — `db/`
 
-## Tablas del Esquema Unificado (`UnifiedBase`)
+## Esquema
+El inventario de tablas está en [`DATA_SCHEMA.md`](../../DATA_SCHEMA.md); las claves, índices y restricciones, en `models/unified_schema.py` (fuente de verdad) y en cada migración de `alembic/versions/`. La historia de migraciones con sus advertencias (destructivas, respaldos) está en [`RUNBOOK.md`](../../RUNBOOK.md).
 
-| Tabla | Propósito | Claves / Índices |
-|---|---|---|
-| `learner_profiles` | Perfil cognitivo y tema objetivo del estudiante | PK `id`, `ix_learner_profiles_user_ref` |
-| `courses` | Cursos dinámicos universales (o seed opcional) | PK `id`, FK `profile_id -> learner_profiles.id` |
-| `course_modules` | Módulos ordenados de un curso | PK `id`, FK `course_id`, `idx_course_modules_order` |
-| `rubrics` / `rubric_criteria` | Rúbricas dinámicas con criterios y pesos | PK `id`, FK `rubric_id -> rubrics.id` |
-| `course_levels` | Niveles dentro de un módulo vinculados a rúbrica | PK `id`, FK `module_id`, FK `rubric_id` |
-| `course_activities` | Actividades adaptadas (`lesson`, `quiz`, `practice`, etc.) | PK `id`, FK `level_id` |
-| `glossary_terms` | Glosario contextual por tema o curso | PK `id`, `idx_glossary_topic_term` |
-| `user_course_progress` / `user_activity_progress` | Progreso por nivel y por actividad | `UniqueConstraint` `(user_ref, level_id)` / `(user_ref, activity_id)` |
-| `evaluations` | Resultados de evaluación y señal de adaptación | PK `id`, FK `course_id`, FK `level_id`, FK `rubric_id` |
-| `ai_traces` | Auditoría de ejecuciones IA (`trace_id`, modelo, latencia) | PK `id`, `ix_ai_traces_trace_id` |
-| `outbox_events` | Eventos transaccionales para orquestación asíncrona | PK `id`, `idx_outbox_pending` |
-| `user_points` | Saldo de puntos por usuario (proyección del ledger) y `hidden_from_leaderboard` (`0014`, `false` por defecto) | PK `user_ref`, `ix_user_points_ranking (total_points DESC, user_ref)` |
-| `points_transactions` | Ledger inmutable de puntos (migración `0012`) | PK `id`, `UNIQUE (issuer_service, user_ref, idempotency_key)`, `ix_points_transactions_user_created`, `CHECK balance_after >= 0` |
-| `user_streaks` | Racha por usuario: actual, máxima, último día local de estudio, protectores y zona horaria (migración `0013`) | PK `user_ref`, `CHECK current_streak >= 0`, `CHECK longest_streak >= current_streak`, `CHECK freezes_available >= 0` |
-| `user_study_days` | Un registro por usuario y día local con estudio (evidencia de la racha, `0013`) | PK `(user_ref, study_date)` |
-| `user_badges` | Insignias obtenidas con la transacción que las originó (`0013`; backfill de insignias de rango por saldo) | PK `id`, `UNIQUE (user_ref, badge_code)`, FK `source_transaction_id -> points_transactions.id ON DELETE SET NULL` |
-| `points_award_rejections` | Otorgamientos de XP rechazados por el tope diario por emisor (`0014`): emisor, origen, puntos, clave y motivo | PK `id`, `ix_points_award_rejections_issuer_created`, `ix_points_award_rejections_user` |
+## Ciclo de vida (`scripts/db_manager.py`)
+- `install`: `alembic upgrade head`.
+- `rollback --target -1|base`: `alembic downgrade`.
+- `status`: revisión actual.
+- `export-sql`: regenera `sql/schema_up.sql` y `sql/schema_down.sql` sin conexión.
 
 ## Retención (`scripts/retention_manager.py`)
 Ejecutar a diario (`--dry-run` informa sin borrar). Plazos por defecto:

@@ -18,8 +18,8 @@ KronLearn/
 │   ├── kronlearn-shared/                   # Contratos Pydantic v2, seguridad RS256/API-Key, observabilidad y orquestador
 │   ├── kronlearn-auth-service/             # Identidad, JWT RS256 y RBAC (puerto 8000)
 │   ├── kronlearn-learner-profile-service/  # Perfilamiento cognitivo y diagnóstico universal (puerto 8001)
-│   ├── kronlearn-gamification-service/     # Puntos y ranking (puerto 8002)
-│   ├── kronlearn-learning-paths-service/   # Progresión por curso y evaluación en servidor (puerto 8003)
+│   ├── kronlearn-gamification-service/     # Puntos, ledger, ranking, rangos, insignias y rachas (puerto 8002)
+│   ├── kronlearn-learning-paths-service/   # Cursos, evaluación en servidor, catálogo de instructores y certificación (puerto 8003)
 │   ├── kronlearn-activities-service/       # Actividades, progreso granular, logros y glosario (puerto 8004)
 │   ├── kronlearn-notifications-service/    # Notificaciones in-app (puerto 8005)
 │   ├── kronlearn-evaluation-service/       # Evaluación por rúbricas y debates comunitarios (puerto 8006)
@@ -38,13 +38,13 @@ KronLearn/
 ├── AGENTS.md
 ├── DATA_SCHEMA.md
 ├── RUNBOOK.md
-├── CONTRIBUTING.md
+├── CLAUDE.md                               # Adaptador para Claude Code (remite a AGENTS.md)
+├── CONTRIBUTING.md                         # Contribución, gobernanza y soporte
 ├── SECURITY.md
 ├── PRIVACY.md
-├── GOVERNANCE.md
 ├── CODE_OF_CONDUCT.md
-├── SUPPORT.md
 ├── CHANGELOG.md
+├── docs/compliance/                        # Privacidad y cumplimiento normativo
 ├── LICENSE
 └── NOTICE
 ```
@@ -81,10 +81,10 @@ npm run quality
 - [Runbook Operativo](RUNBOOK.md)
 - [Guía para Agentes de IA](AGENTS.md)
 - [Auditoría de Privacidad y Cumplimiento](docs/compliance/README.md)
-- [Guía de Contribución](CONTRIBUTING.md)
+- [Contribución, gobernanza y soporte](CONTRIBUTING.md)
 - [Política de Seguridad](SECURITY.md)
 - [Privacidad y Protección de Datos](PRIVACY.md)
-- [Gobernanza](GOVERNANCE.md)
 - [Código de Conducta](CODE_OF_CONDUCT.md)
-- [Soporte](SUPPORT.md)
 - [Registro de Cambios](CHANGELOG.md)
+
+Cada módulo documenta lo suyo en `README.md` (personas), `AGENTS.md` (reglas y criterios de aceptación) y `docs/TECHNICAL.md` (endpoints y contratos).

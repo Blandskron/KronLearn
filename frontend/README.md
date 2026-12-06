@@ -19,5 +19,10 @@ npm run build      # Compilación producción + SSR
 
 ```bash
 cd frontend/kronlearn-app
+npm run typecheck
+npm run test:ci        # Vitest
+npm run e2e            # Playwright (primera vez: npm run e2e:install)
 npm run build
 ```
+
+Documentación: [`docs/TECHNICAL.md`](docs/TECHNICAL.md) (rutas, arquitectura y pruebas) y [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).

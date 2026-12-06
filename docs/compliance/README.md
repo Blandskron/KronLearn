@@ -1,45 +1,64 @@
-# Auditoría Universal de Privacidad y Cumplimiento Normativo — KronLearn
+# Privacidad y Cumplimiento Normativo — KronLearn
 
-> **Documento:** Informe Ejecutivo de Auditoría e Índice Maestro (`docs/compliance/README.md`)  
-> **Fecha de corte:** 2026-12-01  
-> **Alcance:** Ecosistema completo **KronLearn** (`backend/`, `frontend/kronlearn-app/`, `db/`, `deploy/`, `.github/workflows/`, documentación y gobernanza KronForge).  
-> **Naturaleza de esta fase:** Exclusivamente investigación, inspección, auditoría, planificación y documentación (sin modificaciones funcionales).
-
----
-
-## 1. Resumen Ejecutivo
-
-**KronLearn** es una plataforma educativa Open Source (MIT) basada en microservicios (`Django` + `FastAPI` + `Angular 20` + `PostgreSQL`) que perfila cognitivamente a estudiantes en temáticas universales, genera cursos y rúbricas mediante `LLMGateway` (Groq, Gemini, Ollama local o fallback determinístico), evalúa progreso, brinda acompañamiento conversacional (`kronlearn-coaching-service`) y emite certificados PDF (`kronlearn-certificates-service`).
-
-### Postura Actual (Evidencia Verificada)
-El proyecto cuenta con **buenas bases de seguridad técnica** (JWT asimétrico `RS256`, cookies `HttpOnly; SameSite=Strict` configuradas en backend, `APIKeyValidator` en tiempo constante, aislamiento por `user_ref`, logging JSON sin secretos y escaneo KronForge PASS con `0` secretos detectados), **pero presenta brechas críticas y altas en ingeniería de privacidad y cumplimiento normativo**:
-
-1. **Ausencia de gestión de consentimiento y avisos de privacidad (Crítico):** No existe tabla de registros de consentimiento (`ISO/IEC TS 27560:2023`), versionado de políticas ni banner/modal de consentimiento en `frontend/kronlearn-app`.
-2. **Inexistencia de flujo técnico para derechos ARCO / ARCOP (Crítico):** `kronlearn-auth-service` y los servicios de dominio no exponen endpoints ni UI para portabilidad/exportación (`GET /me/export`), rectificación integral ni supresión/anonimización en cascada (`DELETE /me`).
-3. **Exposición de tokens y PII en `localStorage` del navegador (Alto):** Aunque `kronlearn-auth-service` soporta cookies `HttpOnly`, `frontend/kronlearn-app` (`token.store.ts`, `user.store.ts`, `dashboard.page.ts`) persiste tokens y perfil en `localStorage`, ampliando la superficie ante XSS.
-4. **Transferencias internacionales y prompts hacia LLM externos sin redacción PII (Alto):** `LLMGateway` envía contexto educativo y conversacional a proveedores externos (Groq / Gemini) sin capa previa de seudonimización/redacción PII ni validación contractual (DPA/SCCs/ZDR) en configuración.
-5. **Tratamiento de menores y datos afectivos/emocionales sin controles reforzados (Alto):** `learner_profiles` captura `age` y `age_band` sin *age-gate* ni autorización parental; `coaching_user_context` y `coaching_conversation_turns` almacenan `emotional_state` y conversaciones sin TTL ni cifrado adicional.
-6. **Sin políticas de retención, purga automática ni transparencia IA (Alto):** No existen TTLs ni tareas de anonimización/eliminación en `db/`, ni avisos explícitos de interacción con IA exigidos por el **EU AI Act Art. 50** (en vigor desde el 2 de agosto de 2026).
-
----
-
-## 2. Obligaciones que Requieren Revisión Humana, Jurídica o Contractual
-El código por sí solo **no** puede resolver las siguientes obligaciones; requieren acción explícita de los responsables legales/organizacionales del despliegue:
-
-- **Determinación de Responsable (Controller) vs Encargado (Processor)** según el modelo de despliegue (instancia propia Open Source, SaaS o institución educativa).
-- **Designación de DPO / Encargado de Prevención de Delitos y Protección de Datos** (GDPR Art. 37, Ley 21.719).
-- **Firma de DPA (Data Processing Agreements) y Cláusulas Contractuales Tipo (SCCs)** con proveedores LLM externos (Groq, Google Gemini) o restricción exclusiva a inferencia local (`Ollama`).
-- **Redacción legal definitiva de Política de Privacidad, Términos de Uso y Aviso de Menores** adaptados a la jurisdicción de operación.
-- **Evaluación de Impacto (DPIA / EIPD formal)** firmada antes de habilitar perfilamiento educativo automatizado en producción (GDPR Art. 35, ISO/IEC 29134, EU AI Act Anexo III).
-- **Procedimiento organizacional de notificación de brechas** (72 horas ante autoridad bajo GDPR Art. 33 y notificación a la Agencia de Protección de Datos Personales bajo Ley 21.719).
-
----
-
-## 3. Índice de Entregables de Auditoría
+> **Documento:** informe de estado, registro de riesgos, checklist y decisiones de privacidad (`docs/compliance/README.md`).
+> **Estado actualizado:** 2026-12-06. La auditoría original es del 2026-12-01; las brechas técnicas que encontró se cerraron en los ciclos de privacidad posteriores.
+> **Alcance:** `backend/`, `frontend/kronlearn-app/`, `db/`, `deploy/` y `.github/workflows/`.
 
 | Documento | Contenido |
 | --- | --- |
-| [NORMATIVE_AND_GAP_MATRIX.md](NORMATIVE_AND_GAP_MATRIX.md) | Investigación normativa vigente (leyes vs estándares), aplicabilidad y matriz completa de trazabilidad y brechas. |
-| [DATA_INVENTORY_AND_FLOWS.md](DATA_INVENTORY_AND_FLOWS.md) | Inventario de datos personales (`user_kronlearn_db` + 30 tablas de `kronlearn_db`), clasificación, flujos internos/externos y superficie IA. |
-| [PRIVACY_ARCHITECTURE_AND_RISKS.md](PRIVACY_ARCHITECTURE_AND_RISKS.md) | Registro de riesgos (R-01 a R-12) y diseño de arquitectura objetivo (*Privacy by Design & Default*). |
-| [QUALITY_GATES_AND_CHECKLIST.md](QUALITY_GATES_AND_CHECKLIST.md) | Estrategia de pruebas, Quality Gates (*Compliance as Code*), checklist operativo y registro de decisiones (ADRs). |
+| [NORMATIVE_AND_GAP_MATRIX.md](NORMATIVE_AND_GAP_MATRIX.md) | Normas aplicables (ley vs estándar) y matriz de brechas GAP-01…GAP-12 con su estado actual. |
+| [DATA_INVENTORY_AND_FLOWS.md](DATA_INVENTORY_AND_FLOWS.md) | Inventario de datos personales por servicio y tabla, clasificación y flujos internos y externos. |
+
+---
+
+## 1. Estado actual
+
+**KronLearn** es una plataforma educativa Open Source (MIT) de microservicios (`Django` + `FastAPI` + `Angular 20` + `PostgreSQL`) que perfila estudiantes, genera cursos y preguntas con `LLMGateway` (Groq, Gemini, Ollama local o respaldo determinista), evalúa, acompaña y emite certificados.
+
+Controles técnicos implementados:
+- **Consentimiento y aviso:** `consent_records` (ISO/IEC TS 27560:2023) con revocación y aviso versionado en `GET /api/v1/privacy/notice`.
+- **Derechos ARCO/ARCOP:** `GET /api/v1/privacy/export` y `DELETE /api/v1/privacy/me` orquestan los 9 servicios con datos personales más auth (`/auth/me/export/`, `DELETE /auth/me/`), con trazas en `dsar_requests` y reintento desde `outbox_events`.
+- **Sesión:** access token solo en memoria y refresh en la cookie `HttpOnly` `kl_refresh`; sin tokens ni perfil en `localStorage`.
+- **IA:** `PIIRedactor` antes de proveedores externos, modo `LLM_PRIVACY_MODE=strict-local`, aviso de IA (EU AI Act Art. 50) y apelación con revisión humana (GDPR Art. 22).
+- **Menores:** *age-gate* con autorización parental para `age < 14`.
+- **Cifrado, retención y auditoría:** `FieldEncryptor` en datos afectivos y de perfil, `db/scripts/retention_manager.py` y `privacy_audit_logs` sin PII en claro. `pseudonymize_ref` en rankings y logs.
+
+## 2. Obligaciones que requieren decisión humana, jurídica o contractual
+El código no las resuelve; las debe tomar quien opere el despliegue:
+- [ ] Definir Responsable (Controller) vs Encargado (Processor) según el modelo de despliegue.
+- [ ] Designar DPO / encargado de protección de datos (GDPR Art. 37, Ley 21.719).
+- [ ] Firmar DPA y SCCs con proveedores LLM externos, o decidir usar solo `Ollama` local.
+- [ ] Aprobar los textos legales de Política de Privacidad, Consentimiento, Términos y Aviso de Menores, y el umbral de edad por jurisdicción.
+- [ ] Ejecutar y firmar la DPIA / EIPD (ISO/IEC 29134) antes de habilitar el perfilamiento en producción.
+- [ ] Definir el protocolo de notificación de brechas (72 h GDPR Art. 33 / Agencia de Protección de Datos, Ley 21.719).
+
+## 3. Registro de riesgos
+
+| ID | Riesgo | Brecha | Nivel inicial | Estado |
+| --- | --- | --- | --- | --- |
+| R-01 | Tratamiento sin consentimiento verificable ni aviso | GAP-01, GAP-02 | Crítico | Mitigado (técnico); falta texto legal |
+| R-02 | Incumplimiento de derechos ARCO/ARCOP | GAP-03 | Crítico | Mitigado |
+| R-03 | Robo de JWT y perfil desde `localStorage` ante XSS | GAP-04 | Alto | Mitigado |
+| R-04 | PII en prompts a proveedores LLM externos | GAP-06 | Alto | Mitigado (técnico); faltan DPA/SCCs |
+| R-05 | Perfilamiento de menores sin autorización parental | GAP-05 | Alto | Mitigado (técnico) |
+| R-06 | Opacidad en evaluación automatizada por IA | GAP-07 | Alto | Mitigado |
+| R-07 | Acumulación indefinida de conversaciones y trazas | GAP-08 | Alto | Mitigado |
+| R-08 | Lectura en claro de datos afectivos o cognitivos | GAP-09 | Medio | Mitigado |
+| R-09 | Correlación de identidad en telemetría | GAP-11 | Medio | Mitigado (`ai_traces` retirada en `0016`) |
+| R-10 | Respuesta tardía (>72 h) ante una brecha | GAP-12 | Medio | Abierto: requiere protocolo organizacional |
+
+## 4. Pruebas de cumplimiento (Compliance as Code)
+
+| Prueba | Alcance | Evidencia |
+| --- | --- | --- |
+| Migraciones (`db/tests`) | Tablas de privacidad y rollback | `upgrade head` → `downgrade` → `upgrade head` sin pérdida. |
+| Redacción PII (`kronlearn-shared`) | `PIIRedactor`, `strict-local` | El payload saliente simulado no contiene emails, nombres ni teléfonos. |
+| ARCO/ARCOP | Exportación y supresión por servicio | Cada servicio prueba su `internal/privacy` (export y erasure); `tests/e2e_http/run_arco_cascade.py` recorre la cascada. |
+| Frontend | Sesión y privacidad | Specs: `localStorage` sin JWT ni PII; e2e con axe. |
+| CI | `.github/workflows/kronlearn-ci.yml` | `kronforge validate` y `kronforge score`. |
+
+## 5. Decisiones de arquitectura de privacidad (ADRs)
+- **ADR-PRIV-01:** `consent_records` sigue ISO/IEC TS 27560:2023 para interoperabilidad y trazabilidad probatoria.
+- **ADR-PRIV-02:** `Ollama` local como ruta de soberanía de datos (`strict-local`); `PIIRedactor` obligatorio antes de cualquier proveedor remoto.
+- **ADR-PRIV-03:** Toda creación y purga de esquema vive en `db/` (`db_manager.py`, `retention_manager.py`); los microservicios no ejecutan DDL.
+- **ADR-PRIV-04:** Los contenidos compartidos (cursos de catálogo) sobreviven a la supresión de su autor con la referencia reemplazada por `erased`; los datos del estudiante se borran.

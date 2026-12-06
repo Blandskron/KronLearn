@@ -66,7 +66,11 @@ docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
 docker compose --env-file .env -f deploy/docker-compose.yml --profile local-ai up --build -d
 ```
 
-> El servicio `auth` ejecuta automáticamente `migrate` y `ensure_superuser` al iniciar (`admin_kron` en grupo `admin`).
+> El servicio `auth` ejecuta automáticamente `migrate` y `ensure_superuser` al iniciar (`admin_kron` en grupo `admin`, configurable con `KRONLEARN_ADMIN_USER`, `KRONLEARN_ADMIN_EMAIL` y `KRONLEARN_ADMIN_PASSWORD`; la contraseña generada aparece en `docker compose -f deploy/docker-compose.yml logs auth`).
+
+- **Frontend:** `http://localhost:4200`.
+- **PostgreSQL desde el host:** `localhost:5433` por defecto (`POSTGRES_HOST_PORT`), para no chocar con una instancia local en `5432`.
+- `deploy/docker-compose.yml` orquesta PostgreSQL 16, los 11 microservicios y el frontend.
 
 ---
 

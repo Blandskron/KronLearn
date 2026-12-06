@@ -6,7 +6,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 
 ---
 
-## Inventario de Tablas (`kronlearn_db` — 44 Tablas)
+## Inventario de Tablas (`kronlearn_db`)
 
 ### Núcleo Educativo Universal y Gobernanza IA
 | Tabla | Propósito |
@@ -15,7 +15,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `diagnostic_scenarios` | Escenarios diagnósticos generados dinámicamente por perfil. |
 | `courses` | Cursos personalizados multi-temática con `parent_course_id`, `generation_metadata` (origen y payload de sincronización pendiente) y `sync_status` (`synced`, `pending`, `failed`). Un curso materializado conserva el id de su blueprint en curriculum. |
 | `course_modules` | Módulos ordenados dentro de cada curso. |
-| `course_levels` | Niveles de aprendizaje asociados a curso/módulo y rúbrica. |
+| `course_levels` | Niveles de un curso (únicos por `(course_id, order_index)`); `rubric_id` referencia la rúbrica del blueprint, sin tabla propia. |
 | `course_activities` | Actividades adaptativas vinculadas a niveles y temáticas. |
 | `glossary_terms` | Glosario contextual por tema o curso. |
 | `outbox_events` | Eventos de privacidad (`privacy.user_erasure_requested`) con los servicios pendientes de una supresión. Los eventos `profile.*` se eliminaron en `0015` (no tenían consumidor). |
@@ -41,6 +41,9 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 - `kronlearn-auth-service` gestiona sus tablas de autenticación, usuarios y tokens JWT mediante migraciones Django independientes.
 
 ---
+
+## Retención
+Plazos y comandos de purga en [db/docs/TECHNICAL.md](db/docs/TECHNICAL.md#retención-scriptsretention_managerpy).
 
 ## Artefactos SQL Generados
 - Instalación completa: [db/sql/schema_up.sql](db/sql/schema_up.sql)

@@ -18,6 +18,9 @@ Prefijo canónico `/api/v1/certificates/*` (con alias retrocompatible `/certific
 | `GET` | `/api/v1/certificates/{code}/integrity` | Pública (rate-limited) | Verifica digest SHA-256 del snapshot y firma HMAC |
 | `GET` | `/api/v1/certificates/{code}/credential` | Pública (rate-limited) | Payload W3C VC 2.0 / Open Badges 3.0 con `proof` Ed25519 opcional |
 
+## Tipografías (`app/fonts/`)
+Plus Jakarta Sans (identidad y títulos), Source Serif 4 (títulos académicos y nombre del estudiante), Inter (metadatos) y JetBrains Mono (identificadores y huellas SHA-256), todas OFL-1.1. Los `.ttf`/`.woff2` pueden copiarse o montarse en `app/fonts/` sin depender de CDN; si no están, las hojas de estilo caen en `DejaVu Sans`, `DejaVu Serif` y `DejaVu Sans Mono`.
+
 ## Modelos de Datos (`app/models/certificate.py` y `db/models/unified_schema.py`)
 - `Certificate` (`certificates`)
 - `CertificateCredential` (`certificate_credentials`): metadatos académicos, idempotencia, estado (`valid`, `revoked`, `expired`, `redacted`), SHA-256 y snapshot inmutable (migración `0008_cert_credentials_audit`).
