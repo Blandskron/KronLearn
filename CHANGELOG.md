@@ -5,6 +5,7 @@
 
 - frontend: `autoria/**` se renderiza en cliente (`app.routes.server.ts`). Caía en el prerender del comodín y rompía `ng build` y la imagen Docker por la ruta `autoria/:id`.
 - `npm run up` (`scripts/up.ps1`): crea `.env` desde `.env.example` si falta y genera los secretos locales (`INTERNAL_API_KEYS` por servicio, cifrado, `SECRET_KEY`, firma de certificados y superusuario). Un `.env` existente no se sobrescribe. Se detiene con error si `docker compose` falla o si un servicio no queda sano, en lugar de anunciar que todo está listo.
+- frontend: se registra el locale `es` en `app.config.ts`. El foro y el historial de evaluaciones formatean fechas con `'es'` y sin esos datos fallaban con `NG02100` y no se mostraban.
 - `npm run down` y `npm run logs`. `.env.example` documenta `SECRET_KEY`, `CERT_SIGNING_SECRET` y `KRONLEARN_ADMIN_*`.
 - README y RUNBOOK: el superusuario no tiene contraseña generada en los logs; se crea solo con las tres variables `KRONLEARN_ADMIN_*`.
 

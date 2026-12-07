@@ -7,6 +7,12 @@ import { errorInterceptor } from '../http/error.interceptor';
 import { apiPrefixInterceptor } from '../http/api-prefix.interceptor';
 import { GlobalErrorHandler } from '../error/global-error.handler';
 import { ThemeService } from '../../design-system';
+import { registerLocaleData } from '@angular/common';
+import localeEs from '@angular/common/locales/es';
+
+// Los pipes que formatean en español (`date:'mediumDate':'':'es'`) necesitan los datos del locale;
+// sin ellos Angular lanza NG02100 y la vista no se renderiza.
+registerLocaleData(localeEs);
 
 export const appConfig: ApplicationConfig = {
   providers: [
