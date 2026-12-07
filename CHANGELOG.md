@@ -1,5 +1,13 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — despliegue local con un solo comando y build de producción
+> Verificado: `ng build --configuration production` y la imagen `frontend` compilan; `npm run up` levanta los 11 servicios sanos y el flujo registro → login → onboarding → dashboard funciona a través del proxy de nginx.
+
+- frontend: `autoria/**` se renderiza en cliente (`app.routes.server.ts`). Caía en el prerender del comodín y rompía `ng build` y la imagen Docker por la ruta `autoria/:id`.
+- `npm run up` (`scripts/up.ps1`): crea `.env` desde `.env.example` si falta y genera los secretos locales (`INTERNAL_API_KEYS` por servicio, cifrado, `SECRET_KEY`, firma de certificados y superusuario). Un `.env` existente no se sobrescribe. Se detiene con error si `docker compose` falla o si un servicio no queda sano, en lugar de anunciar que todo está listo.
+- `npm run down` y `npm run logs`. `.env.example` documenta `SECRET_KEY`, `CERT_SIGNING_SECRET` y `KRONLEARN_ADMIN_*`.
+- README y RUNBOOK: el superusuario no tiene contraseña generada en los logs; se crea solo con las tres variables `KRONLEARN_ADMIN_*`.
+
 ## [Sin publicar] — frontend: design system "Playful" (marca inspirada en Duolingo y Busuu)
 > Verificado: `typecheck` y `eslint` sin errores; Playwright 43/49 (los 6 fallos se reproducen igual en `HEAD`). `ng test` (13 fallos) y `npm run build` (`autoria/:id` sin `getPrerenderParams`) fallan igual en `HEAD`. Sin cambios de backend.
 

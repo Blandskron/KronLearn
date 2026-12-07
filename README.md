@@ -51,19 +51,23 @@ KronLearn/
 
 ## Inicio Rápido (1 Comando Docker)
 
+Requisitos: Docker Desktop abierto y Node.js (solo para `npm`). En Windows:
+
+```powershell
+npm run up
+```
+
+El comando:
+- crea `.env` desde `.env.example` si no existe y genera los secretos locales (claves inter-servicio, cifrado y superusuario `admin_kron`). Un `.env` existente no se sobrescribe;
+- construye las imágenes, aplica las migraciones y arranca los 11 servicios, PostgreSQL y el frontend;
+- espera a que todo esté sano y comprueba el frontend y el proxy de APIs. Si algo falla, termina con error y dice qué servicio revisar.
+
+Aplicación: http://localhost:4200. La contraseña del administrador queda en `.env` (`KRONLEARN_ADMIN_PASSWORD`). `npm run logs` muestra los logs y `npm run down` detiene todo (los datos se conservan; `docker compose -f deploy/docker-compose.yml down -v` los borra).
+
+En macOS o Linux, con un `.env` completo (ver `.env.example`):
+
 ```bash
-# 1. Configurar variables de entorno locales (plantilla sin secretos)
-cp .env.example .env
-#    Completar en .env al menos INTERNAL_API_KEYS y PII_PSEUDONYM_SALT; sin la clave
-#    interna ningún servicio puede otorgar puntos ni enviar notificaciones:
-#    python -c "import secrets; print(secrets.token_urlsafe(32))"
-
-# 2. Construir, migrar, crear superusuario (admin_kron) y levantar todo el ecosistema
 docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
-
-# Aplicación web: http://localhost:4200
-# Ver contraseña generada del superusuario:
-docker compose -f deploy/docker-compose.yml logs auth | grep -i password
 ```
 
 ### Desarrollo Local (Opcional)

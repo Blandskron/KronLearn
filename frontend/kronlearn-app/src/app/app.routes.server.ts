@@ -32,6 +32,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'actividad/**', renderMode: RenderMode.Client },
   { path: 'evaluation/**', renderMode: RenderMode.Client },
   { path: 'curriculum/**', renderMode: RenderMode.Client },
+  { path: 'autoria/**', renderMode: RenderMode.Client },
   { path: 'gamification/**', renderMode: RenderMode.Client },
   { path: 'challenges/**', renderMode: RenderMode.Client },
   { path: 'notifications/**', renderMode: RenderMode.Client },

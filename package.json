@@ -16,6 +16,8 @@
     "build:frontend": "npm --prefix frontend/kronlearn-app run build",
     "build": "npm run build:frontend",
     "up": "powershell -ExecutionPolicy Bypass -File scripts/up.ps1",
+    "down": "docker compose --env-file .env -f deploy/docker-compose.yml down",
+    "logs": "docker compose --env-file .env -f deploy/docker-compose.yml logs -f --tail=100",
     "lint": "npx --yes kronforge validate . --json",
     "quality": "npx --yes kronforge validate . && npx --yes kronforge score .",
     "kronforge:validate": "npx --yes kronforge validate .",
