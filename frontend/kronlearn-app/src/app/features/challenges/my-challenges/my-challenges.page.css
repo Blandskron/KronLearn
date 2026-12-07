@@ -27,7 +27,7 @@
   height: 48px;
   border-radius: 12px;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -131,7 +131,7 @@
 
 .tab-pill {
   background: var(--accent-primary-solid);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
   font-size: 0.72rem;
   padding: 0.1rem 0.45rem;
   border-radius: 999px;
@@ -210,7 +210,7 @@
 
 .kl-btn-primary {
   background: var(--accent-primary-solid);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
 }
 
 .kl-btn-primary:hover:not(:disabled) {
@@ -231,7 +231,7 @@
 
 .kl-btn-danger {
   background: var(--status-danger);
-  color: #ffffff;
+  color: var(--status-danger-fg);
 }
 
 .challenge-list {

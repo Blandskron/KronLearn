@@ -107,11 +107,11 @@ let nextRubricViewerId = 0;
       color: var(--text-primary);
     }
     .kl-appeal-form textarea:focus-visible {
-      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline: 2px solid var(--accent-primary, var(--accent-primary-solid));
       outline-offset: 2px;
     }
     .kl-status { margin: 0; color: var(--mastery-emerald); font-weight: 600; }
-    .kl-status-error { margin: 0; color: var(--status-danger-text, #dc2626); font-weight: 600; }
+    .kl-status-error { margin: 0; color: var(--status-danger-text, var(--status-danger-text)); font-weight: 600; }
   `],
 })
 export class RubricViewerComponent {

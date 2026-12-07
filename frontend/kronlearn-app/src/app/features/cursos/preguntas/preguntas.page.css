@@ -33,8 +33,8 @@
   display: grid;
   gap: var(--space-5);
   padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--kl-card-radius);
+  border: 2px solid var(--border-subtle);
   background: var(--bg-surface);
 }
 
@@ -53,14 +53,16 @@
 }
 
 .kl-quiz__count {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-size: var(--kl-text-xs);
+  font-weight: var(--kl-weight-heavy);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-ai);
 }
 
 .kl-quiz__prompt {
-  font-size: 1.2rem;
-  font-weight: 700;
+  font-size: var(--kl-text-2xl);
+  font-weight: var(--kl-weight-heavy);
   line-height: 1.4;
   border-radius: var(--radius-sm);
 }
@@ -75,25 +77,37 @@
   gap: var(--space-3);
 }
 
+/* Opción-tarjeta táctil: borde de 2px con base de 4px; seleccionada en azul. */
 .kl-quiz__option {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 48px;
+  min-height: 56px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface-elevated);
+  border: 2px solid var(--border-subtle);
+  border-bottom-width: 4px;
+  background: var(--bg-surface);
+  font-weight: var(--kl-weight-bold);
+  font-size: var(--kl-text-base);
   cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .kl-quiz__option:hover {
-  border-color: var(--border-strong);
+  background: var(--bg-surface-elevated);
+}
+
+.kl-quiz__option:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+  margin-bottom: 2px;
 }
 
 .kl-quiz__option.is-selected {
-  border-color: var(--accent-primary);
-  box-shadow: inset 0 0 0 1px var(--accent-primary);
+  border-color: var(--kl-blue-400);
+  background: var(--tint-info);
+  color: var(--accent-info);
 }
 
 .kl-quiz__option:has(input:focus-visible) {
@@ -104,7 +118,7 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  accent-color: var(--accent-primary);
+  accent-color: var(--accent-info-solid);
 }
 
 .kl-quiz__error {

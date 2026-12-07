@@ -70,8 +70,8 @@
                     </div>
                     <div class="item__actions">
                       @if (action(n); as target) {
-                        <a class="item__link" [routerLink]="target.route" (click)="markRead(n)">
-                          {{ target.label }}<span class="sr-only">: {{ text(n) }}</span>
+                        <a class="item__link" [routerLink]="target.route" [attr.aria-label]="target.label + ': ' + text(n)" (click)="markRead(n)">
+                          {{ target.label }}
                         </a>
                       }
                       @if (!n.is_read) {

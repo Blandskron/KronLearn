@@ -49,7 +49,7 @@
 }
 
 .kl-input:focus-visible {
-  outline: 2px solid var(--accent-primary, #4f46e5);
+  outline: 2px solid var(--accent-primary, var(--accent-primary-solid));
   outline-offset: 2px;
 }
 
@@ -63,11 +63,11 @@
 }
 
 .kl-cur-alert--error {
-  border-color: var(--status-danger, #dc2626);
+  border-color: var(--status-danger, var(--status-danger));
 }
 
 .kl-cur-alert--success {
-  border-color: var(--status-success, #16a34a);
+  border-color: var(--status-success, var(--status-success));
 }
 
 .kl-cur-alert p {

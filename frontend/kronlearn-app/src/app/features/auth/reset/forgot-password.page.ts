@@ -86,7 +86,7 @@ import { KlAuthLayoutComponent } from '../../../design-system';
       border: none;
       border-radius: var(--radius-md);
       background: var(--brand-gradient);
-      color: #ffffff;
+      color: var(--accent-primary-fg);
       font-weight: 700;
       font-size: 1rem;
       cursor: pointer;

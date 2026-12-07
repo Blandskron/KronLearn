@@ -17,7 +17,6 @@ import { CourseBlueprint, CurriculumApi, GenerateRouteRequest } from '../curricu
     <kl-bento-card
       title="Generador Universal de Cursos con IA"
       subtitle="Aprende cualquier temática: programación, matemáticas, idiomas, ciencias, finanzas o liderazgo."
-      [glass]="true"
     >
       <div card-actions>
         <kl-ai-badge />
@@ -82,6 +81,7 @@ import { CourseBlueprint, CurriculumApi, GenerateRouteRequest } from '../curricu
     </kl-bento-card>
   `,
   styles: [`
+    [card-actions] { flex-shrink: 0; }
     .kl-gen-form {
       display: flex;
       flex-wrap: wrap;
@@ -90,21 +90,35 @@ import { CourseBlueprint, CurriculumApi, GenerateRouteRequest } from '../curricu
     }
     .kl-gen-form input,
     .kl-gen-form select {
-      padding: var(--space-3) var(--space-4);
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-canvas);
+      min-height: var(--kl-input-height);
+      padding: 0 var(--space-4);
+      border-radius: var(--kl-input-radius);
+      border: 2px solid var(--kl-input-border);
+      background: var(--kl-input-bg);
       color: var(--text-primary);
       font-family: var(--font-sans);
+      font-weight: var(--kl-weight-bold);
+    }
+    .kl-gen-form input:focus,
+    .kl-gen-form select:focus {
+      border-color: var(--kl-input-focus-border);
+      background: var(--bg-surface);
     }
     .kl-gen-form input:focus-visible,
     .kl-gen-form select:focus-visible {
-      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline: 3px solid var(--focus-color);
       outline-offset: 2px;
     }
     .kl-gen-form input {
-      flex: 1;
+      flex: 1 1 100%;
       min-width: 240px;
+      font-size: var(--kl-text-base);
+    }
+    .kl-gen-form select {
+      flex: 1 1 150px;
+    }
+    .kl-gen-form .btn {
+      flex: 1 1 220px;
     }
     .kl-retry-bar {
       display: flex;
@@ -115,10 +129,11 @@ import { CourseBlueprint, CurriculumApi, GenerateRouteRequest } from '../curricu
       padding: var(--space-3) var(--space-4);
       margin-bottom: var(--space-4);
       border-radius: var(--radius-md);
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-canvas);
+      border: 2px solid var(--kl-yellow-400);
+      background: var(--tint-warning);
       color: var(--text-primary);
-      font-size: 0.9rem;
+      font-size: var(--kl-text-sm);
+      font-weight: var(--kl-weight-bold);
     }
     .kl-topic-chips {
       display: flex;
@@ -130,10 +145,13 @@ import { CourseBlueprint, CurriculumApi, GenerateRouteRequest } from '../curricu
       border: none;
       padding: 0;
       cursor: pointer;
-      border-radius: var(--radius-full, 999px);
+      border-radius: var(--radius-full);
+      transition: transform var(--transition-fast);
     }
+    .kl-chip:hover { transform: translateY(-1px); }
+    .kl-chip:active { transform: translateY(1px); }
     .kl-chip:focus-visible {
-      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline: 3px solid var(--focus-color);
       outline-offset: 2px;
     }
     .kl-sr-only {

@@ -1,356 +1,283 @@
-<div class="dashboard-wrapper">
-  <!-- Elementos de fondo -->
-  <div class="bg-elements">
-    <div class="logo-echo"></div>
-    <div class="logo-echo"></div>
-  </div>
-
-  <!-- Contenido Principal -->
-  <main class="main-content" [class.blurred]="loading()">
-
-    <!-- Loader breve inicial -->
-    <div *ngIf="loading()" class="cognitive-overlay">
-      <div class="overlay-card verifying">
-        <div class="neural-loader">
-          <div class="neuron" *ngFor="let n of [1,2,3,4,5]"></div>
-        </div>
-        <h3 class="overlay-title">Cargando entorno personalizado...</h3>
-        <p class="overlay-text">Preparando tus módulos de entrenamiento...</p>
-      </div>
-    </div>
-
-    <!-- Bienvenida -->
-    <section class="welcome-section" *ngIf="!loading()">
-      <h1 class="welcome-title">Tu espacio adaptativo KronLearn</h1>
-      <p class="welcome-subtitle">
-        Learn anything. Master everything. Tu ruta ha sido calibrada para tu perfil cognitivo
-        en cualquier temática que elijas.
-      </p>
-      <div class="activation-status">
-        <div class="status-dot"></div>
-        <span>Motor adaptativo activo</span>
-        <kl-ai-badge />
-      </div>
-      <div
-        class="activation-status"
-        *ngIf="activitySummary() as summary"
-        aria-label="Resumen consolidado de avance"
-      >
-        <span>Rango: <strong>{{ summary.tier_name }}</strong></span>
-        <span>· {{ summary.points }} XP</span>
-        <span>· {{ summary.levels_completed }} lecciones aprobadas</span>
-        <span>· {{ summary.activities_completed }} actividades completadas</span>
-        <span *ngIf="summary.degraded_services.length > 0" role="status">
-          · Datos parciales ({{ summary.degraded_services.join(', ') }})
-        </span>
-      </div>
+<div class="home">
+  @if (loading()) {
+    <section class="home-loading" aria-live="polite">
+      <kl-mascot-bubble mood="thinking">
+        <h1 class="home-loading__title">Cargando entorno personalizado...</h1>
+        <p class="home-loading__text">Preparando tus módulos de entrenamiento...</p>
+      </kl-mascot-bubble>
+      <kl-state-view state="loading" />
     </section>
+  } @else {
+    <div class="home-grid">
+      <div class="home-main">
+        <!-- Bienvenida -->
+        <section class="hero" aria-labelledby="home-title">
+          <kl-mascot-bubble mood="welcome">
+            @if (username()) {
+              <p class="hero__eyebrow">¡Hola, {{ username() }}!</p>
+            }
+            <h1 id="home-title" class="hero__title">Tu espacio adaptativo KronLearn</h1>
+            <p class="hero__text">
+              Learn anything. Master everything. Tu ruta se calibra a tu perfil y a tu ritmo, en cualquier temática que elijas.
+            </p>
+          </kl-mascot-bubble>
+          <div class="hero__status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>Motor adaptativo activo</span>
+            <kl-ai-badge />
+          </div>
+        </section>
 
-    <section class="kl-bento-generator" *ngIf="!loading()">
-      <kl-ai-course-generator />
-    </section>
+        <!-- Generador de cursos -->
+        <section class="generator" aria-label="Crear un curso nuevo">
+          <kl-ai-course-generator />
+        </section>
 
-    <!-- Módulos Principales de Aprendizaje -->
-    <section class="adaptive-modules-grid" *ngIf="!loading()">
-      <div class="ai-card ai-card-coaching coaching">
-        <div class="avatar-container">
-          <div class="ai-avatar ai-avatar-coaching">💫</div>
-        </div>
+        <!-- Módulos principales -->
+        <section class="modules" aria-label="Módulos de aprendizaje">
+          <article class="module" data-tone="ai">
+            <span class="module__tile" aria-hidden="true">💫</span>
+            <p class="module__eyebrow">Guía empática y bienestar</p>
+            <h2 class="module__title">Acompañamiento de Estudio</h2>
+            <p class="module__text">
+              Tu acompañante personal de aprendizaje. Te ayuda a mantener el foco, resolver dudas y cuidar tu ritmo de estudio.
+            </p>
+            <button type="button" class="btn btn-secondary btn-block module__cta" (click)="goToCoachingChat()">
+              Abrir chat de estudio
+            </button>
+          </article>
 
-        <h2 class="ia-name coaching-name">Acompañamiento de Estudio</h2>
-        <div class="ia-role">Guía Empática y Bienestar</div>
+          <article class="module" data-tone="info">
+            <span class="module__tile" aria-hidden="true">📊</span>
+            <p class="module__eyebrow">Retroalimentación formativa</p>
+            <h2 class="module__title">Evaluación y Progreso</h2>
+            <p class="module__text">
+              Sigue tu avance real por curso y recibe retroalimentación estructurada para fortalecer tus competencias.
+            </p>
+            <dl class="module__stats">
+              <div>
+                <dt>Avance total</dt>
+                <dd>{{ stats().pct }}%</dd>
+              </div>
+              <div>
+                <dt>Cursos completados</dt>
+                <dd>{{ stats().done }}/{{ stats().done + stats().pending }}</dd>
+              </div>
+            </dl>
+            <button type="button" class="btn btn-secondary btn-block module__cta" (click)="openEvaluationModal()">
+              Ver mi progreso
+            </button>
+          </article>
 
-        <p class="ai-description">
-          Tu acompañante personal de aprendizaje. Te ayuda a mantener el foco, resolver dudas y cuidar tu ritmo de estudio.
-        </p>
-
-        <button
-          type="button"
-          class="activate-btn activate-btn-coaching"
-          (click)="goToCoachingChat()"
-        >
-          Abrir chat de estudio →
-        </button>
+          <article class="module" data-tone="brand">
+            <span class="module__tile" aria-hidden="true">🧠</span>
+            <p class="module__eyebrow">Diseño curricular adaptativo</p>
+            <h2 class="module__title">Rutas de Aprendizaje</h2>
+            <p class="module__text">
+              Explora tus cursos activos, retoma tu último nivel y avanza paso a paso según tus metas.
+            </p>
+            <dl class="module__stats">
+              <div>
+                <dt>Cursos activos</dt>
+                <dd>{{ cursos().length }}</dd>
+              </div>
+              <div>
+                <dt>Certificación</dt>
+                <dd>{{ certStats().pct }}%</dd>
+              </div>
+            </dl>
+            <button type="button" class="btn btn-secondary btn-block module__cta" (click)="openCurriculumModal()">
+              Explorar mi ruta
+            </button>
+          </article>
+        </section>
       </div>
 
-      <div class="ai-card ai-card-evaluation evaluation">
-        <div class="avatar-container">
-          <div class="orbit-ring"></div>
-          <div class="orbit-ring"></div>
-          <div class="ai-avatar ai-avatar-evaluation">📊</div>
-        </div>
+      <!-- Columna lateral: resumen, certificación y siguiente paso -->
+      <aside class="home-rail" aria-label="Tu resumen">
+        @if (activitySummary(); as summary) {
+          <section class="rail-card" aria-label="Resumen consolidado de avance">
+            <h2 class="rail-card__title">Tu semana en KronLearn</h2>
+            <ul class="summary-list">
+              <li>
+                <kl-stat-pill tone="xp">{{ summary.points }} XP</kl-stat-pill>
+              </li>
+              <li>
+                <kl-badge tone="gold">Rango: {{ summary.tier_name }}</kl-badge>
+              </li>
+              <li class="summary-list__row">
+                <strong>{{ summary.levels_completed }}</strong> lecciones aprobadas
+              </li>
+              <li class="summary-list__row">
+                <strong>{{ summary.activities_completed }}</strong> actividades completadas
+              </li>
+            </ul>
+            @if (summary.degraded_services.length > 0) {
+              <p class="rail-card__note" role="status">
+                Datos parciales ({{ summary.degraded_services.join(', ') }})
+              </p>
+            }
+          </section>
+        }
 
-        <h2 class="ia-name evaluation-name">Evaluación y Progreso</h2>
-        <div class="ia-role">Retroalimentación Formativa</div>
-
-        <p class="ai-description">
-          Sigue tu avance real por curso y recibe retroalimentación estructurada para fortalecer tus competencias.
-        </p>
-
-        <div class="stats-grid">
-          <div class="stat-item">
-            <span class="stat-value">{{ stats().pct }}%</span>
-            <span class="stat-label">Avance total</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-value">{{ stats().done }}/{{ stats().done + stats().pending }}</span>
-            <span class="stat-label">Cursos completados</span>
-          </div>
-        </div>
-
-        <button type="button" class="activate-btn activate-btn-evaluation" (click)="openEvaluationModal()">
-          Ver mi progreso →
-        </button>
-      </div>
-
-      <div class="ai-card ai-card-curriculum curriculum">
-        <div class="avatar-container">
-          <div class="neural-connection"></div>
-          <div class="neural-connection"></div>
-          <div class="neural-connection"></div>
-          <div class="ai-avatar ai-avatar-curriculum">🧠</div>
-        </div>
-
-        <h2 class="ia-name curriculum-name">Rutas de Aprendizaje</h2>
-        <div class="ia-role">Diseño Curricular Adaptativo</div>
-
-        <p class="ai-description">
-          Explora tus cursos activos, retoma tu último nivel y avanza paso a paso según tus metas.
-        </p>
-
-        <div class="stats-grid">
-          <div class="stat-item">
-            <span class="stat-value">{{ cursos().length }}</span>
-            <span class="stat-label">Cursos activos</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-value">{{ certStats().pct }}%</span>
-            <span class="stat-label">Certificación</span>
-          </div>
-        </div>
-
-        <button type="button" class="activate-btn activate-btn-curriculum" (click)="openCurriculumModal()">
-          Explorar mi ruta →
-        </button>
-      </div>
-    </section>
-
-    <!-- Certificaciones Section -->
-    <section class="certifications-section" *ngIf="!loading()">
-      <h2 class="section-title">🎓 Tus Certificaciones</h2>
-      <div class="certification-card">
-        <div class="cert-progress-container">
-          <div class="cert-circular-progress">
-            <svg width="120" height="120">
-              <defs>
-                <linearGradient id="certGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" style="stop-color:#f59e0b;stop-opacity:1" />
-                  <stop offset="100%" style="stop-color:#eab308;stop-opacity:1" />
-                </linearGradient>
-              </defs>
-              <circle class="cert-circle-bg" cx="60" cy="60" r="55"></circle>
-              <circle
-                class="cert-circle"
-                cx="60"
-                cy="60"
-                r="55"
-                [style.stroke-dashoffset]="345 - (certStats().pct / 100) * 345"></circle>
-            </svg>
-            <div class="cert-progress-text">{{ certStats().pct }}%</div>
-          </div>
-          <div class="cert-stats">
-            <div class="cert-stat-item">
-              <span class="cert-stat-value">{{ certStats().completed }}</span>
-              <span class="cert-stat-label">Completadas</span>
+        <section class="rail-card cert" aria-labelledby="cert-title">
+          <h2 id="cert-title" class="rail-card__title">Tus Certificaciones</h2>
+          <div class="cert__body">
+            <div
+              class="ring"
+              role="img"
+              [attr.aria-label]="'Progreso de certificación: ' + certStats().pct + '%'"
+            >
+              <svg viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+                <circle class="ring__track" cx="60" cy="60" r="52"></circle>
+                <circle
+                  class="ring__fill"
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  [style.stroke-dashoffset]="327 - (certStats().pct / 100) * 327"
+                ></circle>
+              </svg>
+              <span class="ring__value" aria-hidden="true">{{ certStats().pct }}%</span>
             </div>
-            <div class="cert-stat-divider">/</div>
-            <div class="cert-stat-item">
-              <span class="cert-stat-value">{{ certStats().total }}</span>
-              <span class="cert-stat-label">Total</span>
+            <div class="cert__stats">
+              <p><strong>{{ certStats().completed }}</strong> completadas</p>
+              <p><strong>{{ certStats().total }}</strong> en total</p>
             </div>
           </div>
-        </div>
-
-        <div class="cert-description">
-          <h3 class="cert-title">Tu Progreso de Certificación</h3>
-          <p class="cert-text">
+          <p class="rail-card__text">
             Has completado {{ certStats().completed }} de {{ certStats().total }} certificaciones disponibles.
-            Cada certificación desbloqueada demuestra tu dominio en competencias clave de liderazgo.
+            Cada certificación demuestra tu dominio de las competencias de ese curso.
           </p>
-          <div class="cert-achievement" *ngIf="certStats().completed > 0">
-            <span class="cert-badge">🏆</span>
-            <span class="cert-message">¡Excelente progreso! Continúa desarrollando tus habilidades.</span>
-          </div>
-          <button class="cert-view-btn" (click)="goToCertificaciones()">
-            Ver Mis Certificaciones →
+          @if (certStats().completed > 0) {
+            <p class="cert__achievement"><span aria-hidden="true">🏆</span> ¡Excelente progreso! Continúa desarrollando tus habilidades.</p>
+          }
+          <button type="button" class="btn btn-secondary btn-block" (click)="goToCertificaciones()">
+            Ver Mis Certificaciones
           </button>
-        </div>
-      </div>
-    </section>
+        </section>
 
-    <section class="cta-section" *ngIf="!loading()">
-      <button class="start-btn" routerLink="/actividad/list">
-        Comenzar primera sesión
-      </button>
-    </section>
-  </main>
+        <section class="rail-card next" aria-label="Siguiente paso">
+          <kl-mascot-bubble mood="celebrating" [compact]="true">¡Una sesión corta al día marca la diferencia!</kl-mascot-bubble>
+          <a class="btn btn-primary btn-lg btn-block" routerLink="/actividad/list">Comenzar primera sesión</a>
+        </section>
+      </aside>
+    </div>
+  }
 </div>
 
 <!-- ===== Modal Resumen de Progreso ===== -->
-<div class="modal-backdrop" *ngIf="showEvaluationModal()" (click)="closeEvaluationModal()">
-  <div class="modal modal-evaluation" role="dialog" aria-modal="true" aria-label="Resumen de Progreso" (click)="$event.stopPropagation()">
-    <div class="modal-header-evaluation">
-      <div class="evaluation-header-top">
-        <div class="evaluation-avatar-modal">
-          <div class="orbit-ring"></div>
-          <div class="orbit-ring"></div>
-          📊
+@if (showEvaluationModal()) {
+  <div class="modal-backdrop" (click)="closeEvaluationModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="eval-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal__header" data-tone="info">
+        <span class="module__tile" aria-hidden="true">📊</span>
+        <div>
+          <h3 id="eval-modal-title" class="modal__title">Resumen de Progreso</h3>
+          <p class="modal__subtitle">Evaluación formativa · Avance {{ stats().pct }}%</p>
         </div>
-        <div class="evaluation-title-compact">
-          <h3>Resumen de Progreso</h3>
-          <p class="evaluation-subtitle-compact">Evaluación formativa</p>
-        </div>
-      </div>
-      <div class="evaluation-confidence-compact">
-        <span class="confidence-label-compact">Avance</span>
-        <span class="confidence-value-compact">{{ stats().pct }}%</span>
-      </div>
-    </div>
+      </header>
 
-    <div class="evaluation-progress-content">
-      <!-- Circular Progress Wheel -->
-      <div class="circular-progress-modal-container">
-        <div class="circular-progress-modal">
-          <svg width="150" height="150">
-            <defs>
-              <linearGradient id="progressGradientModal" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" style="stop-color:#10b981;stop-opacity:1" />
-                <stop offset="100%" style="stop-color:#06b6d4;stop-opacity:1" />
-              </linearGradient>
-            </defs>
-            <circle class="progress-circle-bg-modal" cx="75" cy="75" r="70"></circle>
-            <circle
-              class="progress-circle-modal"
-              cx="75"
-              cy="75"
-              r="70"
-              [style.stroke-dashoffset]="440 - (stats().pct / 100) * 440"></circle>
-          </svg>
-          <div class="progress-text-modal">{{ stats().pct }}</div>
-        </div>
-        <p class="progress-subtitle-modal">Avance en Cursos</p>
-      </div>
-
-      <!-- Delta Card -->
-      <div class="delta-card-modal">
-        <div class="delta-header-modal">
-          <span class="delta-title-modal">Progreso vs. Última Semana</span>
-          <div class="delta-value-modal">{{ evaluationWeeklyProgress() > 0 ? '↑ +' + evaluationWeeklyProgress() : '→ ' + stats().done }}</div>
-        </div>
-        <div class="delta-message-modal">
-          <ng-container *ngIf="evaluationWeeklyProgress() > 0">
-            ¡Excelente progreso! Has completado {{ evaluationWeeklyProgress() }} evaluaciones esta semana. Tu capacidad de análisis ha aumentado significativamente.
-          </ng-container>
-          <ng-container *ngIf="evaluationWeeklyProgress() === 0">
-            Has completado {{ stats().done }} evaluaciones en total. Continúa avanzando para fortalecer tus competencias.
-          </ng-container>
-        </div>
-      </div>
-
-      <!-- Progress Pills (Stats) -->
-      <div class="progress-summary-modal">
-        <div class="pill-modal done">
-          <span class="pill-icon">✓</span>
-          <span class="pill-label">Completados: {{ stats().done }}</span>
-        </div>
-        <div class="pill-modal pending">
-          <span class="pill-icon">⏳</span>
-          <span class="pill-label">Pendientes: {{ stats().pending }}</span>
-        </div>
-      </div>
-
-      <!-- Competencies -->
-      <div class="competencies-modal-section">
-        <h4 class="section-title-modal">Competencias Evaluadas</h4>
-        <div class="competency-modal-list" *ngIf="evaluationStrengths().length > 0; else noEvalCompetencies">
-          <div class="competency-modal-item" *ngFor="let strength of evaluationStrengths()">
-            <div class="competency-modal-header">
-              <span class="competency-modal-name">{{ strength.name }}</span>
-              <span class="competency-modal-score">{{ strength.score }}%</span>
-            </div>
-            <div class="progress-bar-modal-container" role="progressbar" [attr.aria-valuenow]="strength.score" aria-valuemin="0" aria-valuemax="100">
-              <div class="progress-bar-modal" [style.width.%]="strength.score"></div>
-            </div>
+      <div class="modal__body">
+        <div class="eval-overview">
+          <div class="ring ring--info" role="img" [attr.aria-label]="'Avance en cursos: ' + stats().pct + '%'">
+            <svg viewBox="0 0 120 120" width="128" height="128" aria-hidden="true">
+              <circle class="ring__track" cx="60" cy="60" r="52"></circle>
+              <circle class="ring__fill" cx="60" cy="60" r="52" [style.stroke-dashoffset]="327 - (stats().pct / 100) * 327"></circle>
+            </svg>
+            <span class="ring__value" aria-hidden="true">{{ stats().pct }}%</span>
+          </div>
+          <div class="delta">
+            <p class="delta__title">Progreso vs. Última Semana</p>
+            <p class="delta__value">{{ evaluationWeeklyProgress() > 0 ? '↑ +' + evaluationWeeklyProgress() : '→ ' + stats().done }}</p>
+            <p class="delta__text">
+              @if (evaluationWeeklyProgress() > 0) {
+                ¡Excelente progreso! Has completado {{ evaluationWeeklyProgress() }} evaluaciones esta semana.
+              } @else {
+                Has completado {{ stats().done }} evaluaciones en total. Continúa avanzando para fortalecer tus competencias.
+              }
+            </p>
           </div>
         </div>
-        <ng-template #noEvalCompetencies>
-          <p class="empty-eval-note">Aún no tienes evaluaciones por rúbrica registradas. Completa una evaluación para ver tu desglose real de competencias.</p>
-        </ng-template>
-      </div>
-    </div>
 
-    <button type="button" class="close-btn-evaluation" (click)="closeEvaluationModal()">Cerrar</button>
+        <div class="pills">
+          <kl-badge tone="emerald">✓ Completados: {{ stats().done }}</kl-badge>
+          <kl-badge tone="gold">⏳ Pendientes: {{ stats().pending }}</kl-badge>
+        </div>
+
+        <h4 class="modal__section">Competencias Evaluadas</h4>
+        @if (evaluationStrengths().length > 0) {
+          <div class="competencies">
+            @for (strength of evaluationStrengths(); track strength.name) {
+              <kl-progress-tracker
+                [label]="strength.name"
+                [completed]="strength.score"
+                [total]="100"
+                tone="info"
+              />
+            }
+          </div>
+        } @else {
+          <p class="modal__empty">Aún no tienes evaluaciones por rúbrica registradas. Completa una evaluación para ver tu desglose real de competencias.</p>
+        }
+      </div>
+
+      <footer class="modal__footer">
+        <button type="button" class="btn btn-primary btn-block" (click)="closeEvaluationModal()">Cerrar</button>
+      </footer>
+    </div>
   </div>
-</div>
+}
 
 <!-- ===== Modal Ruta de Aprendizaje ===== -->
-<div class="modal-backdrop" *ngIf="showCurriculumModal()" (click)="closeCurriculumModal()">
-  <div class="modal modal-curriculum" role="dialog" aria-modal="true" aria-label="Ruta de Aprendizaje" (click)="$event.stopPropagation()">
-    <div class="modal-header-curriculum">
-      <div class="curriculum-header-top">
-        <div class="curriculum-avatar-modal">
-          <div class="neural-connection"></div>
-          <div class="neural-connection"></div>
-          <div class="neural-connection"></div>
-          🧠
+@if (showCurriculumModal()) {
+  <div class="modal-backdrop" (click)="closeCurriculumModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="path-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal__header" data-tone="brand">
+        <span class="module__tile" aria-hidden="true">🧠</span>
+        <div>
+          <h3 id="path-modal-title" class="modal__title">Tu Ruta de Aprendizaje</h3>
+          <p class="modal__subtitle">Cursos activos: {{ cursos().length }}</p>
         </div>
-        <div class="curriculum-title-compact">
-          <h3>Tu Ruta de Aprendizaje</h3>
-          <p class="curriculum-subtitle-compact">Cursos activos: {{ cursos().length }}</p>
-        </div>
+      </header>
+
+      <div class="modal__body">
+        <h4 class="modal__section"><span aria-hidden="true">🎯</span> Etapas de tu ruta</h4>
+        <p class="modal__hint">Optimizada para tu perfil cognitivo y tema objetivo</p>
+        <ol class="stepper">
+          <li class="stepper__step is-done">Diagnóstico</li>
+          <li class="stepper__step is-active" aria-current="step">Ruta Adaptativa</li>
+          <li class="stepper__step">Certificación</li>
+        </ol>
+
+        <h4 class="modal__section"><span aria-hidden="true">💡</span> Recomendaciones Estratégicas</h4>
+        @for (rec of recommendations(); track $index) {
+          <article class="rec" [class.rec--high]="rec.priority === 'high'">
+            <kl-badge [tone]="rec.priority === 'high' ? 'energy' : 'cyan'">
+              {{ rec.priority === 'high' ? 'Alta prioridad' : 'Recomendada' }}
+            </kl-badge>
+            <h5 class="rec__title">{{ rec.title }}</h5>
+            <p class="rec__text">{{ rec.description }}</p>
+            <p class="rec__meta">
+              @if (rec.competencia) { <span>{{ rec.competencia }}</span> }
+              @if (rec.impact_level) { <span>Impacto: {{ rec.impact_level }}</span> }
+            </p>
+            <button type="button" class="btn btn-sm" [class.btn-primary]="rec.priority === 'high'" [class.btn-secondary]="rec.priority !== 'high'" (click)="navigateToRecommendation(rec)">
+              {{ rec.priority === 'high' ? 'Comenzar módulo' : 'Ver detalles' }}
+            </button>
+          </article>
+        } @empty {
+          <kl-state-view
+            state="empty"
+            title="No hay recomendaciones disponibles en este momento."
+            message="Estamos preparando recomendaciones adaptadas a tu ruta de aprendizaje."
+          />
+        }
       </div>
+
+      <footer class="modal__footer">
+        <button type="button" class="btn btn-primary btn-block" (click)="closeCurriculumModal()">Cerrar</button>
+      </footer>
     </div>
-
-    <div class="curriculum-content">
-      <!-- Learning Path -->
-      <div class="section-header-curriculum"><span aria-hidden="true">🎯</span> Tu Ruta de Aprendizaje</div>
-      <div class="learning-path-curriculum">
-        <div class="path-description">Optimizada para tu perfil cognitivo y tema objetivo</div>
-        <div class="path-steps-curriculum">
-          <div class="path-step-curriculum completed">✓ Diagnóstico</div>
-          <div class="path-connector-curriculum"></div>
-          <div class="path-step-curriculum active">→ Ruta Adaptativa</div>
-          <div class="path-connector-curriculum"></div>
-          <div class="path-step-curriculum pending">Certificación</div>
-        </div>
-      </div>
-
-      <!-- Recommendations -->
-      <div class="section-header-curriculum"><span aria-hidden="true">💡</span> Recomendaciones Estratégicas</div>
-
-      <div class="recommendation-card-curriculum" *ngFor="let rec of recommendations(); let i = index">
-        <div class="rec-priority-curriculum" [class.high]="rec.priority === 'high'" [class.medium]="rec.priority === 'medium'">
-          {{ rec.priority === 'high' ? 'ALTA PRIORIDAD' : 'RECOMENDADA' }}
-        </div>
-        <div class="rec-title-curriculum">{{ rec.title }}</div>
-        <div class="rec-description-curriculum">{{ rec.description }}</div>
-        <div class="rec-meta-curriculum">
-          <span *ngIf="rec.competencia">{{ rec.competencia }}</span>
-          <span *ngIf="rec.impact_level">Impacto: {{ rec.impact_level }}</span>
-        </div>
-        <button class="rec-button-curriculum" (click)="navigateToRecommendation(rec)">
-          {{ rec.priority === 'high' ? 'Comenzar Módulo →' : 'Ver Detalles →' }}
-        </button>
-      </div>
-
-      <!-- Mensaje si no hay recomendaciones -->
-      <div *ngIf="recommendations().length === 0" class="no-recommendations">
-        <p>No hay recomendaciones disponibles en este momento.</p>
-        <p>Estamos preparando recomendaciones adaptadas a tu ruta de aprendizaje.</p>
-      </div>
-    </div>
-
-    <button class="close-btn-curriculum" (click)="closeCurriculumModal()">Cerrar</button>
   </div>
-</div>
-
+}

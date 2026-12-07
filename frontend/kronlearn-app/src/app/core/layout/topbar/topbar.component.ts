@@ -11,7 +11,10 @@ import {
   Home,
   LogOut,
   LucideAngularModule,
+  type LucideIconData,
   Medal,
+  GraduationCap,
+  Sparkles,
   Menu,
   PencilRuler,
   MessageSquare,
@@ -30,13 +33,21 @@ import { ProgressStore } from '../../../features/gamification/progress.store';
 import { formatXp } from '../../../features/gamification/xp';
 import { UserStore } from '../../../core/state/user.store';
 import { AuthService } from '../../auth/auth.service';
-import { ThemeService } from '../../../design-system';
+import { KlStatPillComponent, ThemeService } from '../../../design-system';
+
+interface NavItem {
+  path: string;
+  label: string;
+  short: string;
+  icon: LucideIconData;
+  tone: 'brand' | 'info' | 'ai' | 'warning' | 'energy' | 'danger' | 'neutral';
+}
 
 @Component({
   selector: 'app-topbar',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterModule, LucideAngularModule, NotificationsPanelComponent],
+  imports: [CommonModule, RouterModule, LucideAngularModule, NotificationsPanelComponent, KlStatPillComponent],
   templateUrl: './topbar.component.html',
   styleUrls: ['./topbar.component.css'],
 })
@@ -59,8 +70,26 @@ export class TopbarComponent implements OnInit {
     User,
     Trophy,
     Medal,
+  GraduationCap,
+  Sparkles,
     PencilRuler,
   };
+  /** Destinos principales: barra lateral (escritorio) y menú lateral (móvil). */
+  readonly primaryNav: readonly NavItem[] = [
+    { path: '/dashboard', label: 'Aprender', short: 'Inicio', icon: Home, tone: 'brand' },
+    { path: '/cursos/list', label: 'Cursos', short: 'Cursos', icon: BookOpen, tone: 'info' },
+    { path: '/entrenamiento/list', label: 'Práctica', short: 'Práctica', icon: BrainCircuit, tone: 'energy' },
+    { path: '/gamification/points', label: 'Progreso', short: 'Progreso', icon: Trophy, tone: 'warning' },
+    { path: '/challenges/me', label: 'Desafíos', short: 'Retos', icon: Swords, tone: 'danger' },
+    { path: '/mis-certificaciones', label: 'Certificados', short: 'Títulos', icon: GraduationCap, tone: 'warning' },
+    { path: '/coaching/chats', label: 'Tutor IA', short: 'Tutor', icon: Sparkles, tone: 'ai' },
+    { path: '/discusion', label: 'Foro', short: 'Foro', icon: MessageSquare, tone: 'info' },
+  ];
+  /** Pestañas inferiores en móvil: los cinco destinos de uso diario. */
+  readonly bottomNav: readonly NavItem[] = this.primaryNav.filter((item) =>
+    ['/dashboard', '/cursos/list', '/entrenamiento/list', '/gamification/points', '/coaching/chats'].includes(item.path)
+  );
+
   readonly notifications = inject(NotificationsStore);
   readonly progress = inject(ProgressStore);
   private router = inject(Router);
@@ -89,6 +118,8 @@ export class TopbarComponent implements OnInit {
     if (xp !== null) return `${formatXp(xp)}. Ver mi progreso`;
     return this.progress.state() === 'error' ? 'XP no disponible. Ver mi progreso' : 'Cargando XP. Ver mi progreso';
   });
+  /** El chat recibe el nombre visible del estudiante como saludo (mismo contrato que goToChat). */
+  readonly chatQueryParams = computed(() => ({ name: this.userStore.user()?.username || 'Estudiante' }));
   showModal = signal(false);
   showBurgerMenu = signal(false);
   loggingOut = signal(false);
@@ -104,8 +135,10 @@ export class TopbarComponent implements OnInit {
     const target = event.target as HTMLElement;
 
     // Close notifications if clicking outside
-    if (this.showModal()) {
-      const notifModal = target.closest('.notif-modal');
+    // Un clic que retiró su propio botón del DOM (p. ej. "Marcar todas") ocurrió dentro del panel.
+    if (this.showModal() && target.isConnected) {
+      // Un clic dentro del panel (acciones, enlaces) no debe cerrarlo.
+      const notifModal = target.closest('app-notifications-panel');
       const notifTrigger = target.closest('.notif-trigger');
 
       if (!notifModal && !notifTrigger) {

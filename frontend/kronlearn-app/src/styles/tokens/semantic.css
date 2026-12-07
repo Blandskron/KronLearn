@@ -1,102 +1,170 @@
 /* ==========================================================================
-   KronLearn Adaptive Design System — Level 2: Semantic Tokens (WCAG 2.2 AA)
+   KronLearn Playful Design System — Level 2: Semantic Tokens (WCAG 2.2 AA)
+   Tema claro por defecto (marca luminosa); el oscuro se activa con
+   [data-theme="dark"]. Todo par texto/fondo declarado aquí cumple >= 4.5:1.
    ========================================================================== */
 
 :root,
-[data-theme="dark"] {
-  color-scheme: dark;
-
-  /* Surfaces & Text */
-  --bg-canvas: var(--kl-slate-900);
-  --bg-surface: var(--kl-slate-850);
-  --bg-surface-elevated: var(--kl-slate-800);
-  --bg-glass: rgba(22, 32, 54, 0.78);
-  --border-subtle: rgba(248, 250, 252, 0.12);
-  --border-strong: rgba(96, 165, 250, 0.45);
-  --text-primary: var(--kl-slate-50);
-  --text-secondary: var(--kl-slate-300);
-  --text-muted: var(--kl-slate-400);
-
-  /* Semantic Accents & Status (contrast >= 4.5:1 on Dark) */
-  --accent-primary: var(--kl-blue-400);
-  --accent-primary-solid: var(--kl-blue-600);
-  --accent-primary-hover: var(--kl-blue-500);
-  --accent-ai: var(--kl-violet-400);
-  --status-success: var(--kl-green-500);
-  --status-success-text: var(--kl-green-400);
-  --status-warning: var(--kl-amber-500);
-  --status-warning-text: var(--kl-amber-400);
-  --status-energy: var(--kl-coral-500);
-  --status-energy-text: var(--kl-coral-400);
-  --status-danger: var(--kl-red-600);
-  --status-danger-text: var(--kl-red-400);
-
-  /* Shadows & Gradients */
-  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
-  --shadow-glow: 0 0 24px rgba(37, 99, 235, 0.32);
-  --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.45);
-  --brand-gradient: linear-gradient(135deg, var(--kl-blue-600), var(--kl-violet-500));
-  --mesh-gradient:
-    radial-gradient(at 15% 10%, rgba(37, 99, 235, 0.18) 0px, transparent 45%),
-    radial-gradient(at 85% 15%, rgba(139, 92, 246, 0.14) 0px, transparent 42%),
-    radial-gradient(at 50% 90%, rgba(34, 197, 94, 0.08) 0px, transparent 45%);
-
-  /* Legacy Compatibility Aliases (retained during Cycles 2-7 migration) */
-  --kron-indigo: var(--accent-primary);
-  --kron-indigo-hover: var(--accent-primary-hover);
-  --learning-violet: var(--kl-violet-500);
-  --knowledge-cyan: var(--kl-cyan-400);
-  --mastery-emerald: var(--status-success);
-  --achievement-gold: var(--status-warning);
-  --danger-rose: var(--status-danger-text);
-  --kron-midnight: var(--kl-slate-900);
-  --deep-slate: var(--kl-slate-850);
-  --learning-white: var(--kl-slate-50);
-}
-
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Surfaces & Text */
-  --bg-canvas: var(--kl-slate-50);
+  /* Superficies y texto */
+  --bg-canvas: var(--kl-gray-50);
   --bg-surface: var(--kl-white);
-  --bg-surface-elevated: var(--kl-slate-100);
-  --bg-glass: rgba(255, 255, 255, 0.84);
-  --border-subtle: rgba(15, 23, 42, 0.12);
-  --border-strong: rgba(37, 99, 235, 0.45);
-  --text-primary: var(--kl-slate-900);
-  --text-secondary: var(--kl-slate-700);
-  --text-muted: var(--kl-slate-600);
+  --bg-surface-elevated: var(--kl-gray-100);
+  --bg-sunken: var(--kl-gray-100);
+  --bg-glass: rgba(255, 255, 255, 0.92);
+  --border-subtle: var(--kl-gray-200);
+  --border-default: var(--kl-gray-300);
+  --border-strong: var(--kl-blue-400);
+  --text-primary: var(--kl-gray-800);
+  --text-secondary: var(--kl-gray-700);
+  --text-muted: var(--kl-gray-600);
+  --text-on-accent: var(--kl-white);
 
-  /* Semantic Accents & Status (contrast >= 4.5:1 on Light) */
-  --accent-primary: var(--kl-blue-600);
-  --accent-primary-solid: var(--kl-blue-600);
-  --accent-primary-hover: var(--kl-blue-700);
-  --accent-ai: var(--kl-violet-600);
+  /* Acento de marca (verde) — texto, bordes activos y botón principal */
+  --accent-primary: var(--kl-green-700); /* texto: 6.9:1 sobre blanco, 6.4:1 sobre el lienzo */
+  --accent-primary-solid: var(--kl-green-600);
+  --accent-primary-hover: var(--kl-green-700);
+  --accent-primary-lip: var(--kl-green-800);
+  --accent-primary-fg: var(--kl-white);
+  --accent-brand: var(--kl-green-400);
+  --accent-brand-lip: var(--kl-green-500);
+
+  /* Acento secundario (azul) — selección, información, enlaces */
+  --accent-info: var(--kl-blue-700);
+  --accent-info-solid: var(--kl-blue-600);
+  --accent-info-lip: var(--kl-blue-800);
+  --accent-info-fg: var(--kl-white);
+
+  /* IA */
+  --accent-ai: var(--kl-purple-700);
+  --accent-ai-solid: var(--kl-purple-600);
+  --accent-ai-fg: var(--kl-white);
+
+  /* Estados */
   --status-success: var(--kl-green-600);
   --status-success-text: var(--kl-green-700);
-  --status-warning: var(--kl-amber-500);
-  --status-warning-text: var(--kl-amber-700);
-  --status-energy: var(--kl-coral-500);
-  --status-energy-text: var(--kl-coral-700);
+  --status-success-fill: var(--kl-green-400);
+  --status-warning: var(--kl-yellow-400);
+  --status-warning-text: var(--kl-yellow-700);
+  --status-energy: var(--kl-orange-500);
+  --status-energy-text: var(--kl-orange-700);
   --status-danger: var(--kl-red-600);
-  --status-danger-text: var(--kl-red-600);
+  --status-danger-text: var(--kl-red-700);
+  --status-danger-fill: var(--kl-red-500);
+  --status-danger-fg: var(--kl-white);
 
-  /* Shadows & Gradients */
-  --shadow-soft: 0 8px 28px rgba(15, 23, 42, 0.08);
-  --shadow-glow: 0 4px 18px rgba(37, 99, 235, 0.22);
-  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.35);
-  --brand-gradient: linear-gradient(135deg, var(--kl-blue-600), var(--kl-violet-600));
-  --mesh-gradient:
-    radial-gradient(at 15% 10%, rgba(37, 99, 235, 0.08) 0px, transparent 45%),
-    radial-gradient(at 85% 15%, rgba(139, 92, 246, 0.07) 0px, transparent 42%);
+  /* Tintes de fondo (chips, avisos, filas seleccionadas) */
+  --tint-primary: var(--kl-green-50);
+  --tint-info: var(--kl-blue-50);
+  --tint-ai: var(--kl-purple-50);
+  --tint-success: var(--kl-green-50);
+  --tint-warning: var(--kl-yellow-50);
+  --tint-energy: var(--kl-orange-50);
+  --tint-danger: var(--kl-red-50);
 
-  /* Legacy Compatibility Aliases */
+  /* Sombras, foco y gradientes (estilo plano: sombras discretas) */
+  --shadow-soft: 0 4px 18px rgba(0, 0, 0, 0.06);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.12);
+  --shadow-glow: 0 4px 0 var(--accent-primary-lip);
+  --focus-ring: 0 0 0 3px rgba(31, 111, 229, 0.45);
+  --focus-color: var(--kl-blue-600);
+  --brand-gradient: linear-gradient(var(--kl-green-600), var(--kl-green-600));
+  --hero-gradient: linear-gradient(160deg, var(--kl-green-50), var(--kl-blue-50));
+  --mesh-gradient: none;
+  --overlay-scrim: rgba(0, 0, 0, 0.45);
+
+  /* Aliases heredados (se mantienen para estilos de features existentes) */
   --kron-indigo: var(--accent-primary);
   --kron-indigo-hover: var(--accent-primary-hover);
-  --learning-violet: var(--kl-violet-600);
-  --knowledge-cyan: var(--kl-cyan-600);
+  --learning-violet: var(--accent-ai);
+  --knowledge-cyan: var(--accent-info);
   --mastery-emerald: var(--status-success-text);
   --achievement-gold: var(--status-warning-text);
   --danger-rose: var(--status-danger-text);
+  --warning-amber: var(--status-warning-text);
+  --kron-midnight: var(--bg-canvas);
+  --deep-slate: var(--bg-surface);
+  --learning-white: var(--text-primary);
+  --bg-elevated: var(--bg-surface-elevated);
+  --surface-elevated: var(--bg-surface-elevated);
+  --kl-text-primary: var(--text-primary);
+  --kl-text-secondary: var(--text-secondary);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: var(--kl-ink-900);
+  --bg-surface: var(--kl-ink-850);
+  --bg-surface-elevated: var(--kl-ink-800);
+  --bg-sunken: var(--kl-ink-950);
+  --bg-glass: rgba(19, 31, 36, 0.92);
+  --border-subtle: var(--kl-ink-700);
+  --border-default: var(--kl-ink-600);
+  --border-strong: var(--kl-blue-400);
+  --text-primary: var(--kl-ink-50);
+  --text-secondary: var(--kl-ink-100);
+  --text-muted: var(--kl-ink-300);
+  --text-on-accent: var(--kl-ink-900);
+
+  --accent-primary: var(--kl-green-400);
+  --accent-primary-solid: var(--kl-green-400);
+  --accent-primary-hover: var(--kl-green-300);
+  --accent-primary-lip: var(--kl-green-500);
+  --accent-primary-fg: var(--kl-ink-900);
+  --accent-brand: var(--kl-green-400);
+  --accent-brand-lip: var(--kl-green-500);
+
+  --accent-info: var(--kl-blue-300); /* texto: >= 6.8:1 incluso sobre tintes */
+  --accent-info-solid: var(--kl-blue-400);
+  --accent-info-lip: var(--kl-blue-600);
+  --accent-info-fg: var(--kl-ink-900);
+
+  --accent-ai: var(--kl-purple-300);
+  --accent-ai-solid: var(--kl-purple-400);
+  --accent-ai-fg: var(--kl-ink-900);
+
+  --status-success: var(--kl-green-400);
+  --status-success-text: var(--kl-green-400);
+  --status-success-fill: var(--kl-green-400);
+  --status-warning: var(--kl-yellow-400);
+  --status-warning-text: var(--kl-yellow-400);
+  --status-energy: var(--kl-orange-500);
+  --status-energy-text: var(--kl-orange-400);
+  --status-danger: var(--kl-red-500);
+  --status-danger-text: var(--kl-red-300);
+  --status-danger-fill: var(--kl-red-500);
+  --status-danger-fg: var(--kl-ink-900);
+
+  --tint-primary: rgba(88, 204, 2, 0.14);
+  --tint-info: rgba(74, 168, 255, 0.14);
+  --tint-ai: rgba(201, 139, 255, 0.14);
+  --tint-success: rgba(88, 204, 2, 0.14);
+  --tint-warning: rgba(255, 200, 0, 0.14);
+  --tint-energy: rgba(255, 150, 0, 0.14);
+  --tint-danger: rgba(255, 75, 75, 0.14);
+
+  --shadow-soft: 0 6px 22px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 4px 0 var(--accent-primary-lip);
+  --focus-ring: 0 0 0 3px rgba(74, 168, 255, 0.55);
+  --focus-color: var(--kl-blue-400);
+  --brand-gradient: linear-gradient(var(--kl-green-400), var(--kl-green-400));
+  --hero-gradient: linear-gradient(160deg, var(--kl-ink-850), var(--kl-ink-900));
+  --mesh-gradient: none;
+  --overlay-scrim: rgba(0, 0, 0, 0.65);
+
+  --kron-indigo: var(--accent-primary);
+  --kron-indigo-hover: var(--accent-primary-hover);
+  --learning-violet: var(--accent-ai);
+  --knowledge-cyan: var(--accent-info);
+  --mastery-emerald: var(--status-success-text);
+  --achievement-gold: var(--status-warning-text);
+  --danger-rose: var(--status-danger-text);
+  --warning-amber: var(--status-warning-text);
+  --kron-midnight: var(--bg-canvas);
+  --deep-slate: var(--bg-surface);
+  --learning-white: var(--text-primary);
 }

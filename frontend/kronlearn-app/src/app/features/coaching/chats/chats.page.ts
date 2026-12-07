@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { CoachingApi, ChatResponse } from '../coaching.api';
 import { ActivatedRoute } from '@angular/router';
 import { HttpClientModule } from '@angular/common/http';
+import { KlIconComponent } from '../../../design-system';
 
 type Role = 'user' | 'assistant' | 'system';
 
@@ -20,7 +21,7 @@ interface ChatMessage {
   selector: 'coaching-chats-page',
   templateUrl: './chats.page.html',
   styleUrls: ['./chats.page.css'],
-  imports: [CommonModule, FormsModule, HttpClientModule],
+  imports: [CommonModule, FormsModule, HttpClientModule, KlIconComponent],
 })
 export class ChatsPage implements OnInit, OnDestroy {
   private readonly userStore = inject(UserStore);

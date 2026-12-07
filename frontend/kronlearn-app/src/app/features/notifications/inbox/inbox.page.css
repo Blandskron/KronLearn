@@ -55,7 +55,7 @@
   padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--status-danger);
-  color: var(--kl-white);
+  color: var(--status-danger-fg);
   font-size: var(--kl-text-xs);
 }
 
@@ -141,7 +141,7 @@
   font-size: var(--kl-text-sm);
   font-weight: 600;
   background: var(--accent-primary-solid);
-  color: var(--kl-white);
+  color: var(--accent-primary-fg);
 }
 .item__link:hover {
   background: var(--accent-primary-hover);

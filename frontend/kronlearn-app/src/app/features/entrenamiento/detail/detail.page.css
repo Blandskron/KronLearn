@@ -16,7 +16,7 @@
 
 .kl-detail-sub {
   margin: 4px 0 0;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary, var(--text-muted));
 }
 
 .kl-detail-actions {
@@ -37,8 +37,8 @@
   padding: 0;
   border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
   border-radius: var(--radius-lg, 16px);
-  background: var(--bg-surface-elevated, #111827);
-  color: var(--text-primary, #f8fafc);
+  background: var(--bg-surface-elevated, var(--bg-canvas));
+  color: var(--text-primary, var(--text-primary));
   cursor: pointer;
   text-align: center;
   transition: border-color 0.2s ease, transform 0.15s ease;
@@ -46,8 +46,8 @@
 
 .flip-card:hover,
 .flip-card:focus-visible {
-  border-color: var(--kron-indigo, #6366f1);
-  outline: 2px solid var(--kron-indigo, #6366f1);
+  border-color: var(--kron-indigo, var(--accent-primary-solid));
+  outline: 2px solid var(--kron-indigo, var(--accent-primary-solid));
   outline-offset: 2px;
 }
 
@@ -80,7 +80,7 @@
 
 .flip-hint {
   font-size: 0.85rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary, var(--text-muted));
 }
 
 .kl-detail-nav {

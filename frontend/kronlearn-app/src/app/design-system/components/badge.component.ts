@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type BadgeTone = 'indigo' | 'violet' | 'cyan' | 'emerald' | 'gold' | 'danger' | 'neutral';
+/**
+ * Tonos del chip. Los nombres heredados se conservan y se mapean a la paleta lúdica:
+ * indigo/cyan → azul informativo, violet → IA, emerald → verde de marca,
+ * gold → amarillo XP, energy → naranja racha, danger → rojo.
+ */
+export type BadgeTone = 'indigo' | 'violet' | 'cyan' | 'emerald' | 'gold' | 'energy' | 'danger' | 'neutral';
 
 @Component({
   selector: 'kl-badge',
@@ -13,72 +18,27 @@ export type BadgeTone = 'indigo' | 'violet' | 'cyan' | 'emerald' | 'gold' | 'dan
   `,
   styles: [`
     .kl-badge {
+      --_bg: var(--bg-surface-elevated);
+      --_fg: var(--text-secondary);
       display: inline-flex;
       align-items: center;
       gap: var(--space-1);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface-elevated);
-      color: var(--text-secondary);
+      padding: 4px 12px;
+      border-radius: var(--radius-full);
+      font-size: var(--kl-text-xs);
+      font-weight: var(--kl-weight-heavy);
+      letter-spacing: 0.01em;
+      line-height: 1.4;
+      background: var(--_bg);
+      color: var(--_fg);
     }
-    .kl-badge[data-tone="indigo"] {
-      background: rgba(99, 102, 241, 0.16);
-      border-color: rgba(99, 102, 241, 0.4);
-      color: #a5b4fc;
-    }
-    .kl-badge[data-tone="violet"] {
-      background: rgba(139, 92, 246, 0.16);
-      border-color: rgba(139, 92, 246, 0.4);
-      color: #c4b5fd;
-    }
-    .kl-badge[data-tone="cyan"] {
-      background: rgba(34, 211, 238, 0.14);
-      border-color: rgba(34, 211, 238, 0.35);
-      color: var(--knowledge-cyan);
-    }
-    .kl-badge[data-tone="emerald"] {
-      background: rgba(16, 185, 129, 0.16);
-      border-color: rgba(16, 185, 129, 0.4);
-      color: #6ee7b7;
-    }
-    .kl-badge[data-tone="gold"] {
-      background: rgba(245, 158, 11, 0.16);
-      border-color: rgba(245, 158, 11, 0.4);
-      color: #fcd34d;
-    }
-    .kl-badge[data-tone="danger"] {
-      background: rgba(244, 63, 94, 0.16);
-      border-color: rgba(244, 63, 94, 0.45);
-      color: #fda4af;
-    }
-
-    :host-context([data-theme="light"]) .kl-badge[data-tone="indigo"] {
-      background: rgba(79, 70, 229, 0.12);
-      color: #3730a3;
-    }
-    :host-context([data-theme="light"]) .kl-badge[data-tone="violet"] {
-      background: rgba(124, 58, 237, 0.12);
-      color: #5b21b6;
-    }
-    :host-context([data-theme="light"]) .kl-badge[data-tone="cyan"] {
-      background: rgba(8, 145, 178, 0.12);
-      color: #155e75;
-    }
-    :host-context([data-theme="light"]) .kl-badge[data-tone="emerald"] {
-      background: rgba(5, 150, 105, 0.12);
-      color: #065f46;
-    }
-    :host-context([data-theme="light"]) .kl-badge[data-tone="gold"] {
-      background: rgba(217, 119, 6, 0.14);
-      color: #92400e;
-    }
-    :host-context([data-theme="light"]) .kl-badge[data-tone="danger"] {
-      background: rgba(225, 29, 72, 0.12);
-      color: #9f1239;
-    }
+    .kl-badge[data-tone="indigo"],
+    .kl-badge[data-tone="cyan"] { --_bg: var(--tint-info); --_fg: var(--accent-info); }
+    .kl-badge[data-tone="violet"] { --_bg: var(--tint-ai); --_fg: var(--accent-ai); }
+    .kl-badge[data-tone="emerald"] { --_bg: var(--tint-success); --_fg: var(--status-success-text); }
+    .kl-badge[data-tone="gold"] { --_bg: var(--tint-warning); --_fg: var(--status-warning-text); }
+    .kl-badge[data-tone="energy"] { --_bg: var(--tint-energy); --_fg: var(--status-energy-text); }
+    .kl-badge[data-tone="danger"] { --_bg: var(--tint-danger); --_fg: var(--status-danger-text); }
   `],
 })
 export class BadgeComponent {

@@ -179,7 +179,7 @@ input[aria-invalid='true'] {
   margin-top: var(--space-1);
   min-height: 46px;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
   padding: 0.85rem 1rem;
   border: none;
   border-radius: var(--radius-md);
@@ -187,6 +187,13 @@ input[aria-invalid='true'] {
   font-size: 1rem;
   font-weight: 700;
   box-shadow: var(--shadow-glow);
+  margin-bottom: 4px;
+  letter-spacing: 0.02em;
+}
+
+.submit-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
 }
 
 .submit-btn:disabled {

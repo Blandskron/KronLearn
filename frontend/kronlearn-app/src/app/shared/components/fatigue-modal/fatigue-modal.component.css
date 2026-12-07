@@ -1,8 +1,8 @@
 .fatigue-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(10, 10, 20, 0.9);
-  backdrop-filter: blur(6px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -11,20 +11,20 @@
 }
 
 .fatigue-card {
-  background: #111827;
-  color: #fff;
-  border: 1px solid rgba(0, 200, 255, 0.3);
-  border-radius: 16px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 2px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
   padding: 2rem;
   width: 90%;
   max-width: 400px;
   text-align: center;
-  box-shadow: 0 0 40px rgba(0, 200, 255, 0.2);
+  box-shadow: var(--shadow-pop);
   animation: slideIn 0.5s ease;
 }
 
 .fatigue-card h2 {
-  color: #00c8ff;
+  color: var(--accent-info);
   margin-bottom: 1rem;
 }
 
@@ -36,7 +36,7 @@
 
 .timer {
   font-size: 1.2rem;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   margin-bottom: 1.5rem;
 }
 
@@ -48,30 +48,36 @@
 
 button {
   flex: 1;
+  min-height: 48px;
   padding: 0.6rem 1rem;
-  border-radius: 8px;
+  margin-bottom: 4px;
+  border-radius: var(--kl-btn-radius);
   border: none;
-  font-weight: 600;
+  font-weight: var(--kl-weight-heavy);
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .btn-logout {
-  background-color: #dc2626;
-  color: white;
+  background-color: var(--bg-surface);
+  color: var(--status-danger-text);
+  border: 2px solid var(--border-subtle);
+  box-shadow: 0 4px 0 var(--border-subtle);
 }
 
 .btn-continue {
-  background-color: #00c8ff;
-  color: #0a0a0a;
+  background-color: var(--accent-primary-solid);
+  color: var(--accent-primary-fg);
+  box-shadow: 0 4px 0 var(--accent-primary-lip);
 }
 
-.btn-logout:hover {
-  background-color: #b91c1c;
+button:active {
+  transform: translateY(4px);
+  box-shadow: none;
 }
 
-.btn-continue:hover {
-  background-color: #06b6d4;
+.fatigue-card h2 {
+  color: var(--text-primary);
 }
 
 @keyframes fadeIn {

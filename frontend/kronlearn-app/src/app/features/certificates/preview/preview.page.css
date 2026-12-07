@@ -1,6 +1,6 @@
 .preview-wrapper {
   min-height: 100vh;
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  background: linear-gradient(135deg, var(--bg-canvas) 0%, var(--bg-surface) 100%);
   padding: 2rem;
 }
 
@@ -14,27 +14,27 @@
   background: rgba(255, 255, 255, 0.05);
   backdrop-filter: blur(10px);
   border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 2px solid var(--border-subtle);
 }
 
 .back-btn {
   padding: 0.75rem 1.5rem;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 0.5rem;
-  color: white;
+  background: var(--bg-surface);
+  border: 2px solid var(--border-subtle);
+  border-radius: var(--kl-btn-radius);
+  color: var(--text-primary);
   font-weight: 500;
   cursor: pointer;
   transition: all 0.3s ease;
 }
 
 .back-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--bg-surface-elevated);
   transform: translateX(-4px);
 }
 
 .preview-title {
-  color: white;
+  color: var(--text-primary);
   font-size: 1.5rem;
   font-weight: 600;
   margin: 0;
@@ -61,7 +61,7 @@
 .neuron {
   width: 1rem;
   height: 1rem;
-  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  background: var(--accent-ai-solid);
   border-radius: 50%;
   animation: pulse 1.5s ease-in-out infinite;
 }
@@ -89,7 +89,7 @@
   justify-content: center;
   min-height: 60vh;
   gap: 1.5rem;
-  color: white;
+  color: var(--text-primary);
   text-align: center;
 }
 
@@ -110,10 +110,10 @@
 
 .retry-btn {
   padding: 0.75rem 2rem;
-  background: linear-gradient(135deg, #f59e0b, #eab308);
+  background: var(--status-warning);
   border: none;
   border-radius: 0.5rem;
-  color: white;
+  color: var(--kl-ink-900);
   font-weight: 700;
   cursor: pointer;
   transition: all 0.3s ease;
@@ -121,7 +121,7 @@
 
 .retry-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);
+  box-shadow: 0 4px 15px color-mix(in srgb, var(--kl-yellow-400) 40%, transparent);
 }
 
 /* Certificate Container */

@@ -1,7 +1,7 @@
 .wrap { max-width: 720px; margin: 0 auto; padding: 24px; }
 .form { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
 .label { grid-column: 1 / -1; font-weight: 600; }
-.input { padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; }
-.btn { padding: 10px 16px; border-radius: 8px; background:#059669; color:#fff; border:0; cursor:pointer; }
+.input { padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.btn { padding: 10px 16px; border-radius: 8px; background:var(--status-success); color:var(--text-on-accent); border:0; cursor:pointer; }
 .btn[disabled] { opacity: .6; cursor: not-allowed; }
-.error { color: #b91c1c; margin-top: 12px; }
+.error { color: var(--status-danger-text); margin-top: 12px; }

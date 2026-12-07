@@ -64,11 +64,11 @@ import { EvaluationApi, EvaluationSignalResponse } from '../../evaluation/evalua
       background: var(--bg-surface-elevated); color: var(--text-primary); font-family: inherit;
     }
     .kl-sandbox-body textarea:focus-visible {
-      outline: 2px solid var(--accent-primary, #4f46e5);
+      outline: 2px solid var(--accent-primary, var(--accent-primary-solid));
       outline-offset: 2px;
     }
     .kl-sandbox-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-    .kl-sandbox-err { color: var(--status-danger-text, #dc2626); margin: 0; font-weight: 600; }
+    .kl-sandbox-err { color: var(--status-danger-text, var(--status-danger-text)); margin: 0; font-weight: 600; }
     .kl-sandbox-result {
       padding: var(--space-3); border-radius: var(--radius-md);
       border: 1px solid var(--border-subtle);

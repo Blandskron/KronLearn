@@ -1,30 +1,41 @@
 /* ==========================================================================
-   KronLearn Adaptive Design System — Level 3: Component Tokens
+   KronLearn Playful Design System — Level 3: Component Tokens
    ========================================================================== */
 
 :root {
-  /* Buttons */
+  /* Botones táctiles 3D: color sólido + "labio" inferior que se hunde al pulsar */
   --kl-btn-radius: var(--radius-md);
-  --kl-btn-py: var(--space-3);
-  --kl-btn-px: var(--space-4);
-  --kl-btn-primary-bg: var(--brand-gradient);
-  --kl-btn-primary-fg: var(--kl-white);
+  --kl-btn-lip: 4px;
+  --kl-btn-height: 48px;
+  --kl-btn-py: 12px;
+  --kl-btn-px: 20px;
+  --kl-btn-font-weight: var(--kl-weight-heavy);
+  --kl-btn-letter-spacing: 0.02em;
+  --kl-btn-primary-bg: var(--accent-primary-solid);
+  --kl-btn-primary-fg: var(--accent-primary-fg);
+  --kl-btn-primary-lip: var(--accent-primary-lip);
 
-  /* Inputs & Form Controls */
+  /* Campos de formulario */
   --kl-input-bg: var(--bg-surface-elevated);
   --kl-input-border: var(--border-subtle);
-  --kl-input-focus-border: var(--accent-primary);
+  --kl-input-focus-border: var(--accent-info-solid);
   --kl-input-radius: var(--radius-md);
-  --kl-input-height: 44px;
+  --kl-input-height: 48px;
 
-  /* Cards (Bento & Soft UI) */
+  /* Tarjetas "chunky": borde de 2px y base de 4px en las interactivas */
   --kl-card-bg: var(--bg-surface);
   --kl-card-glass-bg: var(--bg-glass);
   --kl-card-border: var(--border-subtle);
+  --kl-card-border-width: 2px;
   --kl-card-radius: var(--radius-lg);
-  --kl-card-shadow: var(--shadow-soft);
+  --kl-card-shadow: none;
 
-  /* Shell Navigation */
+  /* Progreso */
+  --kl-progress-height: 16px;
+  --kl-progress-fill: var(--accent-brand);
+
+  /* Shell de navegación */
   --kl-topbar-height: 64px;
   --kl-sidebar-width: 248px;
+  --kl-bottom-nav-height: 68px;
 }

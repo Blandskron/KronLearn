@@ -48,8 +48,8 @@ import { ToastService } from '../../shared/services/toast.service';
     .kl-studio-form { display: grid; gap: 10px; }
     .kl-studio-form input {
       padding: 8px 10px; border-radius: 8px;
-      border: 1px solid var(--border-subtle, #334155);
-      background: var(--surface-elevated, #0f172a); color: inherit;
+      border: 1px solid var(--border-subtle, var(--border-subtle));
+      background: var(--surface-elevated, var(--bg-canvas)); color: inherit;
     }
     .kl-studio-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   `],

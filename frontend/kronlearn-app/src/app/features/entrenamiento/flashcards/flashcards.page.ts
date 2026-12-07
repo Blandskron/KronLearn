@@ -87,7 +87,7 @@ export function applySm2(card: FlashcardState, quality: 1 | 3 | 5): FlashcardSta
   styles: [`
     .kl-flashcards { max-width: 780px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
     .kl-fc-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .kl-fc-sub { margin: 4px 0 0; color: var(--text-secondary, #94a3b8); }
+    .kl-fc-sub { margin: 4px 0 0; color: var(--text-secondary, var(--text-muted)); }
     .kl-fc-prompt, .kl-fc-answer { font-size: 1.05rem; margin: 12px 0 18px; }
     .kl-fc-ratings { display: flex; gap: 10px; flex-wrap: wrap; }
   `],

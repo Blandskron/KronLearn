@@ -63,7 +63,7 @@
 .item__btn--primary {
   background: var(--accent-primary-solid);
   border-color: var(--accent-primary-solid);
-  color: var(--kl-white);
+  color: var(--accent-primary-fg);
 }
 
 .panel__list {

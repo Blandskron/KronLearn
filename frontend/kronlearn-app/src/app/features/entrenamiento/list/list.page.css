@@ -16,7 +16,7 @@
 
 .kl-glossary-sub {
   margin: 4px 0 0;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary, var(--text-muted));
 }
 
 .kl-glossary-actions {
@@ -39,8 +39,8 @@
   padding: 10px 14px;
   border-radius: var(--radius-md, 10px);
   border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
-  background: var(--bg-surface-elevated, #111827);
-  color: var(--text-primary, #f8fafc);
+  background: var(--bg-surface-elevated, var(--bg-canvas));
+  color: var(--text-primary, var(--text-primary));
   font-size: 0.95rem;
 }
 
@@ -57,8 +57,8 @@
   padding: var(--space-5, 20px);
   border-radius: var(--radius-lg, 14px);
   border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
-  background: var(--bg-surface, #0f172a);
-  color: var(--text-primary, #f8fafc);
+  background: var(--bg-surface, var(--bg-canvas));
+  color: var(--text-primary, var(--text-primary));
   cursor: pointer;
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
@@ -66,8 +66,8 @@
 .competencia-card:hover,
 .competencia-card:focus-visible {
   transform: translateY(-2px);
-  border-color: var(--kron-indigo, #6366f1);
-  outline: 2px solid var(--kron-indigo, #6366f1);
+  border-color: var(--kron-indigo, var(--accent-primary-solid));
+  outline: 2px solid var(--kron-indigo, var(--accent-primary-solid));
   outline-offset: 2px;
 }
 
@@ -85,7 +85,7 @@
 
 .competencia-card__preview {
   margin: 0;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary, var(--text-muted));
   font-size: 0.9rem;
 }
 

@@ -53,7 +53,7 @@ import { BadgeComponent, BentoCardComponent } from '../../design-system';
     .kl-portfolio { max-width: 960px; margin: 0 auto; padding: 32px 20px; display: grid; gap: 24px; }
     .kl-port-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
     .kl-port-header h1 { margin: 8px 0 4px; font-size: 2rem; }
-    .kl-port-sub { margin: 0; color: var(--text-secondary, #94a3b8); max-width: 580px; }
+    .kl-port-sub { margin: 0; color: var(--text-secondary, var(--text-muted)); max-width: 580px; }
     .kl-port-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     .kl-port-actions a { display: inline-flex; align-items: center; gap: 6px; }
     .kl-port-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }

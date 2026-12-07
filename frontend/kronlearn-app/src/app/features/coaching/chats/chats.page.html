@@ -1,16 +1,10 @@
 <!-- coaching/chats/chats.page.html -->
 
 <section class="chat-wrapper">
-  <!-- Fondo animado sutil -->
-  <div class="bg-elements">
-    <div class="logo-echo"></div>
-    <div class="logo-echo"></div>
-  </div>
-
   <!-- Header del Chat -->
   <header class="chat-header">
     <div class="header-left">
-      <div class="avatar coaching-avatar-chat">💫</div>
+      <div class="avatar coaching-avatar-chat"><kl-icon name="kroni-welcome" category="mascot" [size]="52" /></div>
       <div class="header-info">
         <h1 class="title">{{ chatTitle() }}</h1>
         <p class="subtitle">Activa • Adaptada a tu energía</p>
@@ -47,12 +41,12 @@
         [class.system]="m.role === 'system'"
         *ngFor="let m of messages()"
       >
-        <div class="message-avatar coaching-msg-avatar" *ngIf="m.role === 'assistant'">💫</div>
+        <div class="message-avatar coaching-msg-avatar" *ngIf="m.role === 'assistant'"><kl-icon name="kroni-welcome" category="mascot" [size]="36" /></div>
 
         <div class="message-content">
           <div class="bubble">
             <div class="role" *ngIf="m.role !== 'user'">
-              {{ m.role === 'assistant' ? 'COACHING' : 'Sistema' }}
+              {{ m.role === 'assistant' ? 'Tutor' : 'Sistema' }}
             </div>
             <div class="content">{{ m.content }}</div>
           </div>
@@ -62,7 +56,7 @@
 
       <!-- Typing indicator -->
       <div class="typing" *ngIf="isTyping()">
-        <div class="message-avatar coaching-msg-avatar">💫</div>
+        <div class="message-avatar coaching-msg-avatar"><kl-icon name="kroni-thinking" category="mascot" [size]="36" /></div>
         <div class="message-content">
           <div class="bubble typing-bubble">
             <div class="typing-indicator">
@@ -78,20 +72,21 @@
     <!-- Input -->
     <div class="composer">
       <div class="quickbar quick-actions">
-        <button class="qbtn quick-action" (click)="quickPrompt('Hoy me siento desmotivado, ¿cómo puedo liderar mejor al equipo?')">
-          💪 Desmotivación
+        <button type="button" class="qbtn quick-action" (click)="quickPrompt('Hoy me siento desmotivado para estudiar, ¿cómo retomo el ritmo?')">
+          💪 Retomar el ritmo
         </button>
-        <button class="qbtn quick-action" (click)="quickPrompt('Quiero fomentar colaboración y confianza, ¿por dónde empiezo?')">
-          🤝 Colaboración
+        <button type="button" class="qbtn quick-action" (click)="quickPrompt('Ayúdame a organizar mi semana de estudio con sesiones cortas.')">
+          🗓️ Plan de estudio
         </button>
-        <button class="qbtn quick-action" (click)="quickPrompt('Ayúdame a preparar una conversación difícil con empatía.')">
-          💬 Conversación difícil
+        <button type="button" class="qbtn quick-action" (click)="quickPrompt('No entiendo un concepto de mi curso, ¿me lo explicas paso a paso?')">
+          💡 Explícame un concepto
         </button>
       </div>
 
       <div class="composer-row chat-input-area">
         <textarea
           class="input chat-input"
+          aria-label="Mensaje para tu tutor"
           [disabled]="isSending()"
           [(ngModel)]="inputText"
           rows="2"
@@ -99,7 +94,7 @@
           (keydown.enter)="onEnter($event)"
         ></textarea>
 
-        <button class="send send-button" [disabled]="isSending() || !inputText().trim()" (click)="send()">
+        <button type="button" class="send send-button" aria-label="Enviar mensaje" [disabled]="isSending() || !inputText().trim()" (click)="send()">
           {{ isSending() ? '⏳' : '➤' }}
         </button>
       </div>

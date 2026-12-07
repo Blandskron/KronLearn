@@ -1,71 +1,266 @@
-/* === TOPBAR BASE === */
+/* ==========================================================================
+   Shell de navegación — barra lateral (escritorio), barra superior de
+   estadísticas y pestañas inferiores (móvil). Solo tokens semánticos.
+   ========================================================================== */
+
+/* Tonos de icono por destino (mismo color en claro y oscuro: son decorativos) */
+[data-tone='brand'] { --_tone: var(--kl-green-400); }
+[data-tone='info'] { --_tone: var(--kl-blue-500); }
+[data-tone='ai'] { --_tone: var(--kl-purple-500); }
+[data-tone='warning'] { --_tone: var(--kl-yellow-500); }
+[data-tone='energy'] { --_tone: var(--kl-orange-500); }
+[data-tone='danger'] { --_tone: var(--kl-red-500); }
+[data-tone='neutral'] { --_tone: var(--text-muted); }
+
+/* === BARRA SUPERIOR === */
 .topbar {
   position: fixed;
   top: 0;
-  left: 0;
+  left: var(--kl-sidebar-width);
   right: 0;
-  z-index: 50;
+  z-index: var(--z-topbar);
+  height: var(--kl-topbar-height);
   background: var(--bg-glass);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 2px solid var(--border-subtle);
   color: var(--text-primary);
-  width: 100%;
-  height: 64px;
 }
 
-/* === BURGER MENU BUTTON (Mobile Only) === */
+.inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-6);
+}
+
+.topbar-brand {
+  display: none;
+  font-size: 1.6rem;
+}
+
 .burger-btn {
   display: none;
-  background: transparent;
-  border: none;
-  cursor: pointer;
   padding: 8px;
-  z-index: 10001;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 0;
+  border-radius: var(--radius-md);
 }
 
-.burger-icon {
+.burger-btn:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.stats {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stat {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: var(--kl-weight-black);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.stat:hover,
+.stat[aria-expanded='true'] {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+}
+
+.notif-trigger {
+  width: 48px;
+  color: var(--status-energy-text);
+}
+
+.notif-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  /* --kl-red-600 con blanco: 5,4:1 */
+  background: var(--kl-red-600);
+  color: var(--kl-white);
+  font-size: 0.72rem;
+  font-weight: var(--kl-weight-black);
+  border: 2px solid var(--bg-surface);
+}
+
+.notif-count--inline {
+  position: static;
+  margin-left: auto;
+  border: 0;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-2);
+  margin-left: var(--space-1);
+  border-left: 2px solid var(--border-subtle);
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kl-blue-500);
+  color: var(--kl-ink-900);
+  font-weight: var(--kl-weight-black);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.15);
+}
+
+.username {
+  font-weight: var(--kl-weight-heavy);
+  color: var(--text-primary);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* === BARRA LATERAL (ESCRITORIO) === */
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: var(--z-topbar);
+  width: var(--kl-sidebar-width);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 28px;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  background: var(--bg-surface);
+  border-right: 2px solid var(--border-subtle);
+  overflow-y: auto;
 }
 
-.burger-icon span {
-  display: block;
-  height: 3px;
-  background: #667eea;
-  border-radius: 2px;
-  transition: all 0.3s ease;
+.sidebar-brand {
+  padding: 0 var(--space-4) var(--space-4);
+  font-size: 2rem;
 }
 
-/* === BURGER MENU OVERLAY === */
-.burger-overlay {
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-4);
+  min-height: 52px;
+  padding: 6px var(--space-4);
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: var(--kl-text-sm);
+  font-weight: var(--kl-weight-heavy);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.nav-item:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.nav-item.is-active {
+  background: var(--tint-info);
+  border-color: var(--kl-blue-300);
+  color: var(--accent-info);
+}
+
+.nav-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--_tone, var(--text-muted));
+}
+
+.nav-item--small {
+  min-height: 44px;
+  font-size: var(--kl-text-xs);
+}
+
+.side-footer {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-footer .nav-icon {
+  color: var(--text-muted);
+}
+
+.logout-btn:hover {
+  color: var(--status-danger-text);
+  background: var(--tint-danger);
+}
+
+/* === PESTAÑAS INFERIORES (MÓVIL) === */
+.bottom-nav {
   display: none;
+}
+
+/* === MENÚ LATERAL MÓVIL === */
+.burger-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.7);
+  inset: 0;
+  background: var(--overlay-scrim);
   z-index: 10000;
 }
 
-/* === BURGER MENU SLIDE-OUT === */
 .burger-menu {
-  display: none;
   position: fixed;
   top: 0;
   left: -100%;
-  width: 280px;
+  width: min(300px, 86vw);
   height: 100vh;
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.5);
-  z-index: 10001;
-  transition: left 0.3s ease;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
+  background: var(--bg-surface);
+  border-right: 2px solid var(--border-subtle);
+  box-shadow: var(--shadow-pop);
+  z-index: 10001;
+  transition: left var(--transition-normal);
+  overflow-y: auto;
 }
 
 .burger-menu.open {
@@ -76,341 +271,128 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1.5rem;
-  border-bottom: 1px solid #334155;
+  padding: var(--space-5) var(--space-5) var(--space-3);
 }
 
-.burger-header .brand {
-  font-size: 1.5rem;
-  font-weight: 700;
-  background: linear-gradient(135deg, #667eea, #764ba2);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+.burger-header .kl-wordmark {
+  font-size: 1.6rem;
 }
 
 .close-btn {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  font-size: 2rem;
-  cursor: pointer;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.2s ease;
+  background: transparent;
+  color: var(--text-muted);
+  border: 0;
 }
 
 .close-btn:hover {
-  color: #e2e8f0;
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
 }
 
 .burger-nav {
   flex: 1;
   list-style: none;
   margin: 0;
-  padding: 1rem 0;
-}
-
-.burger-nav li {
-  margin: 0;
-}
-
-.burger-nav button {
-  width: 100%;
-  background: transparent;
-  border: none;
-  color: #e2e8f0;
-  padding: 1rem 1.5rem;
-  text-align: left;
-  font-size: 1.1rem;
-  font-weight: 500;
-  cursor: pointer;
+  padding: 0 var(--space-3);
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  transition: all 0.2s ease;
-  border-left: 3px solid transparent;
-}
-
-.burger-nav button:hover {
-  background: rgba(102, 126, 234, 0.1);
-  border-left-color: #667eea;
-}
-
-.burger-nav button .icon {
-  font-size: 1.5rem;
-  width: 32px;
-  text-align: center;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .burger-footer {
-  border-top: 1px solid #334155;
-  padding: 1.5rem;
-  background: rgba(15, 23, 42, 0.8);
-}
-
-.burger-stats {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-top: 2px solid var(--border-subtle);
 }
 
-.stat-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: #e2e8f0;
-  font-size: 0.95rem;
-  padding: 0.5rem;
-  background: rgba(102, 126, 234, 0.1);
-  border-radius: 8px;
+.user--drawer {
+  border-left: 0;
+  margin: 0;
+  padding: 0;
 }
-
-.stat-item .icon {
-  font-size: 1.25rem;
-}
-
-.burger-logout {
-  width: 100%;
-  background: #ef4444;
-  color: #fff;
-  padding: 0.75rem 1rem;
-  border: none;
-  border-radius: 10px;
-  font-weight: 700;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.burger-logout:hover {
-  background: #dc2626;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
-}
-
-.topbar .inner {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-  padding: 0 24px;
-  gap: 20px;
-}
-
-.topbar .right {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-}
-
-.topbar .stat {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 700;
-  padding: 4px 12px;
-  border-radius: 8px;
-  font-size: 14px;
-  cursor: pointer;
-  color: var(--text-primary);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
-}
-.topbar .stat:hover {
-  border-color: var(--border-strong);
-}
-.topbar .stat:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.topbar .notif-trigger lucide-icon {
-  color: var(--status-energy-text);
-}
-.topbar .points lucide-icon {
-  color: var(--accent-primary);
-}
-
-.topbar .user {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.topbar .brand {
-  font-size: 16px;
-  font-weight: 700;
-  background: linear-gradient(135deg, #667eea, #764ba2);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.topbar .username {
-  font-weight: 600;
-  /* Antes #e2e8f0 fijo: casi invisible en tema claro. */
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-/* === BOTONES === */
-.home-btn {
-  background: transparent;
-  border: none;
-  font-size: 1.6rem;
-  cursor: pointer;
-  margin-right: 1rem;
-  color: #667eea;
-  transition: transform 0.2s ease, color 0.3s ease;
-}
-
-.home-btn:hover {
-  transform: scale(1.15);
-  color: #8b9ff5;
-  filter: drop-shadow(0 0 8px rgba(102, 126, 234, 0.5));
-}
-
-.logout-btn {
-  width: 100%;
-  max-width: 200px;
-  /* --kl-red-600 con blanco: 4,8:1 (antes #ef4444: 3,76:1, bajo WCAG AA) */
-  background: var(--kl-red-600);
-  color: var(--kl-white);
-  padding: 10px 14px;
-  border: none;
-  border-radius: 12px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.2s ease;
-}
-.logout-btn:hover {
-  background: #b91c1c;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(239, 68, 68, 0.35);
-}
-
-/* El panel de notificaciones tiene sus propios estilos (features/notifications/panel). */
-
-.home-btn[title="Ir a Discusión"] {
-  color: #3b82f6;
-}
-.home-btn[title="Ir a Discusión"]:hover {
-  color: #60a5fa;
-}
-
 
 /* === RESPONSIVE === */
-
-/* Desktop (>1024px): Top bar normal */
-@media (min-width: 1025px) {
-  .topbar {
-    top: 0;
-    bottom: auto;
-    border-bottom: 2px solid #1e293b;
-    border-top: none;
-  }
-}
-
-/* Tablet (641px - 1024px): Bottom bar completo */
-/* ≤1024px: menú hamburguesa (antes la barra inferior de tablet desbordaba y ocultaba destinos) */
 @media (max-width: 1024px) {
+  .sidebar {
+    display: none;
+  }
+
   .topbar {
-    top: 0;
-    bottom: auto;
-    border-top: none;
-    border-bottom: 2px solid #1e293b;
-    height: 64px;
+    left: 0;
   }
 
-  .topbar .inner {
-    justify-content: flex-start;
-    padding: 0 12px;
+  .inner {
+    padding: 0 var(--space-3);
   }
 
-  /* Show burger button */
   .burger-btn {
-    display: block;
+    display: inline-flex;
   }
 
-  /* Hide regular navigation */
-  .topbar .right {
+  .topbar-brand {
+    display: inline-block;
+  }
+
+  .user {
     display: none;
   }
 
-  /* Show burger menu elements */
-  .burger-overlay {
-    display: block;
-  }
-
-  .burger-menu {
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-topbar);
+    height: var(--kl-bottom-nav-height);
     display: flex;
+    justify-content: space-around;
+    align-items: stretch;
+    padding: 4px var(--space-2) calc(4px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-surface);
+    border-top: 2px solid var(--border-subtle);
   }
 
+  .tab {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: var(--radius-md);
+    border: 2px solid transparent;
+    color: var(--_tone);
+    text-decoration: none;
+  }
+
+  .tab-label {
+    font-size: 0.72rem;
+    font-weight: var(--kl-weight-heavy);
+    color: var(--text-muted);
+  }
+
+  .tab.is-active {
+    background: var(--tint-info);
+    border-color: var(--kl-blue-300);
+  }
+
+  .tab.is-active .tab-label {
+    color: var(--accent-info);
+  }
 }
 
+@media (max-width: 420px) {
+  .topbar-brand {
+    font-size: 1.35rem;
+  }
 
-.kl-nav-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.kl-nav-label {
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-/*
- * 1025–1839px: solo iconos. Con etiquetas la navegación mide ~1.780px y dejaba destinos fuera de la
- * pantalla. La etiqueta queda disponible para tecnologías de apoyo (y como title en cada botón).
- */
-@media (max-width: 1839px) {
-  .kl-nav-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
+  .stat.points {
     padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
   }
-  .topbar .right {
-    gap: 8px;
-  }
-}
-
-@media (max-width: 1279px) {
-  .topbar .user {
-    display: none;
-  }
-}
-
-.stat.notif-trigger {
-  font: inherit;
-  position: relative;
-}
-
-/* Contador de no leídas: en tema claro y oscuro, con contraste AA sobre el acento. */
-.notif-count {
-  min-width: 1.5em;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--status-danger);
-  color: var(--kl-white);
-  font-size: var(--kl-text-xs);
-  line-height: 1.5;
-  text-align: center;
 }

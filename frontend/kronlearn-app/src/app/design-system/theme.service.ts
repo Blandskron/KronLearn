@@ -61,6 +61,7 @@ export class ThemeService {
     if (saved === 'dark' || saved === 'light' || saved === 'system') {
       return saved;
     }
-    return 'dark';
+    // Marca luminosa por defecto (como las apps de idiomas que inspiran a KronLearn).
+    return 'light';
   }
 }

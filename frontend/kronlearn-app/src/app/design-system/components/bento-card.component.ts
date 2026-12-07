@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
+/** Tarjeta "chunky": borde de 2px, esquinas amplias y base 3D cuando es interactiva. */
 @Component({
   selector: 'kl-bento-card',
   standalone: true,
@@ -23,22 +24,29 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     </article>
   `,
   styles: [`
+    :host { display: block; }
     .kl-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
+      height: 100%;
+      background: var(--kl-card-bg);
+      border: var(--kl-card-border-width) solid var(--kl-card-border);
+      border-radius: var(--kl-card-radius);
       padding: var(--space-6);
-      box-shadow: var(--shadow-soft);
-      transition: transform var(--transition-fast), border-color var(--transition-fast);
+      box-shadow: var(--kl-card-shadow);
+      transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
     }
     .kl-card--glass {
       background: var(--bg-glass);
       backdrop-filter: var(--glass-blur);
     }
-    .kl-card--interactive:hover {
-      transform: translateY(-2px);
-      border-color: var(--border-strong);
+    .kl-card--interactive {
+      border-bottom-width: 5px;
+      cursor: pointer;
     }
+    .kl-card--interactive:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-surface);
+    }
+    .kl-card--interactive:active { transform: translateY(2px); border-bottom-width: 3px; }
     .kl-card__header {
       display: flex;
       justify-content: space-between;
@@ -47,15 +55,15 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       margin-bottom: var(--space-4);
     }
     .kl-card__title {
-      font-size: 1.05rem;
-      font-weight: 700;
+      font-size: var(--kl-text-lg);
+      font-weight: var(--kl-weight-heavy);
       margin: 0;
       color: var(--text-primary);
     }
     .kl-card__subtitle {
       margin: 4px 0 0;
-      font-size: 0.85rem;
-      color: var(--text-secondary);
+      font-size: var(--kl-text-sm);
+      color: var(--text-muted);
     }
   `],
 })

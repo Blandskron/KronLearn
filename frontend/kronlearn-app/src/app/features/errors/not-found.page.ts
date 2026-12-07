@@ -2,10 +2,12 @@ import { isPlatformBrowser } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { tokenStore } from '../../core/auth/token.store';
+import { KlIconComponent } from '../../design-system';
 
 @Component({
   standalone: true,
   selector: 'app-not-found',
+  imports: [KlIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './not-found.page.html',
   styleUrls: ['./not-found.page.css'],

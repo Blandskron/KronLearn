@@ -1,9 +1,10 @@
-<div class="not-found-container">
+<main class="not-found-container" id="main-content">
+  <kl-icon name="kroni-thinking" category="mascot" [size]="140" />
   <h1>404 — Página no encontrada</h1>
   <p>Ups 😅 parece que te perdiste o la página ya no existe.</p>
 
   <div class="redirect-info">
     <p>Serás redirigido al inicio de sesión en <strong>{{ countdown }}</strong> segundos.</p>
-    <button (click)="goToLogin()">Volver al login ahora</button>
+    <button type="button" class="btn btn-primary" (click)="goToLogin()">Volver al login ahora</button>
   </div>
-</div>
+</main>

@@ -1,66 +1,129 @@
 /* ==========================================================================
-   KronLearn Adaptive Design System — Level 1: Primitive Tokens
+   KronLearn Playful Design System — Level 1: Primitive Tokens
+   Inspiración de marca: apps de idiomas lúdicas (verde vibrante, azul
+   confiable, acentos cálidos, formas redondeadas y botones táctiles 3D).
+   Los primitivos NO se usan directamente en componentes: pasa por semantic.css.
    ========================================================================== */
 
 :root {
-  /* Brand & Accent Primitives */
-  --kl-blue-400: #60a5fa;
-  --kl-blue-500: #3b82f6;
-  --kl-blue-600: #2563eb;
-  --kl-blue-700: #1d4ed8;
+  /* Brand — Kron Green (acción principal, progreso, éxito) */
+  --kl-green-50: #eef9e2;
+  --kl-green-100: #d7f5b9;
+  --kl-green-300: #a5ed6e;
+  --kl-green-400: #58cc02; /* verde de marca: rellenos y decoración */
+  --kl-green-500: #46a302; /* "labio" 3D del verde de marca */
+  --kl-green-600: #2d8300; /* fondo de botón con texto blanco (4.8:1) */
+  --kl-green-700: #236600;
+  --kl-green-800: #1a4d00;
 
-  --kl-green-400: #4ade80;
-  --kl-green-500: #22c55e;
-  --kl-green-600: #16a34a;
-  --kl-green-700: #15803d;
+  /* Sky Blue (información, selección, enlaces secundarios) */
+  --kl-blue-50: #e8f1ff;
+  --kl-blue-100: #cfe3ff;
+  --kl-blue-300: #84d8ff;
+  --kl-blue-400: #4aa8ff;
+  --kl-blue-500: #1cb0f6;
+  --kl-blue-600: #1f6fe5; /* fondo de botón con texto blanco (4.7:1) */
+  --kl-blue-700: #1a5fd0;
+  --kl-blue-800: #134aa6;
 
-  --kl-violet-400: #a78bfa;
-  --kl-violet-500: #8b5cf6;
-  --kl-violet-600: #7c3aed;
+  /* Sunshine Yellow (XP, logros, oro) */
+  --kl-yellow-50: #fff8e0;
+  --kl-yellow-300: #ffe173;
+  --kl-yellow-400: #ffc800;
+  --kl-yellow-500: #e5a800;
+  --kl-yellow-700: #8a6100;
 
-  --kl-amber-400: #fbbf24;
-  --kl-amber-500: #f59e0b;
-  --kl-amber-700: #b45309;
+  /* Streak Orange (racha, energía) */
+  --kl-orange-50: #fff1e0;
+  --kl-orange-400: #ffa940;
+  --kl-orange-500: #ff9600;
+  --kl-orange-600: #e07b00;
+  --kl-orange-700: #a35200;
 
-  --kl-coral-400: #fb923c;
-  --kl-coral-500: #f97316;
-  --kl-coral-700: #c2410c;
+  /* Heart Red (errores, peligro, vidas) */
+  --kl-red-50: #fde8e8;
+  --kl-red-300: #ff9b9b;
+  --kl-red-400: #ff6b6b;
+  --kl-red-500: #ff4b4b;
+  --kl-red-600: #c92a2a;
+  --kl-red-700: #b42318;
+  --kl-red-800: #8f1c14;
 
-  --kl-red-400: #f87171;
-  --kl-red-600: #dc2626;
+  /* Magic Purple (IA, contenido premium) */
+  --kl-purple-50: #f3e8ff;
+  --kl-purple-300: #d6a8ff;
+  --kl-purple-400: #c98bff;
+  --kl-purple-500: #a560e8;
+  --kl-purple-600: #7a3fd1;
+  --kl-purple-700: #6b2fc0;
 
-  --kl-cyan-400: #22d3ee;
-  --kl-cyan-600: #0891b2;
-
-  /* Neutral Primitives */
+  /* Neutrales cálidos (tema claro) */
   --kl-white: #ffffff;
-  --kl-slate-50: #f8fafc;
-  --kl-slate-100: #f1f5f9;
-  --kl-slate-200: #e2e8f0;
-  --kl-slate-300: #cbd5e1;
-  --kl-slate-400: #94a3b8;
-  --kl-slate-500: #64748b;
-  --kl-slate-600: #475569;
-  --kl-slate-700: #334155;
-  --kl-slate-800: #1e293b;
-  --kl-slate-850: #162036;
-  --kl-slate-900: #0f172a;
-  --kl-slate-950: #090e1a;
+  --kl-gray-50: #f7f7f7;
+  --kl-gray-100: #f0f0f0;
+  --kl-gray-200: #e5e5e5;
+  --kl-gray-300: #cecece;
+  --kl-gray-400: #afafaf;
+  --kl-gray-600: #6b6b6b;
+  --kl-gray-700: #5b5b5b;
+  --kl-gray-800: #3c3c3c;
 
-  /* Typography Primitives */
-  --font-display: 'Nunito Sans', 'Inter', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-academic: 'Source Serif 4', 'Inter', Georgia, serif;
+  /* Neutrales tinta (tema oscuro) */
+  --kl-ink-950: #0e181c;
+  --kl-ink-900: #131f24;
+  --kl-ink-850: #1a272d;
+  --kl-ink-800: #202f36;
+  --kl-ink-700: #37464f;
+  --kl-ink-600: #52656d;
+  --kl-ink-400: #8fa3b0;
+  --kl-ink-300: #9db0bc;
+  --kl-ink-100: #dce6ec;
+  --kl-ink-50: #f1f7fb;
+
+  /* Aliases de primitivos anteriores (compatibilidad con estilos existentes) */
+  --kl-slate-50: var(--kl-ink-50);
+  --kl-slate-100: var(--kl-gray-100);
+  --kl-slate-200: var(--kl-gray-200);
+  --kl-slate-300: var(--kl-gray-300);
+  --kl-slate-400: var(--kl-gray-400);
+  --kl-slate-500: var(--kl-gray-600);
+  --kl-slate-600: var(--kl-gray-600);
+  --kl-slate-700: var(--kl-gray-700);
+  --kl-slate-800: var(--kl-ink-800);
+  --kl-slate-850: var(--kl-ink-850);
+  --kl-slate-900: var(--kl-ink-900);
+  --kl-slate-950: var(--kl-ink-950);
+  --kl-violet-400: var(--kl-purple-400);
+  --kl-violet-500: var(--kl-purple-500);
+  --kl-violet-600: var(--kl-purple-600);
+  --kl-amber-400: var(--kl-yellow-400);
+  --kl-amber-500: var(--kl-yellow-400);
+  --kl-amber-700: var(--kl-yellow-700);
+  --kl-coral-400: var(--kl-orange-400);
+  --kl-coral-500: var(--kl-orange-500);
+  --kl-coral-700: var(--kl-orange-700);
+  --kl-cyan-400: var(--kl-blue-400);
+  --kl-cyan-600: var(--kl-blue-600);
+
+  /* Typography — familia redondeada, amable y muy legible */
+  --font-display: 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-academic: 'Source Serif 4', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --kl-text-xs: 0.75rem;
-  --kl-text-sm: 0.875rem;
-  --kl-text-base: 1rem;
-  --kl-text-lg: 1.125rem;
-  --kl-text-xl: 1.25rem;
-  --kl-text-2xl: 1.5rem;
-  --kl-text-3xl: 1.875rem;
-  --kl-text-4xl: 2.25rem;
+  --kl-text-xs: 0.8125rem;
+  --kl-text-sm: 0.9375rem;
+  --kl-text-base: 1.0625rem;
+  --kl-text-lg: 1.1875rem;
+  --kl-text-xl: 1.375rem;
+  --kl-text-2xl: 1.625rem;
+  --kl-text-3xl: 2rem;
+  --kl-text-4xl: 2.5rem;
+
+  --kl-weight-regular: 500;
+  --kl-weight-bold: 700;
+  --kl-weight-heavy: 800;
+  --kl-weight-black: 900;
 
   /* Spacing Scale (base 4px) */
   --space-1: 4px;
@@ -74,11 +137,11 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* Radii */
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  /* Radii — todo es redondeado */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
   --radius-full: 9999px;
 
   /* Z-index Scale */
@@ -89,10 +152,11 @@
   --z-modal: 200;
   --z-toast: 300;
 
-  /* Motion */
+  /* Motion — rebote suave, respuestas rápidas */
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --transition-fast: 150ms var(--ease-standard);
-  --transition-normal: 220ms var(--ease-standard);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --transition-fast: 120ms var(--ease-standard);
+  --transition-normal: 200ms var(--ease-standard);
   --transition-slow: 320ms var(--ease-standard);
-  --glass-blur: blur(14px);
+  --glass-blur: blur(10px);
 }

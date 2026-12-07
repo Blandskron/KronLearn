@@ -48,7 +48,7 @@ h1 {
   width: 100%;
   max-width: 560px;
   min-height: 92px;
-  border: 2px dashed var(--accent-primary, #4f46e5);
+  border: 2px dashed var(--accent-primary, var(--accent-primary-solid));
   border-radius: var(--radius-lg, 12px);
   background: var(--bg-surface);
   display: flex;
@@ -75,7 +75,7 @@ h1 {
 .answer-card {
   background: var(--bg-elevated, var(--bg-canvas));
   color: var(--text-primary);
-  border: 2px solid var(--accent-primary, #4f46e5);
+  border: 2px solid var(--accent-primary, var(--accent-primary-solid));
   border-radius: var(--radius-md, 10px);
   padding: 0.9rem 1.1rem;
   font-weight: 600;
@@ -109,12 +109,12 @@ h1 {
 }
 
 .option-card:hover:not(:disabled) {
-  border-color: var(--accent-primary, #4f46e5);
+  border-color: var(--accent-primary, var(--accent-primary-solid));
   transform: translateY(-2px);
 }
 
 .option-card:focus-visible {
-  outline: 2px solid var(--accent-primary, #4f46e5);
+  outline: 2px solid var(--accent-primary, var(--accent-primary-solid));
   outline-offset: 2px;
 }
 
@@ -178,7 +178,7 @@ h1 {
 }
 
 .feedback.wrong {
-  color: var(--status-danger, #b91c1c);
+  color: var(--status-danger, var(--status-danger-text));
 }
 
 @media (max-width: 768px) {

@@ -172,7 +172,7 @@ import { CertificatePublic } from '../models';
     }
     .kl-btn--primary {
       background: var(--kron-indigo);
-      color: #ffffff;
+      color: var(--accent-primary-fg);
     }
     .kl-btn--ghost {
       background: transparent;

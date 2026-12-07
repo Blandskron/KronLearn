@@ -40,7 +40,7 @@
   height: 44px;
   border-radius: 12px;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -110,7 +110,7 @@
   border-radius: 10px;
   border: none;
   background: var(--accent-primary-solid);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
   font-weight: 600;
   font-size: 0.95rem;
   cursor: pointer;

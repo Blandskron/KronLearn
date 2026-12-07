@@ -1,10 +1,11 @@
 /* ==========================================================================
-   KronLearn Typography Foundation
+   KronLearn Typography Foundation — Nunito (redondeada, amable, legible)
    ========================================================================== */
 
 body {
   font-family: var(--font-sans);
   font-size: var(--kl-text-base);
+  font-weight: var(--kl-weight-regular);
   line-height: 1.55;
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
@@ -12,10 +13,15 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  font-weight: var(--kl-weight-heavy);
+  letter-spacing: -0.01em;
   line-height: 1.2;
   margin-top: 0;
   color: var(--text-primary);
+}
+
+h1 {
+  font-weight: var(--kl-weight-black);
 }
 
 code, pre, kbd {

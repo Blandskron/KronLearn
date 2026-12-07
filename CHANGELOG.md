@@ -1,5 +1,26 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — frontend: design system "Playful" (marca inspirada en Duolingo y Busuu)
+> Verificado: `typecheck` y `eslint` sin errores; Playwright 43/49 (los 6 fallos se reproducen igual en `HEAD`). `ng test` (13 fallos) y `npm run build` (`autoria/:id` sin `getPrerenderParams`) fallan igual en `HEAD`. Sin cambios de backend.
+
+### Tokens y tema
+- Paleta nueva en `primitives.css` (verde de marca `#58CC02`, azul, amarillo XP, naranja racha, rojo, morado IA, neutros gris/tinta); tipografía Nunito cargada en `index.html`. El tema claro pasa a ser el predeterminado (`ThemeService`) y el oscuro usa fondo tinta.
+- `semantic.css` define acentos con texto legible (`--accent-*-fg`), labios 3D (`--accent-*-lip`) y tintes; se agregan las variables que el código usaba sin definir. `tokens.dtcg.json` refleja la paleta.
+- Botones 3D globales (`.btn` y variantes), tarjetas "chunky", barras de progreso gruesas y foco visible con `--focus-color`.
+
+### Componentes
+- Nuevos: `kl-stat-pill` (racha, XP, gemas, vidas) y `kl-mascot-bubble` (Kroni con globo de diálogo). Rediseñados: `kl-button`, `kl-badge`, `kl-bento-card`, `kl-progress-tracker` (`tone`), `kl-state-view` (con Kroni), `kl-form-field` y `kl-learning-path` (ruta en zigzag).
+- Kroni, la ilustración principal y los íconos de materias y medalla se redibujan con la paleta nueva.
+
+### Vistas
+- Navegación: barra lateral en escritorio, barra superior con XP y avisos, y pestañas inferiores en móvil.
+- Dashboard reescrito (de ~2300 a ~600 líneas de CSS) sobre tokens; chat del tutor, preguntas, mis certificaciones, 404, toasts y modal de fatiga rediseñados. El resto de vistas migra colores fijos a tokens semánticos y funciona en ambos temas.
+- Se retiran textos heredados de liderazgo (dashboard y atajos del chat).
+
+### Correcciones
+- El panel de notificaciones ya no se cierra al hacer clic dentro de él; sus botones y enlaces tienen nombre accesible completo (la suite de notificaciones pasa entera).
+- Contraste AA en ambos temas (axe) para enlaces de paginación, insignias y avisos.
+
 ## [Sin publicar] — notifications: Ciclo 4 de la auditoría (catálogo de eventos completo)
 > Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Sin migraciones.
 
@@ -71,7 +92,7 @@
 - `db/sql/schema_up.sql` y `schema_down.sql` regenerados hasta `0020` (`db_manager.py export-sql`, sin conexión).
 
 ## [Sin publicar] — notifications: Ciclo 1 de la auditoría (contrato compartido y privacidad)
-> Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Sin migraciones. Borrar del repositorio `backend/kronlearn-notifications-service/app/models/animal.py`, `backend/kronlearn-notifications-service/app/api/health/` y `backend/kronlearn-notifications-service/.agents/`.
+> Entregado sin ejecutar: las pruebas quedan para Docker, vitest y Playwright. Sin migraciones. Borrar del repositorio `backend/kronlearn-notifications-service/app/models/animal.py`, `backend/kronlearn-notifications-service/app/api/health/` y `backend/kronlearn-notifications-service/.agents/`. En el frontend, borrar `frontend/kronlearn-app/src/app/shared/components/motivational-modal/`: no lo usaba ninguna vista y dependía del endpoint de arquetipos retirado, por lo que rompe `ng build`.
 
 ### kronlearn-shared 0.12.0
 - `kronlearn_shared.contracts.notifications` (1.0.0): `NotificationSendContract`, `NotificationPayloadContract` (`message` obligatorio de 1–280 caracteres, 4 KB como máximo, sin `user_ref` de terceros), `NotificationOutContract`, `NotificationsPageContract` (`unread_count`), `NotificationTypeLiteral`, `NOTIFICATIONS_ENDPOINTS`, `notifications_url` y `sanitize_notification_payload`.

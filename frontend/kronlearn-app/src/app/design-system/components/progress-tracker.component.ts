@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+export type ProgressTone = 'brand' | 'info' | 'warning' | 'energy' | 'ai';
+
+/** Barra de progreso gruesa con brillo superior (estilo lección gamificada). */
 @Component({
   selector: 'kl-progress-tracker',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="kl-progress">
+    <div class="kl-progress" [attr.data-tone]="tone()">
       <div class="kl-progress__meta">
         <span>{{ label() }}</span>
         <strong>{{ percentage() }}% ({{ completed() }}/{{ total() }})</strong>
@@ -23,24 +26,43 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     </div>
   `,
   styles: [`
-    .kl-progress { display: grid; gap: var(--space-2); }
+    .kl-progress { --_fill: var(--kl-progress-fill); display: grid; gap: var(--space-2); }
+    .kl-progress[data-tone="info"] { --_fill: var(--kl-blue-500); }
+    .kl-progress[data-tone="warning"] { --_fill: var(--kl-yellow-400); }
+    .kl-progress[data-tone="energy"] { --_fill: var(--kl-orange-500); }
+    .kl-progress[data-tone="ai"] { --_fill: var(--kl-purple-500); }
     .kl-progress__meta {
       display: flex;
       justify-content: space-between;
-      font-size: 0.82rem;
+      gap: var(--space-3);
+      font-size: var(--kl-text-sm);
       color: var(--text-secondary);
     }
+    .kl-progress__meta strong { color: var(--text-primary); }
     .kl-progress__track {
-      height: 8px;
-      border-radius: 999px;
+      position: relative;
+      height: var(--kl-progress-height);
+      border-radius: var(--radius-full);
       background: var(--bg-surface-elevated);
       overflow: hidden;
     }
     .kl-progress__fill {
+      position: relative;
       height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--kron-indigo), var(--knowledge-cyan), var(--mastery-emerald));
-      transition: width var(--transition-normal);
+      min-width: 0;
+      border-radius: var(--radius-full);
+      background: var(--_fill);
+      transition: width var(--transition-slow);
+    }
+    .kl-progress__fill::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 8px;
+      right: 8px;
+      height: 4px;
+      border-radius: var(--radius-full);
+      background: rgba(255, 255, 255, 0.35);
     }
   `],
 })
@@ -48,6 +70,7 @@ export class ProgressTrackerComponent {
   readonly completed = input<number>(0);
   readonly total = input<number>(0);
   readonly label = input<string>('Progreso de aprendizaje');
+  readonly tone = input<ProgressTone>('brand');
 
   readonly percentage = computed(() => {
     const t = this.total();

@@ -145,7 +145,7 @@ input[aria-invalid='true'] {
   margin-top: var(--space-2);
   min-height: 46px;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--accent-primary-fg);
   padding: 0.85rem 1rem;
   border: none;
   border-radius: var(--radius-md);
@@ -154,14 +154,21 @@ input[aria-invalid='true'] {
   font-weight: 700;
   transition: opacity var(--transition-fast), transform var(--transition-fast);
   box-shadow: var(--shadow-glow);
+  margin-bottom: 4px;
+  letter-spacing: 0.02em;
+}
+
+.submit-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
 }
 
 .submit-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
+  filter: brightness(1.05);
 }
 
 .submit-btn:focus-visible {
-  outline: 2px solid var(--kron-indigo);
+  outline: 3px solid var(--focus-color);
   outline-offset: 2px;
 }
 

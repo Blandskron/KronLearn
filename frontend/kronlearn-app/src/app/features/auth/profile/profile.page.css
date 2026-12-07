@@ -5,17 +5,17 @@
 .page-header h1 {
   font-size: 1.75rem;
   font-weight: 700;
-  color: #e2e8f0;
+  color: var(--text-primary);
   letter-spacing: 0.2px;
 }
 
 /* --------- Card --------- */
 .profile-card {
-  background: #0f172a;                 /* panel oscuro */
+  background: var(--bg-canvas);                 /* panel oscuro */
   border: 1px solid #1e293b;          /* borde sutil */
   border-radius: 16px;
   padding: 1.25rem 1.25rem 1rem;
-  color: #f1f5f9;
+  color: var(--text-primary);
   box-shadow: 0 10px 24px rgba(0,0,0,.35);
   max-width: 980px;
 }
@@ -30,13 +30,13 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6, #06b6d4);
+  background: var(--accent-info-solid);
   display: grid;
   place-items: center;
   font-weight: 800;
   font-size: 1.25rem;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(59,130,246,.35);
+  color: var(--text-on-accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-info-solid) 35%, transparent);
 }
 .title-wrap {
   flex: 1;
@@ -50,7 +50,7 @@
 }
 .subtitle {
   margin: 2px 0 0;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: .95rem;
 }
 
@@ -65,19 +65,19 @@
   white-space: nowrap;
 }
 .badge-success {
-  background: rgba(34,197,94,.12);
-  color: #22c55e;
-  border-color: rgba(34,197,94,.25);
+  background: color-mix(in srgb, var(--accent-brand) 12%, transparent);
+  color: var(--status-success-text);
+  border-color: color-mix(in srgb, var(--accent-brand) 25%, transparent);
 }
 .badge-danger {
-  background: rgba(239,68,68,.12);
-  color: #ef4444;
-  border-color: rgba(239,68,68,.25);
+  background: color-mix(in srgb, var(--status-danger-fill) 12%, transparent);
+  color: var(--status-danger-text);
+  border-color: color-mix(in srgb, var(--status-danger-fill) 25%, transparent);
 }
 
 .divider {
   height: 1px;
-  background: linear-gradient(90deg, transparent, #1f2937, transparent);
+  background: linear-gradient(90deg, transparent, var(--bg-surface), transparent);
   margin: 1rem 0;
 }
 
@@ -93,11 +93,11 @@
   align-items: center;
 }
 .label {
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: .9rem;
 }
 .value {
-  color: #e2e8f0;
+  color: var(--text-primary);
   font-size: .98rem;
 }
 
@@ -108,9 +108,9 @@
   flex-wrap: wrap;
 }
 .chip {
-  background: #111827;
+  background: var(--bg-canvas);
   border: 1px solid #1f2937;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   padding: .25rem .6rem;
   border-radius: 999px;
   font-size: .85rem;

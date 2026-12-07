@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -11,13 +11,30 @@ import { CursosApi, Curso, Nivel } from '../features/cursos/cursos.api';
 import { ActivitiesApi, ProgressSummary } from '../features/cursos/activities.api';
 import { EntrenamientoApi, Competencia } from '../features/entrenamiento/entrenamiento.api';
 import { AiCourseGeneratorComponent } from '../features/curriculum/components/ai-course-generator.component';
-import { AiDisclosureBadgeComponent } from '../design-system';
+import {
+  AiDisclosureBadgeComponent,
+  BadgeComponent,
+  KlMascotBubbleComponent,
+  KlStatPillComponent,
+  ProgressTrackerComponent,
+  StateViewComponent,
+} from '../design-system';
 
 @Component({
   standalone: true,
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterModule, AiCourseGeneratorComponent, AiDisclosureBadgeComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    AiCourseGeneratorComponent,
+    AiDisclosureBadgeComponent,
+    BadgeComponent,
+    KlMascotBubbleComponent,
+    KlStatPillComponent,
+    ProgressTrackerComponent,
+    StateViewComponent,
+  ],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.css'],
   providers: [EntrenamientoApi],
@@ -32,6 +49,9 @@ export class DashboardPage implements OnInit {
   private cursosApi = inject(CursosApi);
   private activitiesApi = inject(ActivitiesApi);
   private entrenamientoApi = inject(EntrenamientoApi);
+
+  /** Nombre visible para el saludo de bienvenida (vacío mientras se hidrata la sesión). */
+  readonly username = computed(() => this.userStore.user()?.username ?? '');
 
   loading = signal(true);
   aiLoading = signal(false);

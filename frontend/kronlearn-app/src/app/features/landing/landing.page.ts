@@ -23,7 +23,7 @@ interface FaqItem {
   template: `
     <div class="kl-landing-shell">
       <header class="kl-land-nav">
-        <a routerLink="/" class="kl-brand">KRONLEARN</a>
+        <a routerLink="/" class="kl-brand kl-wordmark" aria-label="KronLearn, inicio">kronlearn</a>
         <nav class="kl-land-links" aria-label="Secciones de la página">
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#disciplinas">Disciplinas</a>
@@ -175,7 +175,7 @@ interface FaqItem {
       <footer class="kl-footer">
         <div class="kl-footer-inner">
           <div>
-            <strong class="kl-brand">KRONLEARN</strong>
+            <strong class="kl-brand kl-wordmark">kronlearn</strong>
             <p class="kl-footer-note">Plataforma E-Learning Adaptativa · Software Open Source bajo licencia MIT.</p>
           </div>
           <nav class="kl-footer-links" aria-label="Enlaces legales y de producto">
@@ -194,11 +194,7 @@ interface FaqItem {
       max-width: 1120px; width: 100%; margin: 0 auto; padding: 20px 24px;
       display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
     }
-    .kl-brand {
-      font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; letter-spacing: 0.08em;
-      text-decoration: none; background: var(--brand-gradient);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
+    .kl-brand { font-size: 1.9rem; }
     .kl-land-links, .kl-land-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
     .kl-land-links a, .kl-link { color: var(--text-secondary); text-decoration: none; font-weight: 600; font-size: 0.92rem; }
     .kl-land-links a:hover, .kl-link:hover { color: var(--accent-primary); }
@@ -224,7 +220,7 @@ interface FaqItem {
       padding: 8px 14px; border-radius: var(--radius-full); border: 1px solid var(--border-subtle);
       background: transparent; color: var(--text-primary); cursor: pointer; font-weight: 600;
     }
-    .kl-tab.active { background: var(--accent-primary-solid); color: #ffffff; border-color: transparent; }
+    .kl-tab.active { background: var(--accent-primary-solid); color: var(--accent-primary-fg); border-color: transparent; }
     .kl-demo-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
     .kl-demo-list li { display: flex; align-items: center; gap: 8px; }
     .kl-transparency-text { margin: 0; color: var(--text-secondary); line-height: 1.65; }
