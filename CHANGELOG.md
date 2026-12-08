@@ -1,5 +1,12 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — capturas de todos los flujos y presentación para GitHub Pages
+> Verificado: capturas tomadas con Playwright sobre la app levantada con `npm run up` (estudiante de prueba y superusuario local); `index.html` revisado en navegador.
+
+- `docs/screenshots/`: 45 capturas (escritorio 1440×900 y móvil 390×844) de acceso público, onboarding, cursos y lecciones, práctica, gamificación, comunidad, certificados, privacidad, tema oscuro, administración y autoría.
+- README: sección "Recorrido por la Aplicación" con las capturas agrupadas por flujo.
+- `index.html` en la raíz: página autocontenida que explica la aplicación con galería y visor de capturas, lista para GitHub Pages (`main` / raíz). `.nojekyll` evita que Pages procese el repositorio con Jekyll.
+
 ## [Sin publicar] — despliegue local con un solo comando y build de producción
 > Verificado: `ng build --configuration production` y la imagen `frontend` compilan; `npm run up` levanta los 11 servicios sanos y el flujo registro → login → onboarding → dashboard funciona a través del proxy de nginx.
 

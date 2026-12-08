@@ -8,6 +8,100 @@
 
 Autoría y mantenimiento inicial: **Bastián Landskron (`@Blandskron`)**. Software libre bajo [MIT License](LICENSE).
 
+**Presentación visual:** [`index.html`](index.html) explica la aplicación con todas las capturas y se publica con GitHub Pages en https://blandskron.github.io/KronLearn/ (Settings → Pages → *Deploy from a branch* → `main` / `/ (root)`).
+
+![Dashboard de KronLearn](docs/screenshots/20-dashboard.png)
+
+---
+
+## Recorrido por la Aplicación
+
+Capturas reales de la aplicación levantada con `npm run up` (escritorio 1440×900 y móvil 390×844), tomadas con una cuenta de estudiante de prueba y con el superusuario local. Están en [`docs/screenshots/`](docs/screenshots/).
+
+### 1. Acceso público
+
+| Landing | Inicio de sesión |
+|---|---|
+| ![Landing](docs/screenshots/00-landing.png) | ![Login](docs/screenshots/02-login.png) |
+| **Registro** con consentimiento de privacidad | **Recuperar contraseña** |
+| ![Registro](docs/screenshots/03-registro.png) | ![Recuperar contraseña](docs/screenshots/04-recuperar-contrasena.png) |
+| **Verificación pública** de certificados (SHA-256, PDF y W3C VC) | **Página 404** |
+| ![Verificación pública](docs/screenshots/05-verificacion-publica.png) | ![404](docs/screenshots/06-pagina-404.png) |
+
+<details><summary>Landing completa</summary>
+
+![Landing completa](docs/screenshots/01-landing-completa.png)
+
+</details>
+
+### 2. Onboarding y diagnóstico (3 pasos)
+
+| Paso 1: qué y para qué aprender | Paso 1: consentimientos por finalidad |
+|---|---|
+| ![Perfil](docs/screenshots/10-onboarding-perfil.png) | ![Consentimientos](docs/screenshots/10b-onboarding-consentimientos.png) |
+| **Paso 2:** diagnóstico de estilo de aprendizaje | **Paso 3:** perfil y ruta preparados |
+| ![Diagnóstico](docs/screenshots/11-onboarding-diagnostico.png) | ![Resultado](docs/screenshots/12-onboarding-resultado.png) |
+
+### 3. Aprender: dashboard, cursos y lecciones
+
+| Dashboard | Generador universal de cursos con IA |
+|---|---|
+| ![Dashboard](docs/screenshots/20-dashboard.png) | ![Generador](docs/screenshots/21-generador-cursos-ia.png) |
+| **Mis cursos** (curso generado de 10 lecciones) | **Workspace del curso** con ruta desbloqueable |
+| ![Mis cursos](docs/screenshots/23-mis-cursos.png) | ![Workspace](docs/screenshots/24-curso-workspace.png) |
+| **Evaluación de la lección** (10 preguntas) | **Respondiendo** |
+| ![Preguntas](docs/screenshots/25-leccion-preguntas.png) | ![Respondiendo](docs/screenshots/25b-leccion-respondiendo.png) |
+| **Resultado** con preguntas para repasar | |
+| ![Resultado](docs/screenshots/26-leccion-resultado.png) | |
+
+### 4. Práctica y evaluación formativa
+
+| Glosario de competencias | Flashcards con repaso espaciado (SM-2) |
+|---|---|
+| ![Glosario](docs/screenshots/30-glosario-competencias.png) | ![Flashcards](docs/screenshots/31-flashcards-repaso-espaciado.png) |
+| **Entrenamiento rápido** | **Reto interactivo** validado en servidor |
+| ![Entrenamiento](docs/screenshots/32-entrenamiento-rapido.png) | ![Reto](docs/screenshots/33-reto-interactivo.png) |
+| **Evaluación por rúbrica** con revisión humana | |
+| ![Rúbrica](docs/screenshots/34-evaluacion-rubrica.png) | |
+
+### 5. Progreso, gamificación y comunidad
+
+| Mi progreso: XP, rango, racha e insignias | Leaderboard con alias anónimos |
+|---|---|
+| ![Progreso](docs/screenshots/40-progreso-xp.png) | ![Leaderboard](docs/screenshots/41-leaderboard.png) |
+| **Notificaciones** | **Desafíos 1v1** entre pares |
+| ![Notificaciones](docs/screenshots/42-notificaciones.png) | ![Desafíos](docs/screenshots/43-desafios.png) |
+| **Enviar desafío** | **Foro de discusión** |
+| ![Enviar desafío](docs/screenshots/44-enviar-desafio.png) | ![Foro](docs/screenshots/51-foro-discusion.png) |
+| **Tutor IA** (acompañamiento conversacional) | |
+| ![Tutor IA](docs/screenshots/50-tutor-ia.png) | |
+
+### 6. Certificados, privacidad y temas
+
+| Mis certificaciones | Verificar certificado |
+|---|---|
+| ![Mis certificaciones](docs/screenshots/60-mis-certificaciones.png) | ![Verificar](docs/screenshots/61-verificar-certificado.png) |
+| **Privacidad y preferencias** (consentimientos, ARCO) | **Tema oscuro** |
+| ![Privacidad](docs/screenshots/70-privacidad-preferencias.png) | ![Tema oscuro](docs/screenshots/71-tema-oscuro.png) |
+
+### 7. Administración y autoría
+
+| Consola de administración | Salud de microservicios en vivo |
+|---|---|
+| ![Consola admin](docs/screenshots/80-admin-consola.png) | ![Salud servicios](docs/screenshots/81-admin-salud-servicios.png) |
+| **Diseñador de rutas** | **Aprobación de niveles** |
+| ![Diseñador de rutas](docs/screenshots/82-disenador-rutas.png) | ![Aprobación](docs/screenshots/83-aprobacion-niveles.png) |
+| **Autoría de cursos** | **Editor de curso** con checklist de publicación |
+| ![Autoría](docs/screenshots/84-autoria-cursos.png) | ![Editor](docs/screenshots/85-editor-curso.png) |
+| **Revisiones de certificados** | **Emitir certificado** |
+| ![Revisiones](docs/screenshots/86-revisiones-certificados.png) | ![Emitir certificado](docs/screenshots/87-emitir-certificado.png) |
+
+### 8. Móvil
+
+| Landing | Dashboard | Mis cursos |
+|---|---|---|
+| ![Móvil landing](docs/screenshots/90-movil-landing.png) | ![Móvil dashboard](docs/screenshots/91-movil-dashboard.png) | ![Móvil cursos](docs/screenshots/92-movil-cursos.png) |
+
 ---
 
 ## Estructura del Repositorio
@@ -45,6 +139,8 @@ KronLearn/
 ├── CODE_OF_CONDUCT.md
 ├── CHANGELOG.md
 ├── docs/compliance/                        # Privacidad y cumplimiento normativo
+├── docs/screenshots/                       # Capturas de todos los flujos (README e index.html)
+├── index.html                              # Presentación para GitHub Pages
 ├── LICENSE
 └── NOTICE
 ```

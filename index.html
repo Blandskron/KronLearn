@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KronLearn — Plataforma educativa adaptativa Open Source</title>
+  <meta name="description" content="KronLearn: plataforma educativa Open Source (MIT), modular y adaptativa con IA. Rutas de aprendizaje para cualquier temática, evaluación por rúbricas, gamificación y certificados verificables." />
+  <meta property="og:title" content="KronLearn — Aprende cualquier disciplina a tu ritmo" />
+  <meta property="og:description" content="Plataforma educativa Open Source y adaptativa impulsada por IA." />
+  <meta property="og:image" content="docs/screenshots/20-dashboard.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --green: #58cc02; --green-dark: #2b7a0b; --green-lip: #46a302; --green-tint: #eef9e3;
+      --blue: #1cb0f6; --yellow: #ffc800; --orange: #ff9600; --purple: #a560e8; --red: #ff4b4b;
+      --ink: #2b3a33; --muted: #5f6b66; --line: #e5e5e5; --bg: #f7f7f7; --card: #fff;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: "Nunito", system-ui, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+    a { color: var(--green-dark); }
+    img { max-width: 100%; height: auto; display: block; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* Navegación */
+    .nav { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    .nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
+    .logo { font-weight: 900; font-size: 1.6rem; color: var(--green-dark); text-decoration: none; letter-spacing: -.5px; }
+    .nav ul { display: flex; gap: 20px; list-style: none; margin: 0 0 0 auto; padding: 0; }
+    .nav ul a { text-decoration: none; color: var(--muted); font-weight: 700; font-size: .95rem; }
+    .nav ul a:hover { color: var(--green-dark); }
+    .btn { display: inline-block; padding: 12px 22px; border-radius: 14px; font-weight: 800; text-decoration: none; border: 2px solid var(--line); border-bottom-width: 4px; color: var(--ink); background: #fff; transition: transform .08s; }
+    .btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+    .btn-primary { background: var(--green); border-color: var(--green-lip); color: #fff; }
+    @media (max-width: 860px) { .nav ul { display: none; } .nav .btn { margin-left: auto; } }
+
+    /* Hero */
+    .hero { padding: 72px 0 48px; background: linear-gradient(180deg, var(--green-tint), var(--bg)); }
+    .hero .wrap { display: grid; grid-template-columns: 1fr 1.15fr; gap: 48px; align-items: center; }
+    .pill { display: inline-block; background: #e3f2fd; color: #1565c0; font-weight: 800; font-size: .85rem; padding: 4px 12px; border-radius: 999px; }
+    h1 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); line-height: 1.1; margin: 16px 0; font-weight: 900; letter-spacing: -1px; }
+    .lead { font-size: 1.15rem; color: var(--muted); max-width: 560px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .shot { border-radius: var(--radius); border: 2px solid var(--line); box-shadow: 0 18px 40px rgba(43,58,51,.12); overflow: hidden; background: #fff; }
+    @media (max-width: 860px) { .hero .wrap { grid-template-columns: 1fr; } }
+
+    /* Secciones */
+    section { padding: 64px 0; }
+    h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 900; margin: 0 0 8px; letter-spacing: -.5px; }
+    .sub { color: var(--muted); margin: 0 0 32px; max-width: 760px; font-size: 1.05rem; }
+    .grid { display: grid; gap: 20px; }
+    .g3 { grid-template-columns: repeat(3, 1fr); }
+    .g4 { grid-template-columns: repeat(4, 1fr); }
+    @media (max-width: 960px) { .g3, .g4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .g3, .g4 { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 2px solid var(--line); border-bottom-width: 4px; border-radius: var(--radius); padding: 22px; }
+    .card h3 { margin: 8px 0 6px; font-size: 1.1rem; font-weight: 800; }
+    .card p { margin: 0; color: var(--muted); font-size: .97rem; }
+    .icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 1.4rem; color: #fff; }
+    .step-n { font-weight: 900; color: var(--green); font-size: .9rem; letter-spacing: 1px; }
+
+    /* Flujos */
+    .flow { margin-top: 56px; }
+    .flow:first-of-type { margin-top: 0; }
+    .flow-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+    .flow-head .num { background: var(--green); color: #fff; font-weight: 900; border-radius: 10px; padding: 2px 10px; }
+    .flow-head h3 { margin: 0; font-size: 1.45rem; font-weight: 900; }
+    .flow > p { color: var(--muted); margin: 0 0 20px; max-width: 820px; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 20px; }
+    .gallery.mobile { grid-template-columns: repeat(auto-fill, minmax(220px, 260px)); }
+    figure { margin: 0; background: #fff; border: 2px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: zoom-in; transition: transform .15s, box-shadow .15s; }
+    figure:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(43,58,51,.12); }
+    figure img { aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-bottom: 2px solid var(--line); width: 100%; }
+    .gallery.mobile figure img { aspect-ratio: 390 / 844; }
+    figcaption { padding: 12px 16px 14px; font-size: .93rem; color: var(--muted); }
+    figcaption strong { display: block; color: var(--ink); font-size: 1rem; }
+
+    /* Arquitectura */
+    .svc { display: flex; justify-content: space-between; gap: 8px; font-size: .93rem; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+    .svc:last-child { border-bottom: 0; }
+    .svc code { color: var(--muted); }
+    pre { background: #1f2a24; color: #e8f5e0; border-radius: 14px; padding: 18px 20px; overflow-x: auto; font-size: .95rem; }
+    .tag { display: inline-block; font-size: .8rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; margin: 0 6px 6px 0; background: var(--green-tint); color: var(--green-dark); }
+
+    footer { background: #fff; border-top: 1px solid var(--line); padding: 32px 0; color: var(--muted); font-size: .93rem; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; }
+
+    /* Lightbox */
+    .lb { position: fixed; inset: 0; background: rgba(20,28,24,.88); display: none; align-items: center; justify-content: center; z-index: 50; padding: 24px; flex-direction: column; gap: 12px; }
+    .lb.open { display: flex; }
+    .lb img { max-height: 84vh; width: auto; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+    .lb p { color: #fff; margin: 0; font-weight: 700; text-align: center; }
+    .lb button { position: absolute; background: #fff; border: 0; border-radius: 12px; width: 44px; height: 44px; font-size: 1.3rem; cursor: pointer; font-weight: 900; }
+    .lb .close { top: 20px; right: 20px; }
+    .lb .prev { left: 20px; top: 50%; }
+    .lb .next { right: 20px; top: 50%; }
+  </style>
+</head>
+<body>
+  <nav class="nav" aria-label="Principal">
+    <div class="wrap">
+      <a class="logo" href="#">kronlearn</a>
+      <ul>
+        <li><a href="#que-es">Qué es</a></li>
+        <li><a href="#como-funciona">Cómo funciona</a></li>
+        <li><a href="#recorrido">Recorrido</a></li>
+        <li><a href="#arquitectura">Arquitectura</a></li>
+        <li><a href="#inicio-rapido">Inicio rápido</a></li>
+      </ul>
+      <a class="btn btn-primary" href="https://github.com/Blandskron/KronLearn">Ver en GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="wrap">
+      <div>
+        <span class="pill">Open Source · Licencia MIT · Agents-First</span>
+        <h1>Aprende cualquier disciplina con rutas diseñadas para tu ritmo</h1>
+        <p class="lead">KronLearn es una plataforma educativa modular y adaptativa impulsada por IA. Diagnostica cómo aprendes, genera cursos sobre cualquier temática, evalúa con rúbricas, te acompaña con un tutor y emite certificados verificables.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="#recorrido">Ver el recorrido</a>
+          <a class="btn" href="#inicio-rapido">Levantarla en local</a>
+        </div>
+      </div>
+      <div class="shot"><img src="docs/screenshots/20-dashboard.png" alt="Dashboard de KronLearn con el generador universal de cursos" width="1440" height="900" /></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="que-es">
+      <div class="wrap">
+        <h2>Qué es KronLearn</h2>
+        <p class="sub">Un ecosistema de 11 microservicios y una aplicación Angular que cubre el ciclo completo de aprendizaje: desde el diagnóstico inicial hasta la certificación, con privacidad y transparencia de IA por diseño.</p>
+        <div class="grid g4">
+          <div class="card"><div class="icon" style="background:var(--green)">🧭</div><h3>Rutas adaptativas</h3><p>Cursos generados con IA para cualquier tema, nivel, ritmo e idioma, con lecciones que se desbloquean al aprobar.</p></div>
+          <div class="card"><div class="icon" style="background:var(--blue)">📝</div><h3>Evaluación formativa</h3><p>Preguntas corregidas en servidor, rúbricas ponderadas, retroalimentación y revisión humana disponible.</p></div>
+          <div class="card"><div class="icon" style="background:var(--orange)">🔥</div><h3>Gamificación</h3><p>XP, rangos, rachas, insignias, leaderboard con alias anónimos y desafíos 1v1 entre pares.</p></div>
+          <div class="card"><div class="icon" style="background:var(--purple)">✨</div><h3>Tutor IA</h3><p>Acompañamiento conversacional que cuida tu energía, con filtro ético y detección de fatiga.</p></div>
+          <div class="card"><div class="icon" style="background:var(--yellow)">🧠</div><h3>Práctica activa</h3><p>Glosario de competencias, flashcards con repaso espaciado SM-2 y retos interactivos breves.</p></div>
+          <div class="card"><div class="icon" style="background:var(--red)">🎓</div><h3>Certificados verificables</h3><p>Emisión con integridad SHA-256, PDF y W3C Verifiable Credentials, verificables públicamente por código.</p></div>
+          <div class="card"><div class="icon" style="background:#3c8d2f">🛡️</div><h3>Privacidad</h3><p>Consentimiento por finalidad, derechos ARCO, datos personales cifrados y tramo de edad en lugar de edad exacta.</p></div>
+          <div class="card"><div class="icon" style="background:#1565c0">🛠️</div><h3>Autoría e instructores</h3><p>Editor de cursos con checklist de publicación, catálogo, revisión de certificados y consola de administración.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="como-funciona" style="background:#fff">
+      <div class="wrap">
+        <h2>Cómo funciona en 3 pasos</h2>
+        <p class="sub">El estudiante define qué quiere aprender; la plataforma se encarga de diseñar, evaluar y acreditar.</p>
+        <div class="grid g3">
+          <div class="card"><span class="step-n">PASO 1</span><h3>Diagnóstico y meta libre</h3><p>Eliges cualquier temática, tu objetivo, nivel, ritmo e idioma. Un diagnóstico de 3 preguntas detecta cómo prefieres aprender.</p></div>
+          <div class="card"><span class="step-n">PASO 2</span><h3>Ruta adaptativa</h3><p>Se genera un curso de lecciones progresivas con lectura, práctica, flashcards y un tutor que te acompaña.</p></div>
+          <div class="card"><span class="step-n">PASO 3</span><h3>Evaluación y credenciales</h3><p>Apruebas cada lección con evaluación en servidor, ganas XP y rangos y obtienes certificados verificables.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="recorrido">
+      <div class="wrap">
+        <h2>Recorrido por la aplicación</h2>
+        <p class="sub">Capturas reales de la aplicación corriendo en local con <code>npm run up</code>. Haz clic en cualquier imagen para ampliarla y usa las flechas para navegar.</p>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">1</span><h3>Acceso público</h3></div>
+          <p>Landing con la propuesta de valor, registro con consentimiento de privacidad, inicio de sesión, recuperación de contraseña y verificación pública de certificados sin necesidad de cuenta.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/00-landing.png" alt="Landing" /><figcaption><strong>Landing</strong>Propuesta de valor y llamada a crear tu ruta.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/01-landing-completa.png" alt="Landing completa" /><figcaption><strong>Landing completa</strong>Pasos, ruta de ejemplo, transparencia IA y FAQ.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/03-registro.png" alt="Registro" /><figcaption><strong>Registro</strong>Validación de contraseña y aceptación de la política de privacidad.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/02-login.png" alt="Inicio de sesión" /><figcaption><strong>Inicio de sesión</strong>JWT RS256 con control de acceso por roles.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/04-recuperar-contrasena.png" alt="Recuperar contraseña" /><figcaption><strong>Recuperar contraseña</strong>Flujo de restablecimiento por correo.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/05-verificacion-publica.png" alt="Verificación pública de certificado" /><figcaption><strong>Verificación pública</strong>Integridad SHA-256, descarga en PDF y W3C VC (JSON).</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/06-pagina-404.png" alt="Página 404" /><figcaption><strong>Página 404</strong>Con Kroni, la mascota, y redirección automática.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">2</span><h3>Onboarding y diagnóstico</h3></div>
+          <p>Tres pasos para personalizar la ruta: qué y para qué aprender (con consentimientos por finalidad), un diagnóstico breve del estilo de aprendizaje y el perfil resultante.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/10-onboarding-perfil.png" alt="Onboarding paso 1" /><figcaption><strong>Paso 1 · Tu meta</strong>Temática libre, objetivo, nivel, ritmo, edad e idioma.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/10b-onboarding-consentimientos.png" alt="Consentimientos" /><figcaption><strong>Paso 1 · Privacidad</strong>Consentimiento necesario y opcionales, por finalidad.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/11-onboarding-diagnostico.png" alt="Diagnóstico" /><figcaption><strong>Paso 2 · Diagnóstico</strong>Preguntas adaptadas al tema elegido; no hay respuestas incorrectas.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/12-onboarding-resultado.png" alt="Resultado del diagnóstico" /><figcaption><strong>Paso 3 · Tu perfil</strong>Ruta preparada con nivel, ritmo, idioma y primeros pasos.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">3</span><h3>Aprender: cursos y lecciones</h3></div>
+          <p>Desde el dashboard se genera un curso sobre cualquier tema. Cada curso tiene una ruta de lecciones que se desbloquean al aprobar una evaluación de 10 preguntas corregida en el servidor.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/20-dashboard.png" alt="Dashboard" /><figcaption><strong>Dashboard</strong>Resumen semanal, certificaciones y accesos a cada módulo.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/21-generador-cursos-ia.png" alt="Generador de cursos" /><figcaption><strong>Generador universal con IA</strong>Tema, nivel, ritmo e idioma para diseñar una ruta.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/23-mis-cursos.png" alt="Mis cursos" /><figcaption><strong>Mis cursos</strong>El curso generado, con su avance y la próxima lección.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/24-curso-workspace.png" alt="Workspace del curso" /><figcaption><strong>Workspace del curso</strong>Ruta de 10 lecciones, objetivos, lectura y modo concentración.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/25-leccion-preguntas.png" alt="Evaluación de la lección" /><figcaption><strong>Evaluación de la lección</strong>10 preguntas de opción múltiple.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/25b-leccion-respondiendo.png" alt="Respondiendo preguntas" /><figcaption><strong>Respondiendo</strong>Barra de progreso y navegación entre preguntas.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/26-leccion-resultado.png" alt="Resultado de la lección" /><figcaption><strong>Resultado</strong>Puntaje frente al mínimo requerido y preguntas para repasar.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">4</span><h3>Práctica y evaluación formativa</h3></div>
+          <p>Herramientas para consolidar lo aprendido: glosario de competencias, repaso espaciado, retos interactivos y evaluación de evidencias escritas por rúbrica.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/30-glosario-competencias.png" alt="Glosario" /><figcaption><strong>Glosario de competencias</strong>Conceptos clave de tus cursos, con búsqueda.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/31-flashcards-repaso-espaciado.png" alt="Flashcards" /><figcaption><strong>Repaso espaciado (SM-2)</strong>Flashcards sincronizadas en la nube.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/32-entrenamiento-rapido.png" alt="Entrenamiento rápido" /><figcaption><strong>Entrenamiento rápido</strong>Sesiones de 8 retos de varias disciplinas.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/33-reto-interactivo.png" alt="Reto interactivo" /><figcaption><strong>Reto interactivo</strong>Arrastrar o seleccionar, validado en el servidor.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/34-evaluacion-rubrica.png" alt="Evaluación por rúbrica" /><figcaption><strong>Evaluación por rúbrica</strong>Puntaje ponderado, fortalezas, mejoras y revisión humana.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">5</span><h3>Progreso, gamificación y comunidad</h3></div>
+          <p>Motivación sostenida con XP, rangos y rachas; comparación anónima; duelos entre pares; foro y un tutor IA conversacional.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/40-progreso-xp.png" alt="Mi progreso" /><figcaption><strong>Mi progreso</strong>XP, rango, racha semanal, insignias e historial.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/41-leaderboard.png" alt="Leaderboard" /><figcaption><strong>Leaderboard</strong>Global y liga semanal con alias anónimos.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/42-notificaciones.png" alt="Notificaciones" /><figcaption><strong>Notificaciones</strong>Retos, rangos y rachas; las leídas se conservan 90 días.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/43-desafios.png" alt="Desafíos" /><figcaption><strong>Desafíos entre pares</strong>Duelos 1v1 recibidos, enviados y completados.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/44-enviar-desafio.png" alt="Enviar desafío" /><figcaption><strong>Enviar desafío</strong>Sobre tu tema actual o un curso de tu ruta.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/50-tutor-ia.png" alt="Tutor IA" /><figcaption><strong>Tutor IA</strong>Acompañamiento adaptado a tu energía, con atajos rápidos.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/51-foro-discusion.png" alt="Foro" /><figcaption><strong>Foro de discusión</strong>Pregunta del día y respuestas de la comunidad.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">6</span><h3>Certificados, privacidad y temas</h3></div>
+          <p>Billetera de certificados, verificación por código, control total de los datos personales y apariencia clara u oscura.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/60-mis-certificaciones.png" alt="Mis certificaciones" /><figcaption><strong>Mis certificaciones</strong>Billetera y avance por certificación.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/61-verificar-certificado.png" alt="Verificar certificado" /><figcaption><strong>Verificar certificado</strong>Validación por código único.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/70-privacidad-preferencias.png" alt="Privacidad y preferencias" /><figcaption><strong>Privacidad y preferencias</strong>Tema, ranking, consentimientos y derechos ARCO.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/71-tema-oscuro.png" alt="Tema oscuro" /><figcaption><strong>Tema oscuro</strong>Todo el design system funciona en ambos temas.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">7</span><h3>Administración y autoría</h3></div>
+          <p>Herramientas para administradores e instructores: gobernanza curricular, supervisión de IA, salud de servicios, autoría de cursos y emisión de certificados.</p>
+          <div class="gallery">
+            <figure><img loading="lazy" src="docs/screenshots/80-admin-consola.png" alt="Consola de administración" /><figcaption><strong>Consola de administración</strong>Gobernanza curricular, práctica rápida y transparencia IA (EU AI Act).</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/81-admin-salud-servicios.png" alt="Salud de servicios" /><figcaption><strong>Salud de microservicios</strong>Verificación en vivo, apelaciones y revocación de certificados.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/82-disenador-rutas.png" alt="Diseñador de rutas" /><figcaption><strong>Diseñador de rutas</strong>Blueprints curriculares con módulos y rúbricas.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/83-aprobacion-niveles.png" alt="Aprobación de niveles" /><figcaption><strong>Aprobación de niveles</strong>Dictamen pedagógico antes de habilitar la siguiente etapa.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/84-autoria-cursos.png" alt="Autoría de cursos" /><figcaption><strong>Autoría de cursos</strong>Crear borradores para el catálogo.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/85-editor-curso.png" alt="Editor de curso" /><figcaption><strong>Editor de curso</strong>Lecciones, preguntas, vista previa y checklist para publicar.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/86-revisiones-certificados.png" alt="Revisiones de certificados" /><figcaption><strong>Revisiones de certificados</strong>Pendientes, aprobadas y rechazadas.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/87-emitir-certificado.png" alt="Emitir certificado" /><figcaption><strong>Emitir certificado</strong>Completion, Achievement, Competency o Mastery.</figcaption></figure>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-head"><span class="num">8</span><h3>Móvil</h3></div>
+          <p>Diseño responsivo con pestañas inferiores para navegar con el pulgar.</p>
+          <div class="gallery mobile">
+            <figure><img loading="lazy" src="docs/screenshots/90-movil-landing.png" alt="Landing en móvil" /><figcaption><strong>Landing</strong></figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/91-movil-dashboard.png" alt="Dashboard en móvil" /><figcaption><strong>Dashboard</strong></figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/92-movil-cursos.png" alt="Mis cursos en móvil" /><figcaption><strong>Mis cursos</strong></figcaption></figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="arquitectura" style="background:#fff">
+      <div class="wrap">
+        <h2>Arquitectura</h2>
+        <p class="sub">Microservicios FastAPI con contratos Pydantic v2 compartidos, PostgreSQL con migraciones Alembic reversibles y un frontend Angular 20 servido detrás de un proxy Nginx.</p>
+        <div class="grid g3">
+          <div class="card">
+            <h3>Identidad y perfil</h3>
+            <div class="svc"><span>Auth · JWT RS256 y RBAC</span><code>:8000</code></div>
+            <div class="svc"><span>Perfil cognitivo y diagnóstico</span><code>:8001</code></div>
+            <div class="svc"><span>Coaching · filtro ético y fatiga</span><code>:8020</code></div>
+            <div class="svc"><span>Notificaciones in-app</span><code>:8005</code></div>
+          </div>
+          <div class="card">
+            <h3>Aprendizaje</h3>
+            <div class="svc"><span>Rutas, cursos y catálogo</span><code>:8003</code></div>
+            <div class="svc"><span>Actividades, progreso y glosario</span><code>:8004</code></div>
+            <div class="svc"><span>Diseño curricular y práctica</span><code>:8007</code></div>
+            <div class="svc"><span>Evaluación por rúbricas y foro</span><code>:8006</code></div>
+          </div>
+          <div class="card">
+            <h3>Motivación y acreditación</h3>
+            <div class="svc"><span>Gamificación · XP, rangos, rachas</span><code>:8002</code></div>
+            <div class="svc"><span>Retos entre pares</span><code>:8030</code></div>
+            <div class="svc"><span>Certificados · PDF y W3C VC</span><code>:8008</code></div>
+            <div class="svc"><span>Frontend Angular + Nginx</span><code>:4200</code></div>
+          </div>
+        </div>
+        <p style="margin-top:24px">
+          <span class="tag">Python · FastAPI</span><span class="tag">Pydantic v2</span><span class="tag">PostgreSQL · Alembic</span><span class="tag">Angular 20 · SSR</span><span class="tag">Docker Compose</span><span class="tag">WeasyPrint</span><span class="tag">W3C VC 2.0</span><span class="tag">KronForge v3.5</span>
+        </p>
+      </div>
+    </section>
+
+    <section id="inicio-rapido">
+      <div class="wrap">
+        <h2>Inicio rápido</h2>
+        <p class="sub">Requisitos: Docker Desktop abierto y Node.js. Un solo comando crea el <code>.env</code> con secretos locales, construye las imágenes, aplica migraciones y espera a que los servicios estén sanos.</p>
+        <pre><code>git clone https://github.com/Blandskron/KronLearn.git
+cd KronLearn
+npm run up        # Windows (PowerShell)
+# macOS / Linux, con un .env completo:
+docker compose --env-file .env -f deploy/docker-compose.yml up --build -d</code></pre>
+        <p>Abre <code>http://localhost:4200</code>. La contraseña del administrador queda en <code>.env</code> (<code>KRONLEARN_ADMIN_PASSWORD</code>). Más detalles en el <a href="https://github.com/Blandskron/KronLearn#readme">README</a>, la <a href="https://github.com/Blandskron/KronLearn/blob/main/ARCHITECTURE.md">arquitectura</a> y el <a href="https://github.com/Blandskron/KronLearn/blob/main/RUNBOOK.md">runbook</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span><strong class="logo" style="font-size:1.2rem">kronlearn</strong> · Software Open Source bajo licencia MIT · Bastián Landskron (@Blandskron)</span>
+      <span><a href="https://github.com/Blandskron/KronLearn">GitHub</a> · <a href="https://github.com/Blandskron/KronLearn/blob/main/PRIVACY.md">Privacidad</a> · <a href="https://github.com/Blandskron/KronLearn/blob/main/SECURITY.md">Seguridad</a></span>
+    </div>
+  </footer>
+
+  <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Captura ampliada">
+    <button class="close" aria-label="Cerrar">✕</button>
+    <button class="prev" aria-label="Anterior">‹</button>
+    <img alt="" />
+    <p></p>
+    <button class="next" aria-label="Siguiente">›</button>
+  </div>
+
+  <script>
+    (function () {
+      var figs = Array.prototype.slice.call(document.querySelectorAll('.gallery figure'));
+      var lb = document.getElementById('lb'), img = lb.querySelector('img'), cap = lb.querySelector('p'), i = 0;
+      function show(n) {
+        i = (n + figs.length) % figs.length;
+        var f = figs[i], src = f.querySelector('img');
+        img.src = src.src; img.alt = src.alt;
+        cap.textContent = f.querySelector('figcaption strong').textContent;
+        lb.classList.add('open');
+      }
+      figs.forEach(function (f, n) {
+        f.tabIndex = 0;
+        f.addEventListener('click', function () { show(n); });
+        f.addEventListener('keydown', function (e) { if (e.key === 'Enter') show(n); });
+      });
+      lb.querySelector('.close').onclick = function () { lb.classList.remove('open'); };
+      lb.querySelector('.prev').onclick = function (e) { e.stopPropagation(); show(i - 1); };
+      lb.querySelector('.next').onclick = function (e) { e.stopPropagation(); show(i + 1); };
+      lb.addEventListener('click', function (e) { if (e.target === lb) lb.classList.remove('open'); });
+      document.addEventListener('keydown', function (e) {
+        if (!lb.classList.contains('open')) return;
+        if (e.key === 'Escape') lb.classList.remove('open');
+        if (e.key === 'ArrowLeft') show(i - 1);
+        if (e.key === 'ArrowRight') show(i + 1);
+      });
+    })();
+  </script>
+</body>
+</html>
