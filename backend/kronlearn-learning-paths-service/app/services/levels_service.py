@@ -54,7 +54,7 @@ def shuffle_question(question: QuestionSeedIn) -> QuestionSeedIn:
     texts = [question.options[k] for k in letters]
     right = question.options[question.correct_option]
     secrets.SystemRandom().shuffle(texts)
-    options = dict(zip(letters, texts))
+    options = dict(zip(letters, texts, strict=True))
     correct = next(k for k, v in options.items() if v == right)
     return question.model_copy(update={"options": options, "correct_option": correct})
 

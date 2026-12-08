@@ -40,7 +40,7 @@ def _shuffle(options: dict, correct: str) -> tuple[dict, str]:
     texts = [options[k] for k in letters]
     right = options.get(correct)
     secrets.SystemRandom().shuffle(texts)
-    shuffled = dict(zip(letters, texts))
+    shuffled = dict(zip(letters, texts, strict=True))
     new_correct = next((k for k, v in shuffled.items() if v == right), correct)
     return shuffled, new_correct
 

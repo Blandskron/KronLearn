@@ -53,7 +53,7 @@ def seed_from_generated(question: GeneratedQuestionContract) -> QuestionSeedIn |
     try:
         seed = QuestionSeedIn(
             prompt=question.question.strip(),
-            options=dict(zip(_LETTERS, question.options)),
+            options=dict(zip(_LETTERS, question.options, strict=True)),
             correct_option=_LETTERS[question.correct_index],
             explanation=question.explanation.strip(),
         )
@@ -198,7 +198,7 @@ class QuestionRegenerator:
                 for lvl in candidates
             ]
             filled, new_sources = await QuestionGenerator.fill_levels(course.topic, seeds)
-            for lvl, seed in zip(candidates, filled):
+            for lvl, seed in zip(candidates, filled, strict=True):
                 source = new_sources[str(lvl.order_index)]
                 if source == QUESTIONS_TEMPLATE:
                     continue  # evaluation sigue sin modelo: el nivel queda como estaba

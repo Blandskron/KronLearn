@@ -1,5 +1,10 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — CI: Ruff B905 en `zip()`
+> Verificado: `ruff check backend db` y `bandit -r backend db` sin hallazgos; `pytest db/tests` (11) y `learning-paths-service/tests` (21) pasan.
+
+- `zip()` con `strict=True` en `levels_service.py`, `question_bank.py`, `question_generation.py` y la migración `0017`. Las secuencias ya tenían el mismo largo por construcción, así que el resultado no cambia; si dejaran de coincidir, ahora falla de forma explícita en vez de truncar en silencio.
+
 ## [Sin publicar] — capturas de todos los flujos y presentación para GitHub Pages
 > Verificado: capturas tomadas con Playwright sobre la app levantada con `npm run up` (estudiante de prueba y superusuario local); `index.html` revisado en navegador.
 
