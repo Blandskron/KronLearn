@@ -43,10 +43,11 @@ def test_course_tree_uses_a_single_level_state():
         "source": "blueprint",
         "certifiable": True,
         "completed": False,
-        "levels": [{"id": "l1", "order_index": 1, "title": "SELECT", "passing_threshold": 70.0, "state": "passed"}],
+        "levels": [{"id": "l1", "order_index": 1, "title": "SELECT", "passing_threshold": 70.0, "state": "passed", "best_score": 85.0}],
     }
     parsed = assert_matches_contract(CourseTreeContract, tree)
-    assert parsed.levels[0].state == "passed" and parsed.certificate_code is None
+    assert parsed.levels[0].state == "passed" and parsed.levels[0].best_score == 85.0
+    assert parsed.certificate_code is None
     with pytest.raises(ValidationError):
         CourseTreeContract.model_validate({**tree, "levels": [{**tree["levels"][0], "state": "unlocked"}]})
     with pytest.raises(ValidationError):

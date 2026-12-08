@@ -224,13 +224,13 @@ def test_diagnostic_uses_local_models_without_external_ai_consent(client, monkey
     from app.services.profile_service import ProfileAIService
 
     seen: list[bool] = []
-    original = ProfileAIService._gateway.__func__
+    original = ProfileAIService._gateway  # staticmethod: el acceso por la clase devuelve la función
 
-    def _spy(cls, *, external_allowed):
+    def _spy(*, external_allowed):
         seen.append(external_allowed)
-        return original(cls, external_allowed=external_allowed)
+        return original(external_allowed=external_allowed)
 
-    monkeypatch.setattr(ProfileAIService, "_gateway", classmethod(_spy))
+    monkeypatch.setattr(ProfileAIService, "_gateway", staticmethod(_spy))
     grant(client, "educational_profiling")
     client.post("/api/v1/profile/init", json=INIT, headers=bearer())
     grant(client, "ai_external_processing")

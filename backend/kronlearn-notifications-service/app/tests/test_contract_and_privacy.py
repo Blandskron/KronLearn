@@ -73,9 +73,12 @@ def test_endpoints_registry_matches_the_service_routes(app_and_engine):
     from kronlearn_shared.contracts import NOTIFICATIONS_ENDPOINTS
 
     app, _ = app_and_engine
-    routes = {(m, r.path) for r in app.routes for m in getattr(r, "methods", set())}
+    # Se usa el esquema OpenAPI (y no app.routes): FastAPI puede incluir los routers de forma diferida
+    # y entonces app.routes no expone sus rutas; el esquema refleja siempre las rutas efectivas.
+    schema_paths = app.openapi()["paths"]
+    routes = {(m.upper(), path) for path, ops in schema_paths.items() for m in ops}
     for name, (method, path) in NOTIFICATIONS_ENDPOINTS.items():
         assert (method, path) in routes, name
     # Rutas retiradas en el Ciclo 2 (sin consumidores; /me/latest borraba datos en un GET)
-    paths = {r.path for r in app.routes}
+    paths = set(schema_paths)
     assert not {"/api/v1/notifications/me/latest", "/api/v1/notifications/me/unread"} & paths

@@ -1,8 +1,12 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
-## [Sin publicar] — CI: Ruff B905 en `zip()`
-> Verificado: `ruff check backend db` y `bandit -r backend db` sin hallazgos; `pytest db/tests` (11) y `learning-paths-service/tests` (21) pasan.
+## [Sin publicar] — CI: job "DB & Backend Pytest Suites" en verde
+> Verificado: el job completo del workflow, reproducido en un contenedor `python:3.12` con las mismas dependencias (FastAPI 0.165.2), pasa: Ruff, Bandit, `db`, `kronlearn-shared`, los 10 servicios y auth.
 
+- Pruebas que fallaban detrás del paso de Ruff (el job se cortaba antes y no se veían):
+  - `kronlearn-shared`: el payload de `test_course_tree_uses_a_single_level_state` incluye `best_score`, que el servicio siempre envía y el contrato declara.
+  - `learner-profile`: el espía de `ProfileAIService._gateway` lo trata como `staticmethod` (lo que es), en lugar de usar `__func__` de un `classmethod`.
+  - `notifications`: la prueba del registro de endpoints lee el esquema OpenAPI, como ya hacía gamificación. Desde FastAPI 0.163 los routers incluidos quedan en `app.routes` como `_IncludedRouter` y sus rutas no aparecen ahí.
 - `zip()` con `strict=True` en `levels_service.py`, `question_bank.py`, `question_generation.py` y la migración `0017`. Las secuencias ya tenían el mismo largo por construcción, así que el resultado no cambia; si dejaran de coincidir, ahora falla de forma explícita en vez de truncar en silencio.
 
 ## [Sin publicar] — capturas de todos los flujos y presentación para GitHub Pages
