@@ -36,8 +36,12 @@ export class CourseEditorPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   readonly letras = LETRAS;
-  readonly minPreguntas = MIN_QUESTIONS_PER_LEVEL;
-  readonly minLecciones = MIN_LESSONS_FOR_CERTIFICATE;
+  get minPreguntas(): number {
+    return MIN_QUESTIONS_PER_LEVEL;
+  }
+  get minLecciones(): number {
+    return MIN_LESSONS_FOR_CERTIFICATE;
+  }
 
   readonly course = signal<AuthoringCourse | null>(null);
   /** Copia editable del borrador: los campos se enlazan con ngModel y cada cambio marca `dirty`. */

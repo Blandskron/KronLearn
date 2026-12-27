@@ -8,6 +8,7 @@ describe('AuthorGuard (auditoría learning-paths, Ciclo 5)', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   const run = (groups: string[]) => {
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     TestBed.inject(UserStore).setUser({ id: 1, username: 'u', email: 'u@example.com', groups } as never);
     return TestBed.runInInjectionContext(() => AuthorGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));

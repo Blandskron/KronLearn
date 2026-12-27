@@ -1,30 +1,33 @@
-"""E2E HTTP de gamificación y privacidad: servicios reales (uvicorn) sobre PostgreSQL.
+"""E2E HTTP de gamificación y privacidad: servicios reales (uvicorn) sobre PostgreSQL + KronIAM (RFC 7662).
 
 Uso (desde la raíz del repo, con las dependencias de los servicios instaladas):
     E2E_PG_HOST=localhost E2E_PG_PASSWORD=... python tests/e2e_http/run_gamification_privacy.py
 
 
-Verifica: tope diario por emisor (429 + rechazo registrado), ocultarse del leaderboard global y de la
-liga semanal, exportación ARCO con sección de gamificación y supresión en cascada con reintento.
+Verifica: autenticación con tokens opacos vía introspección RFC 7662 (stub HTTP local de KronIAM),
+tope diario por emisor (429 + rechazo registrado), ocultarse del leaderboard global y de la liga semanal,
+exportación ARCO con sección de gamificación y supresión en cascada con reintento.
 """
 
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import IO
 
 import httpx
-import jwt
 import psycopg
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kroniam_stub import KronIAMStubServer  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BACK = ROOT / "backend"
-WORK = Path(os.getenv("E2E_WORK_DIR", "/tmp/kronlearn_e2e_http"))
+WORK = Path(os.getenv("E2E_WORK_DIR", str(Path(tempfile.gettempdir()) / "kronlearn_e2e_http")))
 WORK.mkdir(parents=True, exist_ok=True)
 # Base PostgreSQL desechable: el script la borra y la recrea. Nunca apuntarlo a una base con datos reales.
 PG_HOST = os.getenv("E2E_PG_HOST", "localhost")
@@ -59,37 +62,58 @@ def reset_db() -> None:
     with psycopg.connect(f"{PG} dbname=postgres", autocommit=True) as conn:
         conn.execute(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)")
         conn.execute(f"CREATE DATABASE {DB}")
-    subprocess.run(["alembic", "upgrade", "head"], cwd=ROOT / "db", check=True, capture_output=True,
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT / "db", check=True, capture_output=True,  # noqa: S603
                    env={**os.environ, "DATABASE_URL": DB_URL})
 
 
-def make_keys() -> rsa.RSAPrivateKey:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    (WORK / "jwt_public.pem").write_bytes(key.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
-    return key
+_kroniam: KronIAMStubServer | None = None
+_token_cache: dict[tuple[str, tuple[str, ...]], str] = {}
 
 
-def token(key, user_ref: str) -> dict:
-    now = datetime.now(timezone.utc)
-    tok = jwt.encode({"sub": user_ref, "token_type": "access", "iat": now, "exp": now + timedelta(hours=1)},
-                     key, algorithm="RS256")
-    return {"Authorization": f"Bearer {tok}"}
+def start_kroniam() -> KronIAMStubServer:
+    global _kroniam
+    if _kroniam is None:
+        _kroniam = KronIAMStubServer(host="127.0.0.1", port=0).start()
+    _token_cache.clear()
+    return _kroniam
+
+
+def stop_kroniam() -> None:
+    global _kroniam
+    _token_cache.clear()
+    if _kroniam is not None:
+        _kroniam.stop()
+        _kroniam = None
+
+
+def token(user_ref: str, *, roles: list[str] | None = None) -> dict[str, str]:
+    if _kroniam is None:
+        raise RuntimeError("start_kroniam() debe ejecutarse antes de emitir tokens")
+    role_key = tuple(roles) if roles is not None else ("user",)
+    cache_key = (user_ref, role_key)
+    opaque = _token_cache.get(cache_key)
+    if opaque is None:
+        opaque = _kroniam.issue_token(user_ref, roles=role_key)
+        _token_cache[cache_key] = opaque
+    return _kroniam.bearer_headers(opaque)
 
 
 procs: dict[str, subprocess.Popen] = {}
+log_files: dict[str, IO[str]] = {}
 
 
 def start(svc: str) -> None:
+    if _kroniam is None:
+        raise RuntimeError("start_kroniam() debe ejecutarse antes de iniciar servicios")
     port = PORTS[svc]
     env = {
         **os.environ,
-        "PYTHONPATH": f"{BACK / f'kronlearn-{svc}-service'}:{BACK / 'kronlearn-shared'}:{ROOT / 'db'}",
+        "PYTHONPATH": os.pathsep.join([str(BACK / svc), str(BACK / "shared"), str(ROOT / "db")]),
         "APP_ENV": "dev",
         "DATABASE_URL": DB_URL,
         "POSTGRES_USER": PG_USER, "POSTGRES_PASSWORD": PG_PASSWORD, "POSTGRES_DB": DB,
         "POSTGRES_HOST": PG_HOST, "POSTGRES_PORT": PG_PORT,
-        "JWT_PUBLIC_KEY_PATH": str(WORK / "jwt_public.pem"),
+        **_kroniam.env_vars(),
         "INTERNAL_API_KEYS": KEYS, "PII_PSEUDONYM_SALT": SALT,
         "POINTS_DAILY_CAP_PER_ISSUER": "2000",
         "GAMIFICATION_URL": f"http://127.0.0.1:{PORTS['gamification']}",
@@ -104,10 +128,11 @@ def start(svc: str) -> None:
         "PRIVACY_HTTP_TIMEOUT_SECONDS": "3",
         "LLM_FALLBACK_CHAIN": "deterministic",
     }
-    log = open(WORK / f"{svc}.log", "w")
-    procs[svc] = subprocess.Popen(
+    log = open(WORK / f"{svc}.log", "w", encoding="utf-8")
+    log_files[svc] = log
+    procs[svc] = subprocess.Popen(  # noqa: S603
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=BACK / f"kronlearn-{svc}-service", env=env, stdout=log, stderr=subprocess.STDOUT)
+        cwd=BACK / svc, env=env, stdout=log, stderr=subprocess.STDOUT)
     for _ in range(60):
         try:
             if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).status_code == 200:
@@ -124,14 +149,17 @@ def stop(svc: str) -> None:
     proc = procs.pop(svc)
     proc.terminate()
     proc.wait(10)
+    log = log_files.pop(svc, None)
+    if log is not None:
+        log.close()
 
 
 def main() -> None:
-    sys.path[:0] = [str(BACK / "kronlearn-shared")]
+    sys.path[:0] = [str(BACK / "shared")]
     from kronlearn_shared.security.encryption import pseudonymize_ref
 
     reset_db()
-    key = make_keys()
+    kroniam = start_kroniam()
     for svc in ("gamification", "learner-profile", "challenges", "curriculum", "evaluation",
                 "coaching", "activities", "learning-paths", "notifications"):
         start(svc)  # certificates queda apagado a propósito: la supresión debe quedar parcial
@@ -140,6 +168,23 @@ def main() -> None:
     chal = f"http://127.0.0.1:{PORTS['challenges']}/api/v1/challenges"
     alice, bob, carol = "e2e-alice", "e2e-bob", "e2e-carol"
     levels = {"X-API-KEY": "levels:lsecret"}
+
+    # 0) Autenticación por introspección RFC 7662 (KronIAM)
+    r_unknown = httpx.get(f"{gam}/ranking/me", headers=kroniam.bearer_headers("kroniam_e2e_invalid"))
+    check("KronIAM RFC 7662 rechaza token opaco desconocido con 401", r_unknown.status_code == 401,
+          str(r_unknown.status_code))
+    revoked_tok = kroniam.issue_token("e2e-revoked")
+    kroniam.revoke_token(revoked_tok)
+    r_revoked = httpx.get(f"{gam}/ranking/me", headers=kroniam.bearer_headers(revoked_tok))
+    check("KronIAM RFC 7662 rechaza token revocado con 401", r_revoked.status_code == 401,
+          str(r_revoked.status_code))
+    short_tok = kroniam.issue_token("e2e-short-ttl", ttl_seconds=1.0)
+    r_short_ok = httpx.get(f"{gam}/ranking/me", headers=kroniam.bearer_headers(short_tok))
+    time.sleep(1.2)
+    r_short_exp = httpx.get(f"{gam}/ranking/me", headers=kroniam.bearer_headers(short_tok))
+    check("KronIAM RFC 7662 acepta token activo y lo rechaza al expirar exp",
+          r_short_ok.status_code == 200 and r_short_exp.status_code == 401,
+          f"{r_short_ok.status_code}/{r_short_exp.status_code}")
 
     # 1) Otorgamientos y tope diario por emisor
     for user, pts in ((alice, 300), (bob, 200), (carol, 100)):
@@ -171,31 +216,31 @@ def main() -> None:
             (str(uuid.uuid4()), challenge_id, user, pseudonymize_ref(user, SALT), correct, correct * 10.0, now),
             fetch=False)
     h_alice = pseudonymize_ref(alice, SALT)
-    league = httpx.get(f"{chal}/leagues/weekly", headers=token(key, bob)).json()
+    league = httpx.get(f"{chal}/leagues/weekly", headers=token(bob)).json()
     check("antes de ocultarse alice aparece en la liga", h_alice in [e["handle"] for e in league])
 
-    r = httpx.put(f"{gam}/preferences/me", headers=token(key, alice), json={"show_in_leaderboard": False})
+    r = httpx.put(f"{gam}/preferences/me", headers=token(alice), json={"show_in_leaderboard": False})
     check("PUT /preferences/me guarda show_in_leaderboard=false",
           r.status_code == 200 and r.json() == {"show_in_leaderboard": False}, r.text)
-    ranking = httpx.get(f"{gam}/ranking", headers=token(key, bob)).json()
+    ranking = httpx.get(f"{gam}/ranking", headers=token(bob)).json()
     handles = [e["handle"] for e in ranking]
     check("alice no aparece en el ranking global", h_alice not in handles, str(handles))
     check("los demás suben sin huecos (bob es 1.º)", ranking[0]["rank"] == 1 and ranking[0]["is_me"], str(ranking[0]))
-    me = httpx.get(f"{gam}/ranking/me", headers=token(key, alice)).json()
+    me = httpx.get(f"{gam}/ranking/me", headers=token(alice)).json()
     check("ranking/me de alice informa hidden=true", me.get("hidden") is True, str(me))
     hidden = httpx.get(f"{gam}/internal/leaderboard/hidden-handles", headers={"X-API-KEY": "challenges:csecret"}).json()
     check("hidden-handles exige clave y devuelve el seudónimo", hidden == {"handles": [h_alice]}, str(hidden))
     check("hidden-handles sin clave responde 401/403",
           httpx.get(f"{gam}/internal/leaderboard/hidden-handles").status_code in (401, 403))
-    league = httpx.get(f"{chal}/leagues/weekly", headers=token(key, bob)).json()
+    league = httpx.get(f"{chal}/leagues/weekly", headers=token(bob)).json()
     check("liga: dentro de los 60 s de caché la lista anterior sigue vigente (diseño documentado)",
           h_alice in [e["handle"] for e in league])
     time.sleep(61)
-    league = httpx.get(f"{chal}/leagues/weekly", headers=token(key, bob)).json()
+    league = httpx.get(f"{chal}/leagues/weekly", headers=token(bob)).json()
     check("al vencer la caché alice deja de aparecer en la liga semanal", h_alice not in [e["handle"] for e in league], str(league))
 
     # 3) Exportación ARCO
-    r = httpx.get(f"{prof}/export", headers=token(key, alice), timeout=20)
+    r = httpx.get(f"{prof}/export", headers=token(alice), timeout=20)
     body = r.json()
     g = body.get("services", {}).get("gamification", {})
     check("export: 200 con sección gamification", r.status_code == 200 and g.get("total_points") == 400,
@@ -210,7 +255,7 @@ def main() -> None:
           and body.get("unavailable_services") == [], f"{list(body.get('services', {}))} {body.get('unavailable_services')}")
 
     # 4) Supresión en cascada con un servicio caído y reintento
-    r = httpx.delete(f"{prof}/me", headers=token(key, alice), timeout=20)
+    r = httpx.delete(f"{prof}/me", headers=token(alice), timeout=20)
     body = r.json()
     check("DELETE /privacy/me con certificates caído → partial", r.status_code == 200 and body["status"] == "partial",
           str(body.get("services")))
@@ -220,7 +265,7 @@ def main() -> None:
         "user_points", "points_transactions", "user_badges", "user_streaks", "user_study_days",
         "points_award_rejections", "challenge_duel_scores")}
     check("no quedan filas de alice en gamificación ni en duelos", not any(left.values()), str(left))
-    ranking = httpx.get(f"{gam}/ranking", headers=token(key, bob)).json()
+    ranking = httpx.get(f"{gam}/ranking", headers=token(bob)).json()
     check("el ranking sigue consistente tras la supresión", [e["total_points"] for e in ranking] == [200, 100])
 
     start("certificates")
@@ -235,14 +280,18 @@ def main() -> None:
 
     # 5) Exportación con un servicio caído: se informa y el DSAR queda parcial
     stop("evaluation")
-    r = httpx.get(f"{prof}/export", headers=token(key, bob), timeout=20)
+    r = httpx.get(f"{prof}/export", headers=token(bob), timeout=20)
     check("export con evaluation caído lo lista en unavailable_services",
           r.status_code == 200 and r.json().get("unavailable_services") == ["evaluation"], str(r.json().get("unavailable_services")))
     dsar = sql("select status from dsar_requests where user_ref=%s and request_type='export'", (bob,))
     check("ese DSAR de exportación queda partial", dsar == [("partial",)], str(dsar))
+    check("KronIAM atendió solicitudes reales de introspección RFC 7662",
+          kroniam.discovery_count >= 1 and kroniam.introspection_count >= 1,
+          f"discovery={kroniam.discovery_count} introspect={kroniam.introspection_count}")
 
     for svc in list(procs):
         stop(svc)
+    stop_kroniam()
     failed = [n for n, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} verificaciones OK")
     sys.exit(1 if failed else 0)
@@ -254,3 +303,6 @@ if __name__ == "__main__":
     finally:
         for p in procs.values():
             p.terminate()
+        for f in log_files.values():
+            f.close()
+        stop_kroniam()

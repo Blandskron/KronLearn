@@ -70,7 +70,7 @@ describe('InitPage · onboarding', () => {
     const first = http.expectOne((r) => r.url.endsWith('/privacy/consents'));
     expect(first.request.body).toEqual({ purpose: 'educational_profiling', policy_version: '2026.12.2' });
     first.flush({});
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r));
     const second = http.expectOne((r) => r.url.endsWith('/privacy/consents'));
     expect(second.request.body.purpose).toBe('affective_coaching');
     second.flush({});

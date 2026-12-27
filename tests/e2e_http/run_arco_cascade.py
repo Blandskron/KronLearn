@@ -23,7 +23,7 @@ def main() -> None:
 
     os.environ.update(EXTRA_ENV)
     base.reset_db()
-    key = base.make_keys()
+    kroniam = base.start_kroniam()
     for svc in ("gamification", "learner-profile", "challenges", "curriculum", "evaluation", "certificates",
                 "coaching", "activities", "learning-paths", "notifications"):
         base.start(svc)
@@ -33,8 +33,8 @@ def main() -> None:
     internal = {"X-API-KEY": "levels:lsecret"}
 
     def seed(user: str) -> dict:
-        jwt = base.token(key, user)
-        course = httpx.post(f"{url['learning-paths']}/levels/courses", headers=jwt, json={
+        bearer = base.token(user)
+        course = httpx.post(f"{url['learning-paths']}/levels/courses", headers=bearer, json={
             "topic": "Redes", "title": f"Redes de {user}",
             "levels": [{"order_index": 1, "title": "Capa física", "passing_threshold": 70.0,
                         "questions": [{"prompt": "¿Qué es un bit?", "options": {"A": "Unidad", "B": "Byte"},
@@ -42,9 +42,9 @@ def main() -> None:
         })
         assert course.status_code == 201, course.text
         tree = course.json()
-        r = httpx.post(f"{url['coaching']}/chat/init", headers=jwt, json={"topic": "Redes"})
+        r = httpx.post(f"{url['coaching']}/chat/init", headers=bearer, json={"topic": "Redes"})
         assert r.status_code == 200, r.text
-        r = httpx.post(f"{url['coaching']}/chat/continue", headers=jwt, json={"message": "Me siento estresado"})
+        r = httpx.post(f"{url['coaching']}/chat/continue", headers=bearer, json={"message": "Me siento estresado"})
         assert r.status_code == 200, r.text
         r = httpx.post(f"{url['notifications']}/notifications/send", headers=internal,
                        json={"user_ref": user, "type": "course_designed", "payload": {"course": "Redes"}})
@@ -52,7 +52,7 @@ def main() -> None:
         r = httpx.post(f"{url['gamification']}/gamification/points/add-internal", headers=internal, json={
             "user_ref": user, "points": 50, "source": "level_passed", "reason": "Nivel", "idempotency_key": f"k-{user}"})
         assert r.status_code == 200, r.text
-        return {"jwt": jwt, "course_id": tree["course_id"], "level_id": tree["levels"][0]["id"]}
+        return {"bearer": bearer, "course_id": tree["course_id"], "level_id": tree["levels"][0]["id"]}
 
     a, b = seed(alice), seed(bob)
     # Actividad del curso de bob (contenido compartido); alice registra progreso en ella.
@@ -62,12 +62,12 @@ def main() -> None:
     assert act.status_code == 201, act.text
     act_id = act.json()["id"]
     for who in (a, b):
-        r = httpx.post(f"{url['activities']}/activities/{act_id}/progress", headers=who["jwt"],
+        r = httpx.post(f"{url['activities']}/activities/{act_id}/progress", headers=who["bearer"],
                        json={"progress_ratio": 40.0, "notes": "En curso"})
         assert r.status_code == 200, r.text
 
     # 1) Exportación con las 7 secciones de servicios
-    exp = httpx.get(f"{url['learner-profile']}/privacy/export", headers=a["jwt"], timeout=30).json()
+    exp = httpx.get(f"{url['learner-profile']}/privacy/export", headers=a["bearer"], timeout=30).json()
     services = exp["services"]
     check("export reúne los 7 servicios con exportación y ninguno falta",
           set(services) == {"gamification", "curriculum", "evaluation", "coaching", "activities", "learning-paths",
@@ -84,7 +84,7 @@ def main() -> None:
     check("ninguna sección exporta datos de bob", bob not in str(services))
 
     # 2) Supresión en cascada en los 9 servicios
-    r = httpx.delete(f"{url['learner-profile']}/privacy/me", headers=a["jwt"], timeout=30).json()
+    r = httpx.delete(f"{url['learner-profile']}/privacy/me", headers=a["bearer"], timeout=30).json()
     check("DELETE /privacy/me queda erased en los 9 servicios",
           r["status"] == "erased" and len(r["services"]) == 9 and set(r["services"].values()) == {"erased"},
           str(r["services"]))
@@ -112,16 +112,21 @@ def main() -> None:
     check("los DSAR de exportación y supresión quedan completed",
           dsar == [("export", "completed"), ("delete", "completed")], str(dsar))
 
-    # 3) Rutas internas: sin clave → 401; con clave de otro servicio sí (para la cascada) → 200
+    # 3) Rutas internas: sin clave → 401; con token Bearer de usuario → 401
     for svc, path in (("coaching", "coaching"), ("activities", "activities"), ("learning-paths", "levels"),
                       ("notifications", "notifications")):
         r_no = httpx.get(f"{url[svc]}/{path}/internal/privacy/export/{bob}")
-        r_jwt = httpx.get(f"{url[svc]}/{path}/internal/privacy/export/{bob}", headers=b["jwt"])
-        check(f"{svc}: export interno exige X-API-KEY (sin clave y con JWT → 401)",
-              r_no.status_code == 401 and r_jwt.status_code == 401, f"{r_no.status_code}/{r_jwt.status_code}")
+        r_bearer = httpx.get(f"{url[svc]}/{path}/internal/privacy/export/{bob}", headers=b["bearer"])
+        check(f"{svc}: export interno exige X-API-KEY (sin clave y con Bearer → 401)",
+              r_no.status_code == 401 and r_bearer.status_code == 401, f"{r_no.status_code}/{r_bearer.status_code}")
+
+    check("KronIAM atendió solicitudes reales de introspección RFC 7662",
+          kroniam.discovery_count >= 1 and kroniam.introspection_count >= 1,
+          f"discovery={kroniam.discovery_count} introspect={kroniam.introspection_count}")
 
     for svc in list(base.procs):
         base.stop(svc)
+    base.stop_kroniam()
     failed = [n for n, ok, _ in base.results if not ok]
     print(f"\n{len(base.results) - len(failed)}/{len(base.results)} verificaciones OK")
     sys.exit(1 if failed else 0)
@@ -133,3 +138,6 @@ if __name__ == "__main__":
     finally:
         for p in base.procs.values():
             p.terminate()
+        for f in base.log_files.values():
+            f.close()
+        base.stop_kroniam()

@@ -1,5 +1,5 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { DestroyRef, Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, NgZone, PLATFORM_ID, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, catchError, delay, filter, fromEvent, interval, map, of, shareReplay, tap, throwError } from 'rxjs';
 
@@ -31,6 +31,7 @@ export class NotificationsStore {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
+  private readonly ngZone = inject(NgZone);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private readonly _unreadCount = signal<number | null>(null);
@@ -58,12 +59,14 @@ export class NotificationsStore {
     this.started = true;
     this.refreshCount();
     const visible = () => this.document.visibilityState === 'visible';
-    interval(NOTIFICATIONS_POLL_MS)
-      .pipe(filter(visible), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshCount());
-    fromEvent(this.document, 'visibilitychange')
-      .pipe(filter(visible), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshCount());
+    this.ngZone.runOutsideAngular(() => {
+      interval(NOTIFICATIONS_POLL_MS)
+        .pipe(filter(visible), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.ngZone.run(() => this.refreshCount()));
+      fromEvent(this.document, 'visibilitychange')
+        .pipe(filter(visible), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.ngZone.run(() => this.refreshCount()));
+    });
   }
 
   refreshCount(): void {

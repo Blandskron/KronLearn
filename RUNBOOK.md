@@ -93,7 +93,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml --profile local-ai u
 - **Gobernanza y seguridad KronForge**: `npx --yes kronforge validate .` y `npx --yes kronforge score .`.
 - **Pruebas unitarias/integración**:
   - `PYTHONPATH=db python -m pytest db/tests -v`
-  - `PYTHONPATH=backend/kronlearn-shared;db python -m pytest backend/kronlearn-shared/tests -v`
+  - `PYTHONPATH=backend/shared;db python -m pytest backend/shared/tests -v`
 
 ---
 

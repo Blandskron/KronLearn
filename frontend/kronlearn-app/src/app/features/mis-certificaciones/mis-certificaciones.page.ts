@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { CursosApi, Curso } from '../cursos/cursos.api';
@@ -13,6 +13,7 @@ type CertificacionConEstado = Curso;
 @Component({
   standalone: true,
   selector: 'app-mis-certificaciones',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterModule, CertificateWalletComponent],
   templateUrl: './mis-certificaciones.page.html',
   styleUrls: ['./mis-certificaciones.page.css'],

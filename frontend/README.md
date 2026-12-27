@@ -25,4 +25,4 @@ npm run e2e            # Playwright (primera vez: npm run e2e:install)
 npm run build
 ```
 
-Documentación: [`docs/TECHNICAL.md`](docs/TECHNICAL.md) (rutas, arquitectura y pruebas) y [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
+Documentación: [`docs/TECHNICAL.md`](docs/TECHNICAL.md) (rutas, arquitectura, Design System y pruebas).

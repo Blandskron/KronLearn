@@ -108,39 +108,39 @@ Capturas reales de la aplicación levantada con `npm run up` (escritorio 1440×9
 
 ```text
 KronLearn/
-├── kroniam/                                # Manifiesto app.toml, compose y scripts locales de KronIAM (blandskron/kroniam:1.1.0)
+├── kroniam/                   # Manifiesto app.toml, compose y scripts locales de KronIAM (blandskron/kroniam:1.1.0)
 ├── backend/
-│   ├── kronlearn-shared/                   # Contratos Pydantic v2, introspección KronIAM RFC 7662, API-Key, observabilidad y orquestador
-│   ├── kronlearn-learner-profile-service/  # Perfilamiento cognitivo y diagnóstico universal (puerto 8001)
-│   ├── kronlearn-gamification-service/     # Puntos, ledger, ranking, rangos, insignias y rachas (puerto 8002)
-│   ├── kronlearn-learning-paths-service/   # Cursos, evaluación en servidor, catálogo de instructores y certificación (puerto 8003)
-│   ├── kronlearn-activities-service/       # Actividades, progreso granular, logros y glosario (puerto 8004)
-│   ├── kronlearn-notifications-service/    # Notificaciones in-app (puerto 8005)
-│   ├── kronlearn-evaluation-service/       # Evaluación por rúbricas y debates comunitarios (puerto 8006)
-│   ├── kronlearn-curriculum-service/       # Diseño y recalibración curricular y práctica rápida (puerto 8007)
-│   ├── kronlearn-certificates-service/     # Emisión, verificación y PDF WeasyPrint (puerto 8008)
-│   ├── kronlearn-coaching-service/         # Acompañamiento conversacional, filtro ético y fatiga (puerto 8020)
-│   └── kronlearn-challenges-service/       # Retos colaborativos entre pares (puerto 8030)
+│   ├── shared/                # Paquete kronlearn_shared: contratos Pydantic v2, KronIAM RFC 7662, API-Key y orquestador
+│   ├── learner-profile/       # Perfilamiento cognitivo y diagnóstico universal (puerto 8001)
+│   ├── gamification/          # Puntos, ledger, ranking, rangos, insignias y rachas (puerto 8002)
+│   ├── learning-paths/        # Cursos, evaluación en servidor, catálogo de instructores y certificación (puerto 8003)
+│   ├── activities/            # Actividades, progreso granular, logros y glosario (puerto 8004)
+│   ├── notifications/         # Notificaciones in-app (puerto 8005)
+│   ├── evaluation/            # Evaluación por rúbricas y debates comunitarios (puerto 8006)
+│   ├── curriculum/            # Diseño y recalibración curricular y práctica rápida (puerto 8007)
+│   ├── certificates/          # Emisión, verificación y PDF WeasyPrint (puerto 8008)
+│   ├── coaching/              # Acompañamiento conversacional, filtro ético y fatiga (puerto 8020)
+│   └── challenges/            # Retos colaborativos entre pares (puerto 8030)
 ├── frontend/
-│   └── kronlearn-app/                      # Aplicación Angular 20 (SPA/SSR) y Proxy Nginx (puerto 4200 / 80)
+│   └── kronlearn-app/         # Aplicación Angular 20 (SPA/SSR) y Proxy Nginx (puerto 4200 / 80)
 ├── deploy/
-│   └── docker-compose.yml                  # Orquestación de contenedores del ecosistema
+│   └── docker-compose.yml     # Orquestación de contenedores del ecosistema
 ├── db/
-│   ├── alembic/                            # Migraciones reversibles Alembic
-│   └── models/unified_schema.py            # Esquema unificado multi-temática
-├── ARCHITECTURE.md
-├── AGENTS.md
-├── DATA_SCHEMA.md
-├── RUNBOOK.md
-├── CLAUDE.md                               # Adaptador para Claude Code (remite a AGENTS.md)
-├── CONTRIBUTING.md                         # Contribución, gobernanza y soporte
-├── SECURITY.md
-├── PRIVACY.md
+│   ├── alembic/               # Migraciones reversibles Alembic
+│   └── models/unified_schema.py
+├── ARCHITECTURE.md            # Arquitectura global del ecosistema
+├── AGENTS.md                  # Reglas y contratos para agentes de IA
+├── DATA_SCHEMA.md             # Inventario único de tablas (kronlearn_db)
+├── RUNBOOK.md                 # Operación, despliegue, migraciones e incidentes
+├── PRIVACY.md                 # Privacidad, inventario de datos, cumplimiento y ADRs
+├── SECURITY.md                # Controles de seguridad y reporte de vulnerabilidades
+├── ROADMAP.md                 # Hoja de ruta única del proyecto
+├── CHANGELOG.md               # Historial de cambios
+├── CONTRIBUTING.md            # Contribución, gobernanza y soporte
 ├── CODE_OF_CONDUCT.md
-├── CHANGELOG.md
-├── docs/compliance/                        # Privacidad y cumplimiento normativo
-├── docs/screenshots/                       # Capturas de todos los flujos (README e index.html)
-├── index.html                              # Presentación para GitHub Pages
+├── CLAUDE.md / GEMINI.md      # Adaptadores (remiten a AGENTS.md)
+├── docs/screenshots/          # Capturas de la aplicación (README e index.html)
+├── index.html                 # Presentación para GitHub Pages
 ├── LICENSE
 └── NOTICE
 ```
@@ -182,7 +182,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
 
 ```bash
 PYTHONPATH=db python db/scripts/db_manager.py install
-pip install -e ./backend/kronlearn-shared --no-deps
+pip install -e ./backend/shared --no-deps
 npm run quality
 ```
 
@@ -192,10 +192,10 @@ npm run quality
 - [Esquema de Datos (`kronlearn_db`)](DATA_SCHEMA.md)
 - [Runbook Operativo](RUNBOOK.md)
 - [Guía para Agentes de IA](AGENTS.md)
-- [Auditoría de Privacidad y Cumplimiento](docs/compliance/README.md)
-- [Contribución, gobernanza y soporte](CONTRIBUTING.md)
+- [Privacidad, Cumplimiento e Inventario de Datos](PRIVACY.md)
+- [Hoja de Ruta (`ROADMAP.md`)](ROADMAP.md)
 - [Política de Seguridad](SECURITY.md)
-- [Privacidad y Protección de Datos](PRIVACY.md)
+- [Contribución, Gobernanza y Soporte](CONTRIBUTING.md)
 - [Código de Conducta](CODE_OF_CONDUCT.md)
 - [Registro de Cambios](CHANGELOG.md)
 
