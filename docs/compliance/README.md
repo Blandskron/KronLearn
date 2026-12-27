@@ -13,12 +13,12 @@
 
 ## 1. Estado actual
 
-**KronLearn** es una plataforma educativa Open Source (MIT) de microservicios (`Django` + `FastAPI` + `Angular 20` + `PostgreSQL`) que perfila estudiantes, genera cursos y preguntas con `LLMGateway` (Groq, Gemini, Ollama local o respaldo determinista), evalúa, acompaña y emite certificados.
+**KronLearn** es una plataforma educativa Open Source (MIT) de microservicios (`FastAPI` + `Angular 20` + `PostgreSQL` + **KronIAM** `blandskron/kroniam:1.1.0`) que perfila estudiantes, genera cursos y preguntas con `LLMGateway` (Groq, Gemini, Ollama local o respaldo determinista), evalúa, acompaña y emite certificados.
 
 Controles técnicos implementados:
 - **Consentimiento y aviso:** `consent_records` (ISO/IEC TS 27560:2023) con revocación y aviso versionado en `GET /api/v1/privacy/notice`.
-- **Derechos ARCO/ARCOP:** `GET /api/v1/privacy/export` y `DELETE /api/v1/privacy/me` orquestan los 9 servicios con datos personales más auth (`/auth/me/export/`, `DELETE /auth/me/`), con trazas en `dsar_requests` y reintento desde `outbox_events`.
-- **Sesión:** access token solo en memoria y refresh en la cookie `HttpOnly` `kl_refresh`; sin tokens ni perfil en `localStorage`.
+- **Derechos ARCO/ARCOP:** `GET /api/v1/privacy/export` y `DELETE /api/v1/privacy/me` orquestan los 9 servicios con datos personales, con trazas en `dsar_requests` y reintento desde `outbox_events` (la identidad y credenciales viven en KronIAM).
+- **Sesión:** OpenID Connect Authorization Code + PKCE `S256` con KronIAM; tokens solo en memoria (`tokenStore`), sin tokens ni perfil en `localStorage`, y validación en servidor por introspección RFC 7662 con roles acotados a `organization`.
 - **IA:** `PIIRedactor` antes de proveedores externos, modo `LLM_PRIVACY_MODE=strict-local`, aviso de IA (EU AI Act Art. 50) y apelación con revisión humana (GDPR Art. 22).
 - **Menores:** *age-gate* con autorización parental para `age < 14`.
 - **Cifrado, retención y auditoría:** `FieldEncryptor` en datos afectivos y de perfil, `db/scripts/retention_manager.py` y `privacy_audit_logs` sin PII en claro. `pseudonymize_ref` en rankings y logs.

@@ -25,12 +25,22 @@ PYTHONPATH=db python db/scripts/db_manager.py export-sql
 - `0018_learning_paths_consistency`: **destructiva**. Elimina `rubrics` y `rubric_criteria` (la rúbrica vive en el blueprint de curriculum) y renumera niveles con orden repetido antes de crear la unicidad `(course_id, order_index)`. Respaldar antes: `pg_dump -t rubrics -t rubric_criteria -t course_levels`. El downgrade recrea las rúbricas vacías.
 - `0019_learning_paths_catalog`: no destructiva. Crea `catalog_courses`, `catalog_course_versions`, `catalog_enrollments` y `certificate_reviews` para el catálogo de instructores. El downgrade las elimina con su contenido (las copias de los estudiantes quedan en `courses`).
 - `0020_notifications_reliability`: no destructiva. Agrega `issuer`, `idempotency_key` y `read_at` a `notifications`, el índice único `(issuer, user_ref, idempotency_key)` y el índice `(user_ref, is_read, created_at)` (reemplaza a `ix_notifications_user_ref`), y acota `user_ref` a 128 caracteres (se detiene sin cambios si algún valor es más largo). El downgrade quita las columnas nuevas con su contenido.
+- `0021_kroniam_user_identities`: no destructiva. Crea `user_identities` con unicidad `(issuer, subject)`, `user_ref` y `legacy_user_ref` para trazabilidad de identidad con KronIAM sin vincular nunca por correo. El downgrade elimina la tabla sin afectar el resto de tablas del usuario.
+
+### Migración de usuarios existentes hacia KronIAM (`user_ref`)
+Para instalaciones con datos previos al retiro de `kronlearn-auth-service` (donde `user_ref` almacenaba el entero `auth_user.id`):
+1. Exportar el mapeo verificado por operador (`legacy_user_ref`, `kroniam_sub`, `issuer`, `organization_id`) a un JSON (sin auto-vincular por correo).
+2. Ejecutar primero un ensayo sin escrituras:
+   ```bash
+   PYTHONPATH=db DATABASE_URL=... python db/scripts/migrate_user_refs_to_kroniam.py --mapping mapping.json --dry-run
+   ```
+3. Tras validar ausencia de colisiones y conteo de filas, ejecutar sin `--dry-run` dentro de una ventana de mantenimiento (transaccional e idempotente; registra cada vínculo en `user_identities`).
 - `0017_level_question_integrity`: migración de datos. Rebaraja las opciones de todas las preguntas (cambia la letra correcta, no la opción correcta) y marca el origen de cada curso. Un estudiante con un cuestionario abierto durante el despliegue debe recargarlo. El downgrade no restaura el orden anterior.
 
 ### learning-paths: tareas de operación
 - **Completado único de cursos antiguos** (después de `0018`): `docker compose exec levels python -m app.scripts.complete_courses`. Lleva los cursos de blueprint a 10 lecciones de 10 preguntas; antes lo hacía cada lectura. Es idempotente.
 - **Reintentar sincronizaciones con activities**: `POST /api/v1/levels/internal/sync/retry` con la clave `ops:` (red interna; nginx bloquea `/internal/`). Responde `{attempted, synced, failed}`; la métrica `kronlearn_learning_paths_activity_syncs_total{outcome="failed"}` indica cuándo hace falta.
-- **Catálogo de instructores (Ciclo 5)**: autores = `AUTHORING_ROLES` en levels y el grupo `instructor` o `admin` en auth (el frontend muestra "Autoría" con esos grupos). Aprobar un certificado lo emite con la identidad `levels:` (sin el JWT del estudiante): certificates debe aceptar esa clave en `INTERNAL_API_KEYS`. Revisiones atrasadas: `SELECT catalog_course_id, count(*) FROM certificate_reviews WHERE status = 'pending' GROUP BY 1;`.
+- **Catálogo de instructores (Ciclo 5)**: autores = `AUTHORING_ROLES` en levels y el rol `instructor` o `admin` concedido en KronIAM dentro de la organización autorizada (`KRONIAM_ALLOWED_ORGANIZATIONS` o `KRONIAM_ADMIN_SUBS`). Aprobar un certificado lo emite con la identidad `levels:` (sin el token del estudiante): certificates debe aceptar esa clave en `INTERNAL_API_KEYS`. Revisiones atrasadas: `SELECT catalog_course_id, count(*) FROM certificate_reviews WHERE status = 'pending' GROUP BY 1;`.
 - **Preguntas generadas (Ciclo 3)**: evaluation escribe las preguntas al materializar; necesita la identidad `levels:` en `INTERNAL_API_KEYS` (la misma variable en ambos servicios) y un proveedor LLM configurado. Si `kronlearn_learning_paths_level_questions_total{source="template"}` sube, revisar el proveedor de evaluation: esos cursos quedan como práctica (sin puntos ni certificado). Cuando evaluation vuelva a tener modelo, regenerar: `docker compose exec levels python -m app.scripts.regenerate_questions 50` (o `POST /api/v1/levels/internal/questions/regenerate` con la clave `ops:`). Solo cambia niveles que nadie rindió. Cursos por origen de preguntas: `SELECT generation_metadata->>'question_source' AS origen, count(*) FROM courses GROUP BY 1;` (`NULL` = curso anterior al Ciclo 3, conserva su condición).
 
 ### Certificados emitidos desde cursos de autoría (revisión, auditoría learning-paths)
@@ -67,28 +77,30 @@ docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
 docker compose --env-file .env -f deploy/docker-compose.yml --profile local-ai up --build -d
 ```
 
-> El servicio `auth` ejecuta automáticamente `migrate` y `ensure_superuser` al iniciar (`admin_kron` en grupo `admin`, con `KRONLEARN_ADMIN_USER`, `KRONLEARN_ADMIN_EMAIL` y `KRONLEARN_ADMIN_PASSWORD`; sin los tres no se crea ningún superusuario). `npm run up` (`scripts/up.ps1`) completa esas variables y los secretos locales en un `.env` nuevo, levanta todo y espera a que cada servicio esté sano.
+> **Autenticación con KronIAM (`blandskron/kroniam:1.1.0`)**: `npm run up` (`scripts/up.ps1`) levanta `kroniam`, ejecuta `/kit/preparar.sh` para registrar `kroniam/app.toml` (clientes `frontend` PKCE y `api` de introspección RFC 7662), escribe `kroniam/app.env` y sincroniza `KRONIAM_FRONTEND_CLIENT_ID`, `KRONIAM_API_CLIENT_ID` y `KRONIAM_API_CLIENT_SECRET` en `.env`. En el primer arranque se muestra un enlace de un solo uso (15 min) para que el propietario elija su contraseña. También se puede levantar KronIAM de forma independiente con `sh kroniam/kroniam.sh tu@correo.org` o `powershell -ExecutionPolicy Bypass -File kroniam/kroniam.ps1 tu@correo.org`.
+>
+> **Producción con TLS**: el despliegue local de KronIAM usa HTTP y SQLite solo para desarrollo. Antes de publicar para personas reales, despliega KronIAM con HTTPS/TLS y dominio propio según https://github.com/Blandskron/KronIAM/blob/main/docs/guias/produccion.md y revisa sus límites en https://github.com/Blandskron/KronIAM/blob/main/SECURITY.md.
 
 - **Frontend:** `http://localhost:4200`.
+- **Consola KronIAM:** `http://localhost:8080`.
 - **PostgreSQL desde el host:** `localhost:5433` por defecto (`POSTGRES_HOST_PORT`), para no chocar con una instancia local en `5432`.
-- `deploy/docker-compose.yml` orquesta PostgreSQL 16, los 11 microservicios y el frontend.
+- `deploy/docker-compose.yml` orquesta PostgreSQL 16, KronIAM (`blandskron/kroniam:1.1.0`), los 10 microservicios FastAPI y el frontend.
 
 ---
 
 ## 3. Verificación de Salud y Quality Gates
-- **Salud de servicios FastAPI**: `GET /health` y `GET /ready` en cada puerto (`8001`–`8030`).
+- **Salud de servicios FastAPI**: `GET /health` y `GET /ready` en cada puerto (`8001`–`8030`), y `GET http://localhost:8080/health/ready` en KronIAM.
 - **Gobernanza y seguridad KronForge**: `npx --yes kronforge validate .` y `npx --yes kronforge score .`.
 - **Pruebas unitarias/integración**:
   - `PYTHONPATH=db python -m pytest db/tests -v`
   - `PYTHONPATH=backend/kronlearn-shared;db python -m pytest backend/kronlearn-shared/tests -v`
-  - `USE_SQLITE=1 python backend/kronlearn-auth-service/manage.py test accounts`
 
 ---
 
 ## 3.1 Integración continua (`.github/workflows/kronlearn-ci.yml`)
 | Job | Qué cubre |
 | --- | --- |
-| `backend-and-db-tests` | Ruff, Bandit y las suites de `db/`, shared y los 11 servicios (SQLite), con pruebas de contrato de gamification |
+| `backend-and-db-tests` | Ruff, Bandit y las suites de `db/`, shared (incluida introspección KronIAM) y los 10 servicios FastAPI (SQLite), con pruebas de contrato |
 | `gamification-postgres` | Suite de gamification sobre PostgreSQL 16: bloqueos, claves únicas y tope diario con concurrencia real |
 | `e2e-http-privacy` | `tests/e2e_http/`: 10 servicios reales (uvicorn) sobre PostgreSQL; tope diario, ocultarse del ranking y la cascada ARCO completa |
 | `frontend-quality` | `npm run lint`, `typecheck`, `test:ci` (Vitest), `npm audit` de producción (bloquea) y build |
@@ -119,6 +131,6 @@ Local, contra el stack Docker: `cd frontend/kronlearn-app && KRONLEARN_E2E_URL=h
 
 ## 5. Protocolo de Respuesta a Incidentes y Brechas de Privacidad (72h)
 Conforme a **GDPR Art. 33–34** y **Ley N° 21.719** (Agencia de Protección de Datos Personales):
-1. **Detección y Contención (0–4h)**: Identificar alcance vía `X-Trace-ID` y `privacy_audit_logs`; revocar claves comprometidas (`INTERNAL_API_KEYS`, rotación de `JWT_PRIVATE_KEY` y `PII_ENCRYPTION_KEY`) con aprobación humana.
+1. **Detección y Contención (0–4h)**: Identificar alcance vía `X-Trace-ID` y `privacy_audit_logs`; revocar claves comprometidas (`INTERNAL_API_KEYS`, secreto del cliente `api` en KronIAM y `PII_ENCRYPTION_KEY`) con aprobación humana.
 2. **Evaluación de Riesgo (4–24h)**: Determinar categorías de PII afectadas, volumen de titulares y si los datos estaban cifrados (`FieldEncryptor`) o seudonimizados (`pseudonymize_ref`).
 3. **Notificación Regulatoria y a Titulares (≤ 72h)**: Reportar a la autoridad competente cuando exista riesgo para derechos/libertades y notificar a titulares afectados si el riesgo es alto, siguiendo `SECURITY.md`.

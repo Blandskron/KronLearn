@@ -11,8 +11,8 @@ test.describe('KronLearn Smoke E2E', () => {
     await expect(page).toHaveURL(/\/(login|forbidden)/);
   });
 
-  test('pantalla de login carga correctamente', async ({ page }) => {
+  test('pantalla de login carga correctamente con botón de KronIAM', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.locator('form')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Entrar con KronIAM/i })).toBeVisible();
   });
 });

@@ -44,6 +44,10 @@ COPY --from=build /app/dist/kronlearn/browser /usr/share/nginx/html
 # Copy custom nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+# Runtime KronIAM OIDC config generator (runs automatically on container start)
+COPY docker-entrypoint.d/40-kroniam-config.sh /docker-entrypoint.d/40-kroniam-config.sh
+RUN chmod +x /docker-entrypoint.d/40-kroniam-config.sh
+
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD wget --quiet --tries=1 --spider http://127.0.0.1:80/ || exit 1

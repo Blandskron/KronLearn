@@ -1004,5 +1004,26 @@ CREATE UNIQUE INDEX uq_notifications_issuer_user_idempotency ON notifications (i
 
 UPDATE alembic_version SET version_num='0020_notifications_reliability' WHERE alembic_version.version_num = '0019_learning_paths_catalog';
 
+-- Running upgrade 0020_notifications_reliability -> 0021_kroniam_user_identities
+
+CREATE TABLE user_identities (
+    id VARCHAR(36) NOT NULL, 
+    issuer VARCHAR(255) NOT NULL, 
+    subject VARCHAR(128) NOT NULL, 
+    user_ref VARCHAR(128) NOT NULL, 
+    organization_id VARCHAR(128), 
+    legacy_user_ref VARCHAR(128), 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    PRIMARY KEY (id), 
+    CONSTRAINT uq_user_identities_issuer_subject UNIQUE (issuer, subject), 
+    CONSTRAINT uq_user_identities_user_ref UNIQUE (user_ref), 
+    CONSTRAINT uq_user_identities_legacy_user_ref UNIQUE (legacy_user_ref)
+);
+
+CREATE INDEX ix_user_identities_org ON user_identities (organization_id);
+
+UPDATE alembic_version SET version_num='0021_kroniam_user_identities' WHERE alembic_version.version_num = '0020_notifications_reliability';
+
 COMMIT;
 

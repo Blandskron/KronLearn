@@ -1,36 +1,33 @@
 /**
- *  KronLearn Environment Configuration - PRODUCTION
- * ===================================
- * Entorno de producción con nginx externo.
- *
- * El nginx externo (en el host) usa rutas con prefijo /api
- * que redirigen a los servicios Docker internos.
- *
- * Ejemplo:
- *   POST `${environment.services.auth}/auth/login`
- *   → /api/auth/auth/login → nginx externo → http://localhost:8000/auth/login
+ * KronLearn Environment Configuration — PRODUCTION
+ * Autenticación gestionada por KronIAM (OpenID Connect + PKCE S256).
+ * En contenedor, /kroniam-config.json sobrescribe estos valores en tiempo de arranque.
  */
 
 export const environment = {
-
   production: true,
 
-  //  Dirección base (vacío para usar rutas relativas)
   apiGatewayPrefix: '',
 
-  // 🧩 Microservicios KronLearn (con prefijo /api para nginx externo)
+  kroniam: {
+    issuer: 'http://localhost:8080',
+    clientId: '',
+    resource: 'http://localhost:4200',
+    redirectUri: 'http://localhost:4200/auth/callback',
+    postLogoutRedirectUri: 'http://localhost:4200/login',
+  },
+
   services: {
-    auth:         '/api/auth', // → nginx externo → localhost:8000
-    profile:      '/api/profile', // → nginx externo → localhost:8001
-    gamification: '/api/gamification', // → nginx externo → localhost:8002
-    levels:       '/api/levels', // → nginx externo → localhost:8003
-    activities:   '/api/activities', // → nginx externo → localhost:8004
-    notifications:'/api/notifications', // → nginx externo → localhost:8005
-    evaluation:         '/api/evaluation', // → nginx externo → localhost:8006
-    curriculum:      '/api/curriculum', // → nginx externo → localhost:8007
-    training:     '/api/curriculum', // Alias para curriculum
-    certificates: '/api/certificates', // → nginx externo → localhost:8008
-    coaching:         '/api/coaching', // → nginx externo → localhost:8020
-    challenges:   '/api/challenges', // → nginx externo → localhost:8030
+    profile:       '/api/profile',
+    gamification:  '/api/gamification',
+    levels:        '/api/levels',
+    activities:    '/api/activities',
+    notifications: '/api/notifications',
+    evaluation:    '/api/evaluation',
+    curriculum:    '/api/curriculum',
+    training:      '/api/curriculum',
+    certificates:  '/api/certificates',
+    coaching:      '/api/coaching',
+    challenges:    '/api/challenges',
   },
 };

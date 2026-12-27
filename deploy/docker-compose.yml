@@ -33,40 +33,44 @@ services:
     volumes:
       - ollama_data:/root/.ollama
 
-  auth:
-    build: ../backend/kronlearn-auth-service
-    ports: ["8000:8000"]
-    volumes:
-      - jwt_keys:/app/keys
+  kroniam:
+    image: blandskron/kroniam:1.1.0
+    container_name: kronlearn_kroniam
     environment:
-      DEBUG: ${DEBUG:-true}
-      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-False}
-      SECRET_KEY: ${SECRET_KEY:-}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
-      POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      NOTIFICATIONS_URL: http://notifications:8005
-      INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
-      IA_AUTH_TOKEN: ${IA_AUTH_TOKEN:-}
-      KRONLEARN_ADMIN_USER: ${KRONLEARN_ADMIN_USER:-}
-      KRONLEARN_ADMIN_EMAIL: ${KRONLEARN_ADMIN_EMAIL:-}
-      KRONLEARN_ADMIN_PASSWORD: ${KRONLEARN_ADMIN_PASSWORD:-}
-    depends_on:
-      postgres: { condition: service_healthy }
-      db-migrate: { condition: service_completed_successfully }
+      # URL pública que abre el navegador; define el issuer OIDC.
+      KRONIAM_PUBLIC_URL: ${KRONIAM_ISSUER:-http://localhost:8080}
+      # URL interna usada por los microservicios FastAPI en la red de Docker.
+      KRONIAM_INTERNAL_URL: http://kroniam:8000
+    ports:
+      - "127.0.0.1:${KRONIAM_PORT:-8080}:8000"
+    volumes:
+      - kroniam_data:/data
+      - ../kroniam:/kit:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
 
   profile:
     build:
       context: ../backend
       dockerfile: kronlearn-learner-profile-service/Dockerfile
     ports: ["8001:8001"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
@@ -95,21 +99,25 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   gamification:
     build:
       context: ../backend
       dockerfile: kronlearn-gamification-service/Dockerfile
     ports: ["8002:8002"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
       POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
       POSTGRES_HOST: postgres
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       APP_ENV: ${APP_ENV:-dev}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
@@ -121,18 +129,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   levels:
     build:
       context: ../backend
       dockerfile: kronlearn-learning-paths-service/Dockerfile
     ports: ["8003:8003"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
       CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
@@ -146,18 +158,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   activities:
     build:
       context: ../backend
       dockerfile: kronlearn-activities-service/Dockerfile
     ports: ["8004:8004"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
       CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
@@ -167,21 +183,25 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   notifications:
     build:
       context: ../backend
       dockerfile: kronlearn-notifications-service/Dockerfile
     ports: ["8005:8005"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
       POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
       POSTGRES_HOST: postgres
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       APP_ENV: ${APP_ENV:-dev}
       INTERNAL_API_KEYS: ${INTERNAL_API_KEYS:-}
@@ -189,18 +209,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   evaluation:
     build:
       context: ../backend
       dockerfile: kronlearn-evaluation-service/Dockerfile
     ports: ["8006:8006"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
@@ -217,18 +241,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   curriculum:
     build:
       context: ../backend
       dockerfile: kronlearn-curriculum-service/Dockerfile
     ports: ["8007:8007"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
@@ -246,21 +274,25 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   certificates:
     build:
       context: ../backend
       dockerfile: kronlearn-certificates-service/Dockerfile
     ports: ["8008:8008"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
       POSTGRES_DB: ${POSTGRES_DB:-kronlearn_db}
       POSTGRES_HOST: postgres
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4200}
       CERT_SIGNING_SECRET: ${CERT_SIGNING_SECRET:-}
@@ -268,18 +300,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   coaching:
     build:
       context: ../backend
       dockerfile: kronlearn-coaching-service/Dockerfile
     ports: ["8020:8020"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
@@ -292,18 +328,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   challenges:
     build:
       context: ../backend
       dockerfile: kronlearn-challenges-service/Dockerfile
     ports: ["8030:8030"]
-    volumes:
-      - jwt_keys:/keys:ro
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
-      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_API_CLIENT_ID: ${KRONIAM_API_CLIENT_ID:-}
+      KRONIAM_API_CLIENT_SECRET: ${KRONIAM_API_CLIENT_SECRET:-}
+      KRONIAM_ALLOWED_ORGANIZATIONS: ${KRONIAM_ALLOWED_ORGANIZATIONS:-}
+      KRONIAM_ADMIN_SUBS: ${KRONIAM_ADMIN_SUBS:-}
       CORS_ALLOW_ORIGINS: http://localhost:4200
       PROFILE_URL: http://profile:8001
       LEVELS_URL: http://levels:8003
@@ -315,13 +355,19 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       db-migrate: { condition: service_completed_successfully }
-      auth: { condition: service_healthy }
+      kroniam: { condition: service_healthy }
 
   frontend:
     build: ../frontend/kronlearn-app
     ports: ["4200:80"]
+    environment:
+      KRONIAM_ISSUER: ${KRONIAM_ISSUER:-http://localhost:8080}
+      KRONIAM_FRONTEND_CLIENT_ID: ${KRONIAM_FRONTEND_CLIENT_ID:-}
+      KRONIAM_RESOURCE: ${KRONIAM_RESOURCE:-http://localhost:4200}
+      KRONIAM_REDIRECT_URI: ${KRONIAM_REDIRECT_URI:-http://localhost:4200/auth/callback}
+      KRONIAM_POST_LOGOUT_REDIRECT_URI: ${KRONIAM_POST_LOGOUT_REDIRECT_URI:-http://localhost:4200/login}
     depends_on:
-      - auth
+      - kroniam
       - profile
       - certificates
       - challenges
@@ -334,4 +380,4 @@ services:
 volumes:
   pgdata:
   ollama_data:
-  jwt_keys:
+  kroniam_data:

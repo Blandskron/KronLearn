@@ -1,5 +1,13 @@
 BEGIN;
 
+-- Running downgrade 0021_kroniam_user_identities -> 0020_notifications_reliability
+
+DROP INDEX ix_user_identities_org;
+
+DROP TABLE user_identities;
+
+UPDATE alembic_version SET version_num='0020_notifications_reliability' WHERE alembic_version.version_num = '0021_kroniam_user_identities';
+
 -- Running downgrade 0020_notifications_reliability -> 0019_learning_paths_catalog
 
 DROP INDEX uq_notifications_issuer_user_idempotency;
@@ -374,6 +382,8 @@ DROP TABLE courses;
 DROP TABLE learner_profiles;
 
 DELETE FROM alembic_version WHERE alembic_version.version_num = '0001_initial_unified';
+
+DROP TABLE alembic_version;
 
 COMMIT;
 

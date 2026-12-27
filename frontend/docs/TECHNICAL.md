@@ -10,7 +10,7 @@
 | Ruta | Guard | Feature |
 |---|---|---|
 | `/`, `/verify`, `/u/:handle` | Pública | Landing Page (Kroni SVG, FAQ, Transparencia IA), verificación de certificados y portafolio |
-| `/login`, `/register` | Pública (lazy) | Autenticación con `KlAuthLayoutComponent` |
+| `/login`, `/register`, `/auth/callback` | Pública (lazy) | Acceso OpenID Connect (PKCE `S256`) y callback de retorno con KronIAM |
 | `/dashboard` | `AuthGuard` | Panel adaptativo del estudiante y generador de cursos multi-idioma |
 | `/profile/{init,detect,finalize}` | `AuthGuard` | Onboarding, idioma del curso, diagnóstico y resumen cognitivo |
 | `/cursos/list`, `/cursos/catalogo` | `AuthGuard` | Mis cursos y catálogo de instructores (inscripción) |
@@ -25,12 +25,12 @@
 | `/gamification/*`, `/challenges/*`, `/certificates/*`, `/settings/privacy` | `AuthGuard` | Módulos transversales y privacidad |
 
 ## Proxy Nginx (`kronlearn-app/nginx.conf`)
-Mapea `/api/{auth,profile,gamification,levels,activities,notifications,evaluation,curriculum,certificates,coaching,challenges}/` hacia sus respectivos contenedores con resolución DNS dinámica.
+Mapea `/api/{profile,gamification,levels,activities,notifications,evaluation,curriculum,certificates,coaching,challenges}/` hacia sus respectivos contenedores con resolución DNS dinámica y sirve `/kroniam-config.json` (generado al arranque por `docker-entrypoint.d/40-kroniam-config.sh`) con `Cache-Control: no-store`.
 
 Arquitectura **Feature-Driven** en Angular 20.3 con componentes standalone, Signals, SSR/SSG para rutas públicas y lazy-loading por dominio.
 
 ## Arquitectura: capas del módulo (`kronlearn-app/src/app/`)
-- **`core/`**: Autenticación (`AuthService`, `tokenStore`, `AuthGuard`, `AdminGuard`, `AuthorGuard`, `ProfileGuard`), interceptors funcionales (`apiPrefixInterceptor`, `authInterceptor`, `errorInterceptor`), almacenamiento SSR-safe (`SafeStorageService`), `GlobalErrorHandler`, estado de sesión (`UserStore`) y shell (`LayoutComponent`, `TopbarComponent`).
+- **`core/`**: Autenticación KronIAM OIDC + PKCE (`KroniamService`, `AuthService`, `tokenStore`, `AuthGuard`, `AdminGuard`, `AuthorGuard`, `ProfileGuard`), interceptors funcionales (`apiPrefixInterceptor`, `authInterceptor`, `errorInterceptor`), almacenamiento SSR-safe (`SafeStorageService`), `GlobalErrorHandler`, estado de sesión (`UserStore`) y shell (`LayoutComponent`, `TopbarComponent`).
 - **`design-system/`**: Librería visual reutilizable organizada bajo Atomic Design (`atoms/`, `molecules/`, `organisms/`, `templates/`) + `ThemeService`. Sin dependencias hacia `features/`.
 
 ## Design system "Playful" (marca inspirada en apps de idiomas)

@@ -79,7 +79,10 @@ class FakeCatalog {
 }
 
 async function mockLearningPaths(page: Page, fake: FakeCatalog, groups: string[]) {
-  await mockPlatform(page, new FakeGamification());
+  await mockPlatform(page, new FakeGamification(), {
+    roles: groups,
+    username: groups.includes('instructor') ? 'ada' : 'ana',
+  });
   // activities: la lectura que learning-paths sincronizó al inscribir (la del autor)
   await page.route(/http:\/\/localhost:8004\/api\/v1\/activities\/(\?.*)?$/, (route) =>
     route.request().method() === 'OPTIONS'
@@ -90,11 +93,6 @@ async function mockLearningPaths(page: Page, fake: FakeCatalog, groups: string[]
           estimated_minutes: fake.draft.levels[0].estimated_minutes, metadata: { order_index: 1, source: 'catalog' },
           created_at: '2026-12-06T12:00:00Z', my_progress: null,
         }] : [])
-  );
-  await page.route(/http:\/\/localhost:80\d\d\/auth\/me\/$/, (route) =>
-    route.request().method() === 'OPTIONS'
-      ? route.fallback()
-      : reply(route, { id: 1, username: groups.includes('instructor') ? 'ada' : 'ana', email: 'x@example.com', is_active: true, groups })
   );
   await page.route(/http:\/\/localhost:8003\/api\/v1\/levels\/.*/, async (route) => {
     const req = route.request();

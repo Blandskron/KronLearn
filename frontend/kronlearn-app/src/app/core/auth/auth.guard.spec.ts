@@ -69,4 +69,30 @@ describe('AuthGuard', () => {
     expect(authSpy.refresh).toHaveBeenCalledTimes(1);
     expect(authSpy.me).toHaveBeenCalledTimes(1);
   });
+
+  it('tras F5 con sesión activa en KronIAM intenta restauración silenciosa (prompt=none)', async () => {
+    const authSpy = {
+      refresh: vi.fn().mockReturnValue(throwError(() => new Error('no-memory-refresh'))),
+      hasActiveSession: vi.fn().mockReturnValue(true),
+      trySilentRestore: vi.fn().mockResolvedValue(undefined),
+    };
+    const routerSpy = { parseUrl: vi.fn(), navigateByUrl: vi.fn() };
+
+    TestBed.configureTestingModule({
+      providers: [
+        UserStore,
+        { provide: Router, useValue: routerSpy },
+        { provide: AuthService, useValue: authSpy },
+      ],
+    });
+
+    tokenStore().clear();
+    const raw = TestBed.runInInjectionContext(() =>
+      AuthGuard({} as ActivatedRouteSnapshot, { url: '/cursos/list' } as RouterStateSnapshot)
+    );
+    const result = isObservable(raw) ? await firstValueFrom(raw) : raw;
+    expect(result).toBe(false);
+    expect(authSpy.trySilentRestore).toHaveBeenCalledWith('/cursos/list');
+    expect(routerSpy.parseUrl).not.toHaveBeenCalled();
+  });
 });

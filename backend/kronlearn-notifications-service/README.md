@@ -13,7 +13,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8005
 ## Variables de Entorno (`.env.example`)
 - `APP_ENV` (`dev`/`prod`): en producción apaga `/docs` y exige `INTERNAL_API_KEYS`.
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`
-- `JWT_PUBLIC_KEY_PATH`, `CORS_ALLOW_ORIGINS`
+- `KRONIAM_SERVER_URL`, `KRONIAM_ISSUER`, `KRONIAM_RESOURCE`, `KRONIAM_API_CLIENT_ID`, `KRONIAM_API_CLIENT_SECRET`, `CORS_ALLOW_ORIGINS`
 - `INTERNAL_API_KEYS`: una entrada `servicio:secreto` por emisor (`gamification:…`, `challenges:…`) y la de `profile:…` para los derechos ARCO. Los tokens `IA_*_TOKEN` ya no se aceptan.
 - `METRICS_TOKEN`: si se define, `GET /metrics` exige `Authorization: Bearer <token>`.
 

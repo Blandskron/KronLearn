@@ -475,7 +475,6 @@ export class AdminConsolePage {
 
   checkingHealth = signal(false);
   servicesHealth = signal<ServiceHealthStatus[]>([
-    { name: 'Auth Service', url: this.services.auth, status: 'unknown' },
     { name: 'Curriculum Service', url: this.services.curriculum, status: 'unknown' },
     { name: 'Evaluation Service', url: this.services.evaluation, status: 'unknown' },
     { name: 'Certificates Service', url: this.services.certificates, status: 'unknown' },

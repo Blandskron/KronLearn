@@ -1,4 +1,4 @@
-// 🔹 Modelos tipados para Auth-Service
+// 🔹 Modelos tipados de identidad y sesión (KronIAM OIDC)
 
 // ---- DTOs ----
 export interface LoginDto {
@@ -44,11 +44,12 @@ export interface DetailResponse {
 
 // ---- Responses ----
 export interface User {
-  id: number;
+  id: string | number;
   username: string;
   email: string;
   is_active: boolean;
   groups: string[];
+  organization?: string | null;
 }
 
 export interface LoginResponse {
@@ -57,7 +58,7 @@ export interface LoginResponse {
 }
 
 export interface RegisterResponse {
-  id: number;
+  id: string | number;
   username: string;
   email: string;
   is_active: boolean;
@@ -65,11 +66,12 @@ export interface RegisterResponse {
 }
 
 export interface MeResponse {
-  id: number;
+  id: string | number;
   username: string;
   email: string;
   is_active: boolean;
   groups: string[];
+  organization?: string | null;
 }
 
 /** El refresh token rota en la cookie HttpOnly; el cuerpo solo trae el access token. */

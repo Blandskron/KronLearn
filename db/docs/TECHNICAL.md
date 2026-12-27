@@ -9,6 +9,9 @@ El inventario de tablas está en [`DATA_SCHEMA.md`](../../DATA_SCHEMA.md); las c
 - `status`: revisión actual.
 - `export-sql`: regenera `sql/schema_up.sql` y `sql/schema_down.sql` sin conexión.
 
+## Migración de usuarios a KronIAM (`scripts/migrate_user_refs_to_kroniam.py`)
+Re-llavea de forma transaccional e idempotente todas las columnas de referencia de usuario de `kronlearn_db` desde los enteros heredados (`auth_user.id`) hacia el UUID `sub` de KronIAM, validando ausencia de colisiones previas y registrando cada vínculo `(issuer, subject) -> user_ref` en `user_identities` (`0021_kroniam_user_identities`). Soporta `--dry-run`.
+
 ## Retención (`scripts/retention_manager.py`)
 Ejecutar a diario (`--dry-run` informa sin borrar). Plazos por defecto:
 

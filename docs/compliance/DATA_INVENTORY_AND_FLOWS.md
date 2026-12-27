@@ -1,7 +1,7 @@
 # Inventario de Datos Personales y Mapa de Flujos (`DATA_INVENTORY_AND_FLOWS.md`)
 
 > **Documento:** `docs/compliance/DATA_INVENTORY_AND_FLOWS.md`  
-> **Fuentes verificadas:** `db/models/unified_schema.py`, `backend/kronlearn-auth-service/`, `backend/kronlearn-shared/kronlearn_shared/ai/`, `frontend/kronlearn-app/src/`.
+> **Fuentes verificadas:** `db/models/unified_schema.py`, `kroniam/`, `backend/kronlearn-shared/kronlearn_shared/`, `frontend/kronlearn-app/src/`.
 
 ---
 
@@ -9,14 +9,14 @@
 
 | Categoría | Datos / Campos Exactos | Ubicación (Servicio / Tabla) | Clasificación | Base de Licitud Sugerida |
 | --- | --- | --- | --- | --- |
-| **Identidad y Autenticación** | `username`, `email`, `password` (hash), grupos/roles | `kronlearn-auth-service` (`user_kronlearn_db`: `auth_user`) | **PII Directa / Credencial** | Ejecución de contrato / servicio solicitado (GDPR Art. 6.1.b) |
+| **Identidad y Autenticación** | `sub` (UUID inmutable), `issuer`, `organization_id`, `legacy_user_ref`, roles por organización; credenciales gestionadas externamente por KronIAM | **KronIAM** (`blandskron/kroniam:1.1.0`) + `kronlearn_db`: `user_identities` (`0021`) | **PII Directa / Credencial (en KronIAM) + Vínculo `(iss, sub)`** | Ejecución de contrato / servicio solicitado (GDPR Art. 6.1.b) |
 | **Perfil Educativo y Demográfico** | `user_ref`, `full_name` y `country` (cifrados), `age_band` (la edad exacta solo se usa para verificar `MIN_AGE` y no se guarda), `target_topic`, `prior_knowledge_level`, `pace`, `language`, `status`, `profile_payload`, respuestas del diagnóstico | `kronlearn-learner-profile-service` (`kronlearn_db`: `learner_profiles`, `diagnostic_scenarios`) | **PII / Perfilamiento educativo**. Menores de `MIN_AGE` (14) no pueden crear perfil | Consentimiento `educational_profiling` (obligatorio para personalizar) |
 | **Progreso y Desempeño Académico** | `overall_score`, `objective_met`, `signal_payload`, `score`, `passed`, `feedback`, `progress_ratio`, `artifacts`, `notes` | `evaluation-service`, `learning-paths-service`, `activities-service` (`evaluations`, `user_level_progress`, `level_attempts`, `user_activity_progress`, `catalog_enrollments`, `certificate_reviews`; esta última guarda el nombre del estudiante para el diploma y el comentario del instructor) | **PII Académica / Perfilamiento** | Ejecución de contrato + Transparencia IA |
 | **Acompañamiento y Estado Emocional** | `display_name`, `emotional_state`, `key_points`, `coaching_conversation_turns.content`, `emotion`, `coaching_interactions.message` | `kronlearn-coaching-service` (`coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions`) | **PII Sensible / Afectiva (alto riesgo)** | Consentimiento explícito, granular y revocable (GDPR Art. 6.1.a / 9) |
 | **Certificación Pública** | `student_name`, `course_name`, `certificate_code`, `pdf_url`, `issued_at` | `kronlearn-certificates-service` (`certificates`, `user_course_completions`) | **PII Verificable** | Ejecución de contrato / Interés legítimo verificable |
 | **Interacción Social y Gamificación** | `challenger_ref`, `challenged_ref`, `message`, `author_name`, `debate_answers.content`, `total_points`, ledger de XP (`points_transactions`: origen, emisor, `actor_ref` de administradores), `user_streaks` (incluye zona horaria), `user_study_days`, `user_badges`, `hidden_from_leaderboard`, `points_award_rejections` | `challenges-service`, `evaluation-service`, `gamification-service` | **PII Seudonimizada / Perfilamiento de hábitos** (los días de estudio y la zona horaria revelan rutina y ubicación aproximada) | Ejecución de contrato; la exposición pública en el leaderboard es opcional (`show_in_leaderboard`) |
 | **Telemetría y Trazabilidad** | `trace_id`, `user_ref`, `model_name`, `latency_ms`, `total_tokens` | `kronlearn_db`: `outbox_events`; métricas y logs JSON stdout (las trazas del gateway LLM quedan en memoria del proceso) | **Metadatos Técnicos + Identificador** | Interés legítimo de seguridad y auditoría (Art. 6.1.f) |
-| **Estado en Cliente (Navegador)** | Access token solo en memoria; refresh token solo en la cookie `HttpOnly` `kl_refresh` (`SameSite`, ruta configurable con `AUTH_COOKIE_PATH`), inaccesible desde JavaScript. En `localStorage` quedan `previous_done`, notas del workspace y el tema; las claves heredadas `kronlearn.auth`, `token` y `kronlearn.user` se borran al cargar, y `last_evaluation` al abrir un cuestionario (el perfil ya no se guarda en el navegador; `ProfileStore` borra las claves `profile`, `scenarios`, `feedback` y `perfil_segmento` heredadas) | `frontend/kronlearn-app` (`localStorage` en `token.store.ts`, `user.store.ts`, `dashboard.page.ts`, `actividad.api.ts`) | **Credencial + PII en Cliente** | Sin credenciales persistentes en el navegador: refresh en cookie `HttpOnly` |
+| **Estado en Cliente (Navegador)** | Tokens OIDC de KronIAM (`accessToken` opaco, `idToken`, `refreshToken` rotativo) solo en memoria (`tokenStore`). En `sessionStorage` solo vive el estado efímero PKCE durante la redirección y un marcador booleano sin secretos (`kronlearn.oidc.session_active`) para restaurar sesión con `prompt=none`. En `localStorage` quedan `previous_done`, notas del workspace y el tema; las claves heredadas `kronlearn.auth`, `token` y `kronlearn.user` se purgan al cargar | `frontend/kronlearn-app` (`kroniam.service.ts`, `token.store.ts`, `user.store.ts`) | **Credencial efímera en memoria** | Sin credenciales persistentes en `localStorage` |
 
 ---
 
@@ -24,9 +24,10 @@
 
 ```mermaid
 flowchart LR
-    U["Estudiante (Angular 20 SPA/SSR)"] -->|HTTPS + JWT / Cookies| AUTH["auth-service (user_kronlearn_db)"]
-    U -->|HTTPS + Bearer JWT| API["Microservicios FastAPI (8001-8030)"]
-    API -->|SQLAlchemy / psycopg| DB[("PostgreSQL kronlearn_db (44 tablas)")]
+    U["Estudiante (Angular 20 SPA/SSR)"] -->|HTTPS + OIDC PKCE S256| IAM["KronIAM (blandskron/kroniam:1.1.0)"]
+    U -->|HTTPS + Bearer opaco| API["Microservicios FastAPI (8001-8030)"]
+    API -->|Introspección RFC 7662| IAM
+    API -->|SQLAlchemy / psycopg| DB[("PostgreSQL kronlearn_db")]
     API -->|Prompts vía LLMGateway| GW{"LLMGateway (kronlearn-shared)"}
     GW -->|Modo Remoto (US/Global)| EXT["Groq API / Google Gemini"]
     GW -->|Modo Local / Privado| LOC["Ollama Local (Contenedor local-ai)"]

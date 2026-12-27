@@ -12,7 +12,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8004
 
 ## Variables de Entorno (`.env.example`)
 - `DATABASE_URL`: Cadena SQLAlchemy (`postgresql+psycopg://...`).
-- `JWT_PUBLIC_KEY_PATH`: Ruta a la clave pública RS256.
+- `KRONIAM_SERVER_URL`, `KRONIAM_ISSUER`, `KRONIAM_RESOURCE`, `KRONIAM_API_CLIENT_ID`, `KRONIAM_API_CLIENT_SECRET` (introspección RFC 7662; opcionales `KRONIAM_ALLOWED_ORGANIZATIONS` y `KRONIAM_ADMIN_SUBS`).
 - `CORS_ALLOW_ORIGINS`: Orígenes permitidos separados por coma.
 - `INTERNAL_API_KEYS` / `IA_ACTIVITIES_TOKEN`: Claves para autenticación inter-servicio (`X-API-KEY`) en endpoints administrativos y de sincronización en lote (`/batch`).
 - `PROFILE_URL`, `GAMIFICATION_URL`, `LEVELS_URL`, `CERTIFICATES_URL`: URLs de servicios vecinos.

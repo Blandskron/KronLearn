@@ -36,7 +36,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ./backend/kronlearn-shared
-          pip install pytest pytest-asyncio ruff bandit sqlalchemy alembic "psycopg[binary]" httpx fastapi pydantic-settings django djangorestframework djangorestframework-simplejwt drf-spectacular django-cors-headers python-dotenv requests Jinja2 reportlab pypdf python-multipart weasyprint
+          pip install pytest pytest-asyncio ruff bandit sqlalchemy alembic "psycopg[binary]" httpx fastapi pydantic-settings python-dotenv requests Jinja2 reportlab pypdf python-multipart weasyprint
       - name: Run Ruff & Bandit static security analysis (backend + db)
         run: |
           python -m ruff check backend db
@@ -64,10 +64,6 @@ jobs:
           done
           PYTHONPATH="backend/kronlearn-challenges-service:backend/kronlearn-shared:db" python -m pytest backend/kronlearn-challenges-service/app/tests -v
           PYTHONPATH="backend/kronlearn-notifications-service:backend/kronlearn-shared:db" python -m pytest backend/kronlearn-notifications-service/app/tests -v
-      - name: Run Auth service Django tests (SQLite)
-        env:
-          USE_SQLITE: "1"
-        run: python backend/kronlearn-auth-service/manage.py test accounts
 
   frontend-build:
     name: Frontend Angular Build

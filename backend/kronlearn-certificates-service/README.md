@@ -12,7 +12,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8008
 
 ## Variables de Entorno
 - `APP_BASE_URL` (`http://localhost:8008`), `DATABASE_URL` (o `POSTGRES_*` con fallback SQLite)
-- `JWT_PUBLIC_KEY_PATH`, `JWT_ALG` (`RS256`)
+- `KRONIAM_SERVER_URL`, `KRONIAM_ISSUER`, `KRONIAM_RESOURCE`, `KRONIAM_API_CLIENT_ID`, `KRONIAM_API_CLIENT_SECRET`, `KRONIAM_ALLOWED_ORGANIZATIONS`, `KRONIAM_ADMIN_SUBS`
 
 ## Pruebas
 

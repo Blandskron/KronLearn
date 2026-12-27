@@ -890,3 +890,26 @@ class PrivacyAuditLogRecord(UnifiedBase):
     resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
     trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class UserIdentityRecord(UnifiedBase):
+    """Mapeo canónico de identidad KronIAM (iss, sub) -> user_ref, sin enlazar nunca por correo."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("issuer", "subject", name="uq_user_identities_issuer_subject"),
+        UniqueConstraint("user_ref", name="uq_user_identities_user_ref"),
+        UniqueConstraint("legacy_user_ref", name="uq_user_identities_legacy_user_ref"),
+        Index("ix_user_identities_org", "organization_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    issuer: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    user_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    organization_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    legacy_user_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )

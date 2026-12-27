@@ -1,127 +1,39 @@
 <kl-auth-layout>
-  <div class="auth-wrapper">
-    <!-- Panel de propuesta de valor -->
-    <section class="ai-panel" aria-labelledby="brand-heading">
-      <div class="ai-header">
-        <p id="brand-heading" class="ai-title">kronlearn</p>
-        <p class="ai-subtitle">Aprendizaje adaptativo con IA</p>
-        <p class="ai-description">
-          Un solo objetivo: desbloquear tu máximo potencial en cualquier disciplina.
-        </p>
-      </div>
+  <section class="auth-card" aria-labelledby="login-heading">
+    <h1 id="login-heading" class="auth-title">Inicia sesión en KronLearn</h1>
+    <p class="auth-subtitle">Accede con tu cuenta única mediante KronIAM.</p>
 
-      <h2 class="ai-section-title">Tu experiencia personalizada</h2>
-
-      <div class="ai-pillars">
-        <article class="ai-card coaching">
-          <div class="ai-name">Acompañamiento</div>
-          <div class="ai-role">Guía Empática</div>
-          <p class="ai-desc">Impulsa tu motivación y mantiene tu foco emocional.</p>
-        </article>
-
-        <article class="ai-card evaluation">
-          <div class="ai-name">Evaluación</div>
-          <div class="ai-role">Retroalimentación Formativa</div>
-          <p class="ai-desc">Analiza tu progreso con precisión para reforzar tus brechas.</p>
-        </article>
-
-        <article class="ai-card curriculum">
-          <div class="ai-name">Currículo</div>
-          <div class="ai-role">Rutas Dinámicas</div>
-          <p class="ai-desc">Diseña tu evolución paso a paso según tu ritmo y metas.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- Panel de acceso -->
-    <section class="login-container" aria-labelledby="login-heading">
-      <h1 id="login-heading" class="login-title">
-        Tu <span class="highlight">evolución</span> comienza aquí
-      </h1>
-
-      <p class="login-subtitle">Bienvenido. Inicia tu ruta neuroadaptativa.</p>
-
+    <div class="auth-form-stack">
       @if (formError()) {
-        <div class="form-alert" role="alert" aria-live="assertive">
+        <div class="auth-error-banner" role="alert">
           {{ formError() }}
         </div>
       }
 
-      <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
-        <div class="field-group">
-          <label for="username" class="field-label">Nombre de usuario</label>
-          <div class="input-wrapper">
-            <input
-              type="text"
-              id="username"
-              formControlName="username"
-              placeholder="Ej. ada_lovelace"
-              autocomplete="username"
-              [attr.aria-invalid]="form.get('username')?.invalid && form.get('username')?.touched ? 'true' : null"
-              [attr.aria-describedby]="form.get('username')?.invalid && form.get('username')?.touched ? 'username-error' : null"
-            />
-          </div>
-          @if (form.get('username')?.invalid && form.get('username')?.touched) {
-            <p id="username-error" class="error-message" role="alert">
-              El nombre de usuario es requerido.
-            </p>
-          }
-        </div>
-
-        <div class="field-group">
-          <label for="password" class="field-label">Contraseña</label>
-          <div class="input-wrapper has-trailing-action">
-            <input
-              [type]="showPassword() ? 'text' : 'password'"
-              id="password"
-              formControlName="password"
-              placeholder="Ingresa tu contraseña"
-              autocomplete="current-password"
-              [attr.aria-invalid]="form.get('password')?.invalid && form.get('password')?.touched ? 'true' : null"
-              [attr.aria-describedby]="form.get('password')?.invalid && form.get('password')?.touched ? 'password-error' : null"
-            />
-            <button
-              type="button"
-              class="password-toggle"
-              (click)="togglePassword()"
-              [attr.aria-pressed]="showPassword()"
-              [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
-              [attr.title]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
-            >
-              @if (showPassword()) {
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-6.94"/>
-                  <path d="M1 1l22 22"/>
-                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19"/>
-                </svg>
-              } @else {
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-              }
-            </button>
-          </div>
-          @if (form.get('password')?.invalid && form.get('password')?.touched) {
-            <p id="password-error" class="error-message" role="alert">
-              La contraseña es requerida.
-            </p>
-          }
-        </div>
-
-        <button type="submit" class="submit-btn" [disabled]="loading()" [attr.aria-busy]="loading()">
-          {{ loading() ? 'Verificando...' : 'Acceder a KRONLEARN' }}
-        </button>
-      </form>
-
-      <p class="register-link">
-        <a routerLink="/forgot-password">¿Olvidaste tu contraseña?</a>
+      <p class="auth-helper-text">
+        Usamos autenticación segura OpenID Connect (PKCE) gestionada por KronIAM.
       </p>
 
-      <p class="register-link">
-        ¿Aún no tienes cuenta?
-        <a routerLink="/register">Crea tu cuenta aquí</a>
-      </p>
-    </section>
-  </div>
+      <kl-button
+        variant="primary"
+        [block]="true"
+        [loading]="loading()"
+        [disabled]="loading()"
+        (click)="loginWithKroniam()"
+      >
+        Entrar con KronIAM
+      </kl-button>
+
+      @if (canRegister()) {
+        <kl-button
+          variant="secondary"
+          [block]="true"
+          [disabled]="loading()"
+          (click)="registerWithKroniam()"
+        >
+          Crear cuenta en KronIAM
+        </kl-button>
+      }
+    </div>
+  </section>
 </kl-auth-layout>

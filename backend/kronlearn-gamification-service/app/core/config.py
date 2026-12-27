@@ -20,12 +20,19 @@ class Settings(BaseSettings):
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: str = "5432"
 
-    # JWT & Seguridad
+    # KronIAM (RFC 7662) & Seguridad
     JWT_ALG: str = "RS256"
     PUBLIC_KEY_PATH: str = Field(
         default="./app/keys/jwt_public.pem",
         validation_alias=AliasChoices("JWT_PUBLIC_KEY_PATH", "PUBLIC_KEY_PATH"),
     )
+    KRONIAM_SERVER_URL: str = ""
+    KRONIAM_ISSUER: str = ""
+    KRONIAM_RESOURCE: str = "http://localhost:4200"
+    KRONIAM_API_CLIENT_ID: str = ""
+    KRONIAM_API_CLIENT_SECRET: str = ""
+    KRONIAM_ALLOWED_ORGANIZATIONS: str = ""
+    KRONIAM_ADMIN_SUBS: str = ""
     INTERNAL_API_KEYS: str = ""
     # Debe coincidir con el de challenges-service para que los handles seudonimizados sean consistentes.
     PII_PSEUDONYM_SALT: str = ""

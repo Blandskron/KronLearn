@@ -1,23 +1,15 @@
 import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { finalize, Observable, shareReplay, tap } from 'rxjs';
-import { AuthApi } from '../../features/auth/auth.api';
+import { catchError, finalize, from, map, Observable, of, shareReplay } from 'rxjs';
 import {
-  ChangePasswordDto,
-  ChangePasswordResponse,
-  LoginDto,
-  LoginResponse,
   LogoutResponse,
   MeResponse,
-  PasswordResetConfirmDto,
-  PasswordResetRequestDto,
   RefreshResponse,
-  RegisterDto,
-  UpdateProfileDto,
 } from '../../features/auth/models';
-import { StorageUtil } from '../../utils/storage';
 import { ProfileStore } from '../../features/profile/profile.store';
+import { StorageUtil } from '../../utils/storage';
 import { UserStore } from '../state/user.store';
+import { KroniamService } from './kroniam.service';
 import { tokenStore } from './token.store';
 
 @Injectable({ providedIn: 'root' })
@@ -25,53 +17,45 @@ export class AuthService {
   private readonly store = tokenStore();
   private readonly userStore = inject(UserStore);
   private readonly profileStore = inject(ProfileStore);
-  private readonly api = inject(AuthApi);
+  private readonly kroniam = inject(KroniamService);
   private readonly router = inject(Router);
   private refreshInFlight$: Observable<RefreshResponse> | null = null;
 
-  login(dto: LoginDto) {
-    return this.api.login(dto).pipe(
-      tap((resp: LoginResponse) => {
-        this.store.set({ accessToken: resp.access_token });
-        this.userStore.setUser(resp.user);
-      })
-    );
+  /** Redirige al endpoint de salida de KronIAM (separado para pruebas). */
+  protected redirectExternal(url: string): void {
+    window.location.assign(url);
   }
 
-  register(dto: RegisterDto) {
-    return this.api.register(dto);
+  /** Inicia el flujo OIDC Authorization Code + PKCE S256 contra KronIAM. */
+  loginWithKroniam(returnUrl?: string): Promise<void> {
+    return this.kroniam.startLogin({ returnUrl });
   }
 
-  me() {
-    return this.api.me().pipe(
-      tap((resp: MeResponse) => {
-        this.userStore.setUser(resp);
-      })
-    );
+  /** Inicia el registro en KronIAM con prompt=create (si está habilitado). */
+  registerWithKroniam(returnUrl?: string): Promise<void> {
+    return this.kroniam.startLogin({ prompt: 'create', returnUrl });
   }
 
-  updateProfile(dto: UpdateProfileDto) {
-    return this.api.updateProfile(dto).pipe(
-      tap((resp: MeResponse) => {
-        this.userStore.setUser(resp);
-      })
-    );
+  /** Indica si la pestaña tenía una sesión KronIAM activa antes de recargar (F5). */
+  hasActiveSession(): boolean {
+    return this.kroniam.hasActiveSessionMarker();
   }
 
-  changePassword(dto: ChangePasswordDto) {
-    return this.api.changePassword(dto).pipe(
-      tap((resp: ChangePasswordResponse) => {
-        this.store.set({ accessToken: resp.access_token });
-      })
-    );
+  /** Intenta restaurar la sesión tras F5 con prompt=none sobre la sesión SSO de KronIAM. */
+  trySilentRestore(returnUrl?: string): Promise<void> {
+    return this.kroniam.startLogin({ prompt: 'none', returnUrl });
   }
 
-  requestPasswordReset(dto: PasswordResetRequestDto) {
-    return this.api.requestPasswordReset(dto);
+  supportsRegistration(): Promise<boolean> {
+    return this.kroniam.supportsPromptCreate();
   }
 
-  confirmPasswordReset(dto: PasswordResetConfirmDto) {
-    return this.api.confirmPasswordReset(dto);
+  me(): Observable<MeResponse> {
+    const current = this.userStore.user();
+    if (!current) {
+      throw new Error('No hay sesión activa.');
+    }
+    return of(current);
   }
 
   refresh(): Observable<RefreshResponse> {
@@ -79,10 +63,7 @@ export class AuthService {
       return this.refreshInFlight$;
     }
 
-    this.refreshInFlight$ = this.api.refresh().pipe(
-      tap((resp: RefreshResponse) => {
-        this.store.set({ accessToken: resp.access });
-      }),
+    this.refreshInFlight$ = from(this.kroniam.refreshTokens()).pipe(
       finalize(() => {
         this.refreshInFlight$ = null;
       }),
@@ -92,27 +73,32 @@ export class AuthService {
     return this.refreshInFlight$;
   }
 
-  logout() {
-    return this.api.logout().pipe(
-      tap((_resp: LogoutResponse) => {
+  logout(): Observable<LogoutResponse> {
+    return from(this.kroniam.buildLogoutUrl()).pipe(
+      map((logoutUrl) => {
         this.clearSession();
-        this.router.navigateByUrl('/login');
+        if (logoutUrl) {
+          this.redirectExternal(logoutUrl);
+        } else {
+          void this.router.navigateByUrl('/login');
+        }
+        return { message: 'Sesión cerrada.' };
       }),
-      // Si la API falla igual se limpia el estado
-      tap({
-        error: () => {
-          this.clearSession();
-          this.router.navigateByUrl('/login');
-        },
-      })
+      catchError(() => {
+        this.clearSession();
+        void this.router.navigateByUrl('/login');
+        return of({ message: 'Sesión cerrada localmente.' });
+      }),
+      shareReplay(1)
     );
   }
 
-  /** Limpia completamente la sesión local */
-  clearSession() {
+  /** Limpia completamente la sesión local en memoria y storage */
+  clearSession(): void {
     this.store.clear();
     this.userStore.clear();
     this.profileStore.clear();
+    this.kroniam.clearSessionMarker();
     StorageUtil.clearSession();
     StorageUtil.clearLocal();
   }

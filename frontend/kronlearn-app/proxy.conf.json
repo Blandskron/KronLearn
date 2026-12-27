@@ -1,13 +1,4 @@
 {
-  "/api/auth": {
-    "target": "http://localhost:8000",
-    "secure": false,
-    "changeOrigin": true,
-    "pathRewrite": {
-      "^/api/auth": ""
-    },
-    "logLevel": "debug"
-  },
   "/api/profile": {
     "target": "http://localhost:8001",
     "secure": false,
