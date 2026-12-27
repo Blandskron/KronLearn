@@ -37,9 +37,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ./backend/shared
           pip install pytest pytest-asyncio ruff bandit sqlalchemy alembic "psycopg[binary]" httpx fastapi pydantic-settings python-dotenv requests Jinja2 reportlab pypdf python-multipart weasyprint
-      - name: Run Ruff & Bandit static security analysis (backend + db)
+      - name: Run Ruff & Bandit static security analysis (backend + db + tests)
         run: |
-          python -m ruff check backend db
+          python -m ruff check backend db tests
           python -m bandit -r backend db -c pyproject.toml -q
       - name: Run DB schema & Alembic rollback tests
         env:
@@ -49,6 +49,10 @@ jobs:
         env:
           PYTHONPATH: backend/shared:db
         run: python -m pytest backend/shared/tests -v
+      - name: Run KronIAM E2E HTTP stub contract tests
+        env:
+          PYTHONPATH: backend/shared:db:tests/e2e_http
+        run: python -m pytest tests/e2e_http/test_kroniam_stub.py -v
       - name: Run AI & core microservices tests
         run: |
           for svc in \
@@ -66,17 +70,20 @@ jobs:
           PYTHONPATH="backend/notifications:backend/shared:db" python -m pytest backend/notifications/app/tests -v
 
   frontend-build:
-    name: Frontend Angular Build
+    name: Frontend Quality, Tests & Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies, audit, and build Angular app
+      - name: Install dependencies, typecheck, lint, test, audit, and build Angular app
         working-directory: frontend/kronlearn-app
         run: |
           npm ci
+          npm run typecheck
+          npm run lint
+          npm run test:ci
           npm audit --omit=dev --audit-level=high || true
           npm run build
 

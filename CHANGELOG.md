@@ -1,5 +1,19 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — E2E HTTP sobre KronIAM (RFC 7662), Vitest 100 % en verde y CI de frontend
+> Verificado: Vitest `51/51` archivos (`149/149` pruebas), `typecheck`, `lint` (`0` errores), `ng build` (Browser + SSR), Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests` (`99/99`), `tests/e2e_http/test_kroniam_stub.py` y `kronforge validate` / `score`.
+
+### E2E HTTP con introspección RFC 7662 (`tests/e2e_http/`)
+- Nuevo servidor HTTP ligero [`tests/e2e_http/kroniam_stub.py`](tests/e2e_http/kroniam_stub.py) (biblioteca estándar) que expone `/.well-known/openid-configuration`, `/health/ready` y `POST /oauth/introspect` con autenticación HTTP Basic, emisión/revocación de tokens opacos y control de expiración `exp`.
+- [`tests/e2e_http/run_gamification_privacy.py`](tests/e2e_http/run_gamification_privacy.py) y [`tests/e2e_http/run_arco_cascade.py`](tests/e2e_http/run_arco_cascade.py) dejan de generar claves RS256 locales (`JWT_PUBLIC_KEY_PATH`) y autentican los 10 servicios vía `KRONIAM_*` con pruebas explícitas de token desconocido (`401`), revocado (`401`) y expiración de caché acotada a `exp`.
+- Nueva prueba HTTP real [`tests/e2e_http/test_kroniam_stub.py`](tests/e2e_http/test_kroniam_stub.py) integrada en CI.
+
+### Frontend (`frontend/kronlearn-app`) y CI (`.github/workflows/kronlearn-ci.yml`)
+- **`NotificationsStore`**: ejecuta el intervalo de sondeo (`60 s`) y el listener `visibilitychange` fuera de `NgZone` (`runOutsideAngular`, reingresando solo al refrescar), resolviendo el bloqueo de `ApplicationRef.isStable` / `fixture.whenStable()` y los 5 timeouts de `inbox.page.spec.ts`.
+- **`CourseEditorPage`**: expone `minPreguntas` y `minLecciones` como getters para evitar el fallo de enlace vivo de Vite/esbuild en chunks compartidos de Vitest, y ajusta la aserción de vista previa sobre `.kl-editor__questions` / `.is-key`.
+- Corrección de las specs `author.guard.spec.ts` (reinicio de `TestBed`), `cursos.api.spec.ts` (`beforeEach` HTTP), `init.page.spec.ts` (espera asíncrona entre consentimientos) y `notifications-panel.component.spec.ts` (lectura del nombre accesible `aria-label`).
+- `.github/workflows/kronlearn-ci.yml` activa `npm run typecheck`, `npm run lint`, `npm run test:ci`, `ruff check backend db tests` y `tests/e2e_http/test_kroniam_stub.py` como gates de CI.
+
 ## [Sin publicar] — Consolidación de documentación (1 archivo por tema) y simplificación de carpetas `backend/`
 > Verificado: Ruff, Bandit, `db` (14/14), `backend/shared` (99/99), los 10 servicios FastAPI en sus nuevas rutas, `docker compose config` y `kronforge validate` / `score` en verde.
 

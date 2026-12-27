@@ -6,10 +6,10 @@
 
 ## Etapa 1 — Cierre Operativo de KronIAM (actual)
 - [ ] **Prueba en vivo contra `blandskron/kroniam:1.1.0`**: levantar el stack local con `npm run up`, completar la contraseña del propietario mediante el enlace de primer arranque y validar login, `/auth/callback`, recarga F5 (`prompt=none`), roles (`admin`/`instructor`/`user`), cierre de sesión y revocación/suspensión inmediata.
-- [ ] **E2E HTTP sobre introspección KronIAM**: migrar [`tests/e2e_http/run_gamification_privacy.py`](tests/e2e_http/run_gamification_privacy.py) y [`tests/e2e_http/run_arco_cascade.py`](tests/e2e_http/run_arco_cascade.py) para validar con un stub/instancia de introspección RFC 7662 en lugar de claves RS256 locales.
+- [x] **E2E HTTP sobre introspección KronIAM**: migrados [`tests/e2e_http/run_gamification_privacy.py`](tests/e2e_http/run_gamification_privacy.py) y [`tests/e2e_http/run_arco_cascade.py`](tests/e2e_http/run_arco_cascade.py) al stub HTTP RFC 7662 [`tests/e2e_http/kroniam_stub.py`](tests/e2e_http/kroniam_stub.py) (sin claves RS256 locales), validado con [`tests/e2e_http/test_kroniam_stub.py`](tests/e2e_http/test_kroniam_stub.py).
 
 ## Etapa 2 — Calidad Continua de Frontend y CI
-- [ ] **Vitest 100 % en verde**: corregir los 12 fallos preexistentes en `frontend/kronlearn-app` (`author.guard`, `course-editor`, `cursos.api`, `inbox.page`, `init.page`, `notifications-panel`) y activar `test:ci` como gate bloqueante en [`.github/workflows/kronlearn-ci.yml`](.github/workflows/kronlearn-ci.yml).
+- [x] **Vitest 100 % en verde**: corregidos los fallos preexistentes en `frontend/kronlearn-app` (`author.guard`, `course-editor`, `cursos.api`, `inbox.page` / `NotificationsStore`, `init.page`, `notifications-panel`; **51/51 archivos, 149/149 pruebas**) y activados `typecheck`, `lint` y `test:ci` como gates bloqueantes en [`.github/workflows/kronlearn-ci.yml`](.github/workflows/kronlearn-ci.yml).
 - [ ] **Playwright E2E y capturas actualizadas**: ejecutar la suite completa (incluida accesibilidad `a11y.spec.ts` en tema claro y oscuro) sobre los mocks de KronIAM y renovar las capturas de acceso público (`docs/screenshots/02-login.png`, `03-registro.png`, `04-recuperar-contrasena.png`).
 - [ ] **Higiene de dependencias y lint**: resolver alertas de `npm audit` y advertencias ESLint pendientes (`OnPush` y accesibilidad de teclado en `dashboard.page.html`).
 
