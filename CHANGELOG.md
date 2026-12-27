@@ -1,5 +1,18 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Consolidación de documentación (1 archivo por tema) y simplificación de carpetas `backend/`
+> Verificado: Ruff, Bandit, `db` (14/14), `backend/shared` (99/99), los 10 servicios FastAPI en sus nuevas rutas, `docker compose config` y `kronforge validate` / `score` en verde.
+
+### Estructura de `backend/`
+- Se renombran todos los módulos en `backend/` quitando los afijos `kronlearn-` y `-service`: `activities`, `certificates`, `challenges`, `coaching`, `curriculum`, `evaluation`, `gamification`, `learner-profile`, `learning-paths`, `notifications` y `shared` (el paquete Python instalable sigue siendo `kronlearn_shared` para no romper imports).
+- Actualizados todos los `Dockerfile`, `deploy/docker-compose.yml`, `.github/workflows/kronlearn-ci.yml`, `package.json`, `tests/e2e_http/run_gamification_privacy.py`, `pyproject.toml` y la documentación del ecosistema.
+
+### Consolidación de archivos `.md` (de 66 a 53 archivos, 1 documento único por tema)
+- **Nuevo [`ROADMAP.md`](ROADMAP.md)**: hoja de ruta única del proyecto (se retira la sección dispersa de roadmap en `backend/gamification/docs/TECHNICAL.md`).
+- **Privacidad y cumplimiento unificados en [`PRIVACY.md`](PRIVACY.md)**: fusiona `docs/compliance/README.md`, `DATA_INVENTORY_AND_FLOWS.md` y `NORMATIVE_AND_GAP_MATRIX.md`; se elimina `docs/compliance/`.
+- **Frontend unificado**: `frontend/docs/DESIGN_SYSTEM.md` se fusiona en `frontend/docs/TECHNICAL.md` y se elimina.
+- **Limpieza de duplicados**: se eliminan los 10 archivos `.agents/skills/*/SKILL.md` redundantes (ya consolidados en el `AGENTS.md` de cada módulo) y las referencias rotas a `docs/QUALITY_GATES.md`.
+
 ## [Sin publicar] — Migración completa de autenticación a KronIAM (`blandskron/kroniam:1.1.0`)
 > Verificado: disponibilidad de `blandskron/kroniam:1.1.0` en Docker Hub (`linux/amd64` y `linux/arm64`, digest `sha256:e330b80cc0d1c13a98dff80e30de6b070529bd4e477794b6deb729dfccbbfbbb`); Ruff y Bandit sin errores; `db` (14/14), `kronlearn-shared` (99/99), los 10 microservicios FastAPI en verde; frontend `typecheck`, `lint` (0 errores), specs de autenticación/KronIAM en Vitest y `ng build` (Browser + SSR) en verde; `docker compose config` y `kronforge validate` (`PASS`, 0 errores, 0 advertencias) + `kronforge score` (`88/100`, Nivel B).
 

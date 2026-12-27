@@ -84,7 +84,7 @@ def start(svc: str) -> None:
     port = PORTS[svc]
     env = {
         **os.environ,
-        "PYTHONPATH": f"{BACK / f'kronlearn-{svc}-service'}:{BACK / 'kronlearn-shared'}:{ROOT / 'db'}",
+        "PYTHONPATH": f"{BACK / svc}:{BACK / 'shared'}:{ROOT / 'db'}",
         "APP_ENV": "dev",
         "DATABASE_URL": DB_URL,
         "POSTGRES_USER": PG_USER, "POSTGRES_PASSWORD": PG_PASSWORD, "POSTGRES_DB": DB,
@@ -107,7 +107,7 @@ def start(svc: str) -> None:
     log = open(WORK / f"{svc}.log", "w")
     procs[svc] = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=BACK / f"kronlearn-{svc}-service", env=env, stdout=log, stderr=subprocess.STDOUT)
+        cwd=BACK / svc, env=env, stdout=log, stderr=subprocess.STDOUT)
     for _ in range(60):
         try:
             if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).status_code == 200:
@@ -127,7 +127,7 @@ def stop(svc: str) -> None:
 
 
 def main() -> None:
-    sys.path[:0] = [str(BACK / "kronlearn-shared")]
+    sys.path[:0] = [str(BACK / "shared")]
     from kronlearn_shared.security.encryption import pseudonymize_ref
 
     reset_db()
