@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { CertificatesApi } from '../certificates.api';
@@ -7,6 +7,7 @@ import { CertificateVerifyResponse } from '../models';
 @Component({
   standalone: true,
   selector: 'app-cert-verify',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, FormsModule],
   templateUrl: './verify.page.html',
   styleUrls: ['./verify.page.css'],

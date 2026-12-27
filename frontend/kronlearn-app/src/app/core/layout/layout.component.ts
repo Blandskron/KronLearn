@@ -1,4 +1,4 @@
-import { Component, computed, OnInit, OnDestroy, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { TopbarComponent } from './topbar/topbar.component';
@@ -9,6 +9,7 @@ import { FatigueModalComponent } from '../../shared/components/fatigue-modal/fat
 @Component({
   selector: 'app-layout',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CommonModule,
     RouterOutlet,

@@ -10,8 +10,8 @@
 
 ## Etapa 2 — Calidad Continua de Frontend y CI
 - [x] **Vitest 100 % en verde**: corregidos los fallos preexistentes en `frontend/kronlearn-app` (`author.guard`, `course-editor`, `cursos.api`, `inbox.page` / `NotificationsStore`, `init.page`, `notifications-panel`; **51/51 archivos, 149/149 pruebas**) y activados `typecheck`, `lint` y `test:ci` como gates bloqueantes en [`.github/workflows/kronlearn-ci.yml`](.github/workflows/kronlearn-ci.yml).
-- [ ] **Playwright E2E y capturas actualizadas**: ejecutar la suite completa (incluida accesibilidad `a11y.spec.ts` en tema claro y oscuro) sobre los mocks de KronIAM y renovar las capturas de acceso público (`docs/screenshots/02-login.png`, `03-registro.png`, `04-recuperar-contrasena.png`).
-- [ ] **Higiene de dependencias y lint**: resolver alertas de `npm audit` y advertencias ESLint pendientes (`OnPush` y accesibilidad de teclado en `dashboard.page.html`).
+- [x] **Playwright E2E y capturas actualizadas**: ejecutada la suite completa (**49/49 pruebas en verde**, incluida accesibilidad `a11y.spec.ts` en tema claro y oscuro) sobre los mocks de KronIAM, corregida la región viva `toast-global` y renovadas las capturas públicas (`docs/screenshots/02-login.png`, `03-registro.png`, `04-recuperar-contrasena.png`).
+- [x] **Higiene de dependencias y lint**: resuelta la vulnerabilidad de producción `parse5` (`npm audit --omit=dev`: **0 vulnerabilidades**, gate bloqueante en CI), eliminadas las 32 advertencias de ESLint (**0 errores, 0 advertencias**, `--max-warnings=0` en CI) y retiradas las vistas obsoletas `cursos/niveles/` y `cursos/resultado/`. (Las alertas remanentes solo en `devDependencies` corresponden a la futura migración mayor Angular 22 / Vitest 5).
 
 ## Etapa 3 — Identidad de Servicios, Multi-Organización y Escalado
 - [ ] **Cuentas de servicio/agente en KronIAM 1.1.0**: migrar progresivamente `INTERNAL_API_KEYS` estáticas a `client_credentials` + `subject_type` de KronIAM para llamadas internas y tareas `ops`.

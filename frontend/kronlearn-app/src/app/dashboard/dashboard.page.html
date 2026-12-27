@@ -168,8 +168,12 @@
 
 <!-- ===== Modal Resumen de Progreso ===== -->
 @if (showEvaluationModal()) {
-  <div class="modal-backdrop" (click)="closeEvaluationModal()">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="eval-modal-title" (click)="$event.stopPropagation()">
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    (click)="$event.target === $event.currentTarget && closeEvaluationModal()"
+  >
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="eval-modal-title">
       <header class="modal__header" data-tone="info">
         <span class="module__tile" aria-hidden="true">📊</span>
         <div>
@@ -231,8 +235,12 @@
 
 <!-- ===== Modal Ruta de Aprendizaje ===== -->
 @if (showCurriculumModal()) {
-  <div class="modal-backdrop" (click)="closeCurriculumModal()">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="path-modal-title" (click)="$event.stopPropagation()">
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    (click)="$event.target === $event.currentTarget && closeCurriculumModal()"
+  >
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="path-modal-title">
       <header class="modal__header" data-tone="brand">
         <span class="module__tile" aria-hidden="true">🧠</span>
         <div>

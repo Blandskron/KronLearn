@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { UserStore } from '../../../core/state/user.store';
 import { MeResponse } from '../models';
@@ -6,6 +6,7 @@ import { MeResponse } from '../models';
 @Component({
   standalone: true,
   selector: 'app-profile',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './profile.page.html',
   styleUrls: ['./profile.page.css'],
   imports: [CommonModule],

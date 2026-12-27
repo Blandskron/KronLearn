@@ -82,9 +82,9 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          npm run lint
+          npm run lint -- --max-warnings=0
           npm run test:ci
-          npm audit --omit=dev --audit-level=high || true
+          npm audit --omit=dev --audit-level=high
           npm run build
 
   db-postgres-lifecycle:

@@ -21,6 +21,16 @@ export interface ChatResponse {
   last_interaction_at: string;
 }
 
+export interface FatiguePayload {
+  user_ref?: string;
+  language?: string;
+  text?: string;
+  signals?: {
+    activity_markers?: string[];
+    time_elapsed_secs?: number;
+  };
+}
+
 export interface FatigueResponse {
   suggest_break: boolean;
   coaching_snippet: string;
@@ -69,7 +79,7 @@ export class CoachingApi {
     );
   }
 
-  fatigue(payload?: any): Observable<FatigueResponse> {
+  fatigue(payload?: FatiguePayload): Observable<FatigueResponse> {
     const text =
       payload?.text ??
       'recomiéndame tomarme un descanso detectaste que estoy fatigada';

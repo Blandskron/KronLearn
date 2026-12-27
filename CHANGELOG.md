@@ -1,5 +1,15 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Cierre Etapa 2: Playwright 49/49, ESLint 0 advertencias, `npm audit` prod en 0 y capturas KronIAM
+> Verificado: Playwright E2E `49/49` (`a11y` tema claro/oscuro, teclado, notificaciones, gamificación, autoría y smoke), Vitest `51/51` (`149/149`), `typecheck`, `eslint --max-warnings=0` (`0` errores, `0` advertencias), `npm audit --omit=dev` (`0` vulnerabilidades), `ng build` (Browser + SSR) y `kronforge validate` / `score`.
+
+### Frontend, Accesibilidad y Dependencias (`frontend/kronlearn-app`)
+- **`ToastGlobalComponent`**: mantiene los contenedores `aria-live="polite"` / `aria-live="assertive"` en el DOM pero asigna `role="status"` y `role="alert"` únicamente al `.toast` visible, eliminando alertas vacías fantasma en el árbol de accesibilidad (y desbloqueando 3 pruebas E2E de Playwright).
+- **ESLint 0 errores / 0 advertencias**: añadida estrategia `ChangeDetectionStrategy.OnPush` en `layout`, `profile`, `download`, `verify`, `chats`, `mis-certificaciones`, `fatigue-modal` y `loader`; corregida accesibilidad de backdrops modales (`role="presentation"`) en `dashboard.page.html` y `feedback-modal.component.html`; tipado estricto sin `any` en `coaching.api.ts`, `chats.page.ts`, `fatigue-modal.component.ts` y `fatigue-monitor.service.ts` (que ahora lee `sub` desde `UserStore` y ejecuta el intervalo fuera de `NgZone`).
+- **Limpieza de vistas retiradas**: eliminados los directorios sin referencias `src/app/features/cursos/niveles/` y `src/app/features/cursos/resultado/` (retirados en Ciclo 4).
+- **Unificación visual de acceso KronIAM y capturas**: aplicados estilos de tarjeta Playful (`.auth-card`) en `/login` y `/register`, enlace a recuperación en `/login`, actualización de leyendas en [`index.html`](index.html) y renovación de [`docs/screenshots/02-login.png`](docs/screenshots/02-login.png), [`03-registro.png`](docs/screenshots/03-registro.png) y [`04-recuperar-contrasena.png`](docs/screenshots/04-recuperar-contrasena.png).
+- **Seguridad y CI**: `npm audit fix` actualiza `parse5` (`8.1.1`) y `hono` (`4.13.28`) dejando `npm audit --omit=dev` en **0 vulnerabilidades**; [`.github/workflows/kronlearn-ci.yml`](.github/workflows/kronlearn-ci.yml) endurece `npm run lint -- --max-warnings=0` y hace bloqueante `npm audit --omit=dev --audit-level=high`.
+
 ## [Sin publicar] — E2E HTTP sobre KronIAM (RFC 7662), Vitest 100 % en verde y CI de frontend
 > Verificado: Vitest `51/51` archivos (`149/149` pruebas), `typecheck`, `lint` (`0` errores), `ng build` (Browser + SSR), Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests` (`99/99`), `tests/e2e_http/test_kroniam_stub.py` y `kronforge validate` / `score`.
 
