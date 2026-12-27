@@ -57,20 +57,20 @@ describe('GuestGuard, AdminGuard y authInterceptor (Ciclo 3)', () => {
       providers: [
         {
           provide: ENV_SERVICES,
-          useValue: { auth: 'http://localhost:8000', profile: '/api/profile' },
+          useValue: { profile: 'http://localhost:8001', gamification: '/api/gamification' },
         },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
     });
 
-    tokenStore().set({ accessToken: 'secret-jwt' });
+    tokenStore().set({ accessToken: 'secret-opaque-token' });
     const http = TestBed.inject(HttpClient);
     const httpMock = TestBed.inject(HttpTestingController);
 
-    http.get('http://localhost:8000/auth/me/').subscribe();
-    const internalReq = httpMock.expectOne('http://localhost:8000/auth/me/');
-    expect(internalReq.request.headers.get('Authorization')).toBe('Bearer secret-jwt');
+    http.get('http://localhost:8001/api/v1/profile/me').subscribe();
+    const internalReq = httpMock.expectOne('http://localhost:8001/api/v1/profile/me');
+    expect(internalReq.request.headers.get('Authorization')).toBe('Bearer secret-opaque-token');
     expect(internalReq.request.withCredentials).toBe(true);
     internalReq.flush({});
 

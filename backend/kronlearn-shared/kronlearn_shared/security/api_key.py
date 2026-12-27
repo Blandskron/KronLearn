@@ -14,6 +14,7 @@ from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 
 from kronlearn_shared.security.jwt import AuthUser, _bearer_scheme, decode_rs256_token, load_public_key_cached
+from kronlearn_shared.security.kroniam import introspect_kroniam_token
 
 logger = logging.getLogger(__name__)
 
@@ -112,12 +113,13 @@ class APIKeyValidator:
 
 def create_internal_or_admin_dependency(
     *,
-    public_key_path_provider: Callable[[], str | None],
+    public_key_path_provider: Callable[[], str | None] | None = None,
     valid_keys_provider: Callable[[], Iterable[str | None]],
     allowed_roles: tuple[str, ...] = ("admin", "instructor", "issuer"),
     public_key_pem_provider: Callable[[], str | None] | None = None,
+    kroniam_config_provider: Callable[[], dict[str, str | None]] | None = None,
 ) -> Callable:
-    """Permite acceso a llamadas internas con X-API-KEY válida o JWT RS256 con rol privilegiado."""
+    """Permite acceso a llamadas internas con X-API-KEY válida o token KronIAM/RS256 con rol privilegiado."""
 
     def _dep(
         credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
@@ -129,16 +131,29 @@ def create_internal_or_admin_dependency(
         )
 
         if credentials and credentials.credentials:
-            pem = public_key_pem_provider() if public_key_pem_provider else None
-            if not pem:
-                pk_path = public_key_path_provider()
-                if not pk_path:
-                    if is_internal:
-                        return AuthUser(user_ref="internal-service", scopes=["internal"])
-                    raise RuntimeError("Debe configurar JWT_PUBLIC_KEY_PATH o JWT_PUBLIC_KEY")
-                pem = load_public_key_cached(pk_path)
             try:
-                user = decode_rs256_token(credentials.credentials, pem)
+                k_cfg = kroniam_config_provider() if kroniam_config_provider else None
+                if k_cfg and k_cfg.get("server_url") and k_cfg.get("client_id") and k_cfg.get("client_secret"):
+                    user = introspect_kroniam_token(
+                        credentials.credentials,
+                        server_url=str(k_cfg["server_url"]),
+                        client_id=str(k_cfg["client_id"]),
+                        client_secret=str(k_cfg["client_secret"]),
+                        resource=k_cfg.get("resource"),
+                        issuer=k_cfg.get("issuer"),
+                        allowed_organizations=k_cfg.get("allowed_organizations"),
+                        admin_subs=k_cfg.get("admin_subs"),
+                    )
+                else:
+                    pem = public_key_pem_provider() if public_key_pem_provider else None
+                    if not pem:
+                        pk_path = public_key_path_provider() if public_key_path_provider else None
+                        if not pk_path:
+                            if is_internal:
+                                return AuthUser(user_ref="internal-service", scopes=["internal"])
+                            raise RuntimeError("Debe configurar KronIAM (KRONIAM_SERVER_URL/CLIENT_ID/CLIENT_SECRET) o JWT_PUBLIC_KEY_PATH")
+                        pem = load_public_key_cached(pk_path)
+                    user = decode_rs256_token(credentials.credentials, pem)
             except HTTPException:
                 if is_internal:
                     return AuthUser(user_ref="internal-service", scopes=["internal"])

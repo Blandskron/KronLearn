@@ -13,6 +13,13 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "sqlite:///./coaching.db"
     JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
+    KRONIAM_SERVER_URL: str = ""
+    KRONIAM_ISSUER: str = ""
+    KRONIAM_RESOURCE: str = "http://localhost:4200"
+    KRONIAM_API_CLIENT_ID: str = ""
+    KRONIAM_API_CLIENT_SECRET: str = ""
+    KRONIAM_ALLOWED_ORGANIZATIONS: str = ""
+    KRONIAM_ADMIN_SUBS: str = ""
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
     # Claves `servicio:secreto` aceptadas en los endpoints internos (exportación/supresión ARCO).
     INTERNAL_API_KEYS: str = ""

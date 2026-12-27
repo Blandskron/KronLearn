@@ -1,7 +1,7 @@
 # AGENTS.md — KronLearn Ecosystem (KronForge Standard)
 
 ## Visión y Estándar
-**KronLearn** es un ecosistema Open Source (licencia **MIT**) y **Agents-First & Human-Friendly** gobernado bajo **KronForge v3.5.0**. Cada uno de los 14 módulos (`backend/kronlearn-*`, `frontend/` y `db/`) es autónomo y contiene:
+**KronLearn** es un ecosistema Open Source (licencia **MIT**) y **Agents-First & Human-Friendly** gobernado bajo **KronForge v3.5.0**. Cada uno de los 13 módulos (`backend/kronlearn-*`, `frontend/` y `db/`) es autónomo y contiene:
 - `README.md`: propósito, instalación, variables de entorno y pruebas (para personas).
 - `AGENTS.md`: reglas, protocolo de trabajo, procedimientos al modificar el módulo y **criterios de aceptación** con sus comandos.
 - `docs/TECHNICAL.md`: endpoints, contratos, modelos de datos e integraciones.

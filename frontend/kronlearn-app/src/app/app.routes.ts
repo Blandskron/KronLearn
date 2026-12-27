@@ -9,6 +9,7 @@ import { LayoutComponent } from './core/layout/layout.component';
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/landing/landing.page').then(m => m.LandingPage), pathMatch: 'full' },
   { path: 'login', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/login/login.page').then(m => m.LoginPage) },
+  { path: 'auth/callback', loadComponent: () => import('./features/auth/callback/auth-callback.page').then(m => m.AuthCallbackPage) },
   { path: 'register', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/register/register.page').then(m => m.RegisterPage) },
   { path: 'forgot-password', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/reset/forgot-password.page').then(m => m.ForgotPasswordPage) },
   { path: 'reset-password', canActivate: [GuestGuard], loadComponent: () => import('./features/auth/reset/reset-password.page').then(m => m.ResetPasswordPage) },

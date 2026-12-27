@@ -1,36 +1,32 @@
 /**
- * 🌍 KronLearn Environment Configuration (Localhost)
- * ==============================================
- * Entorno de desarrollo / pruebas en máquina local.
- *
- * Angular se comunica directamente con los microservicios
- * levantados en localhost, cada uno con su propio puerto.
- *
- * Ejemplo:
- *   POST `${environment.services.auth}/auth/login`
- *   → http://localhost:8000/auth/login ✅
+ * KronLearn Environment Configuration (Localhost)
+ * Autenticación gestionada por KronIAM (OpenID Connect + PKCE S256).
  */
 
 export const environment = {
   production: false,
 
-  // 🔗 Base local (para debug o proxy)
   apiGatewayPrefix: 'http://localhost',
 
-  // 🧩 Microservicios KronLearn (localhost + puertos individuales)
-  services: {
-    auth:         'http://localhost:8000', // Auth-Service
-    profile:      'http://localhost:8001', // Profile-Service
-    gamification: 'http://localhost:8002', // Gamification-Service
-    levels:       'http://localhost:8003', // Levels-Service
-    activities:   'http://localhost:8004', // Activities-Service
-    notifications:'http://localhost:8005', // Notifications-Service
-    evaluation:         'http://localhost:8006', // EVALUATION-Service (IA evaluadora)
-    curriculum:      'http://localhost:8007', // Curriculum-Service (Quick Training)
-    training:     'http://localhost:8007', // Training alias → Curriculum
-    certificates: 'http://localhost:8008', // Certificates-Service
-    coaching:         'http://localhost:8020', // COACHING-Service (IA empática)
+  kroniam: {
+    issuer: 'http://localhost:8080',
+    clientId: '',
+    resource: 'http://localhost:4200',
+    redirectUri: 'http://localhost:4200/auth/callback',
+    postLogoutRedirectUri: 'http://localhost:4200/login',
+  },
 
-    challenges:   'http://localhost:8030', // Challenges-Service
+  services: {
+    profile:       'http://localhost:8001',
+    gamification:  'http://localhost:8002',
+    levels:        'http://localhost:8003',
+    activities:    'http://localhost:8004',
+    notifications: 'http://localhost:8005',
+    evaluation:    'http://localhost:8006',
+    curriculum:    'http://localhost:8007',
+    training:      'http://localhost:8007',
+    certificates:  'http://localhost:8008',
+    coaching:      'http://localhost:8020',
+    challenges:    'http://localhost:8030',
   },
 };

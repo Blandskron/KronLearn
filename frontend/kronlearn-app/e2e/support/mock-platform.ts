@@ -10,12 +10,31 @@ import { Page, Route } from '@playwright/test';
  */
 
 export const USER = 'e2e-ana';
+export const KRONIAM_ISSUER = 'http://localhost:8080';
+export const KRONIAM_CLIENT_ID = 'kronlearn-e2e-frontend';
 /** Origen del frontend bajo prueba (dev server o stack Docker vía KRONLEARN_E2E_URL). */
 export const ORIGIN = new URL(process.env['KRONLEARN_E2E_URL'] || 'http://localhost:4200').origin;
 
-export function fakeJwt(sub: string): string {
+export function fakeIdToken(
+  sub: string,
+  opts: { username?: string; email?: string; roles?: string[]; organization?: string; nonce?: string } = {}
+): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub, groups: ['student'], exp: 4102444800 })}.firma`;
+  return `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
+    iss: KRONIAM_ISSUER,
+    aud: KRONIAM_CLIENT_ID,
+    sub,
+    name: opts.username ?? 'ana',
+    email: opts.email ?? 'ana@example.com',
+    organization: opts.organization ?? 'org-e2e',
+    roles: opts.roles ?? ['user'],
+    nonce: opts.nonce ?? 'e2e-nonce',
+    exp: 4102444800,
+  })}.firma`;
+}
+
+export function fakeJwt(sub: string): string {
+  return fakeIdToken(sub);
 }
 
 export interface Tx {
@@ -179,13 +198,78 @@ export function json(route: Route, body: unknown, status = 200) {
 export async function mockPlatform(
   page: Page,
   game: FakeGamification,
-  opts: { rankingOutsideTop?: boolean; notifications?: FakeNotifications } = {}
+  opts: {
+    rankingOutsideTop?: boolean;
+    notifications?: FakeNotifications;
+    roles?: string[];
+    username?: string;
+  } = {}
 ) {
   const notifications = opts.notifications ?? new FakeNotifications();
+  const roles = opts.roles ?? ['user'];
+  const username = opts.username ?? 'ana';
+  let lastNonce = 'e2e-nonce';
+
+  // Simula una pestaña con sesión SSO activa en KronIAM para que AuthGuard restaure con prompt=none.
+  await page.addInitScript(() => {
+    sessionStorage.setItem('kronlearn.oidc.session_active', '1');
+  });
+
+  await page.route('**/kroniam-config.json', (route) =>
+    json(route, {
+      issuer: KRONIAM_ISSUER,
+      clientId: KRONIAM_CLIENT_ID,
+      resource: ORIGIN,
+      redirectUri: `${ORIGIN}/auth/callback`,
+      postLogoutRedirectUri: `${ORIGIN}/login`,
+    })
+  );
+
+  await page.route(`${KRONIAM_ISSUER}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === 'OPTIONS') {
+      return route.fulfill({
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': ORIGIN,
+          'Access-Control-Allow-Headers': '*',
+          'Access-Control-Allow-Methods': 'GET,POST',
+        },
+      });
+    }
+    if (url.pathname === '/.well-known/openid-configuration') {
+      return json(route, {
+        issuer: KRONIAM_ISSUER,
+        authorization_endpoint: `${KRONIAM_ISSUER}/oauth/authorize`,
+        token_endpoint: `${KRONIAM_ISSUER}/oauth/token`,
+        end_session_endpoint: `${KRONIAM_ISSUER}/oauth/logout`,
+        prompt_values_supported: ['none', 'create'],
+      });
+    }
+    if (url.pathname === '/oauth/authorize') {
+      const state = url.searchParams.get('state') ?? '';
+      lastNonce = url.searchParams.get('nonce') ?? 'e2e-nonce';
+      const redirectUri = url.searchParams.get('redirect_uri') ?? `${ORIGIN}/auth/callback`;
+      const target = `${redirectUri}?code=e2e-code&state=${encodeURIComponent(state)}&iss=${encodeURIComponent(KRONIAM_ISSUER)}`;
+      return route.fulfill({ status: 302, headers: { Location: target } });
+    }
+    if (url.pathname === '/oauth/token' && req.method() === 'POST') {
+      return json(route, {
+        access_token: 'opaque-e2e-access-token',
+        id_token: fakeIdToken(USER, { username, roles, nonce: lastNonce }),
+        refresh_token: 'opaque-e2e-refresh-token',
+        expires_in: 600,
+      });
+    }
+    return json(route, {});
+  });
+
   await page.route(/http:\/\/localhost:80\d\d\/.*/, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
+    if (url.port === '8080') return route.fallback();
 
     if (req.method() === 'OPTIONS') {
       return route.fulfill({
@@ -198,10 +282,6 @@ export async function mockPlatform(
         },
       });
     }
-
-    // Auth: sesión restaurada por cookie (refresh) y perfil del usuario.
-    if (path === '/auth/refresh/') return json(route, { access: fakeJwt(USER), access_token: fakeJwt(USER) });
-    if (path === '/auth/me/') return json(route, { id: 1, username: 'ana', email: 'ana@example.com', is_active: true, groups: ['student'] });
 
     // Gamificación (contratos de kronlearn_shared.contracts.gamification).
     if (path.startsWith('/api/v1/gamification/')) {

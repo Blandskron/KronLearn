@@ -29,8 +29,8 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
 
     script = ScriptDirectory.from_config(cfg)
     revs = list(script.walk_revisions())
-    assert len(revs) == 20
-    assert revs[0].revision == "0020_notifications_reliability"
+    assert len(revs) == 21
+    assert revs[0].revision == "0021_kroniam_user_identities"
 
     # Install (upgrade head)
     command.upgrade(cfg, "head")
@@ -81,6 +81,14 @@ def test_alembic_install_and_rollback_lifecycle(tmp_path, monkeypatch):
     assert notif_indexes["uq_notifications_issuer_user_idempotency"]["unique"]
     assert "ix_notifications_user_read_created" in notif_indexes
     assert "ix_notifications_user_ref" not in notif_indexes
+    assert "user_identities" in tables_after_up
+    id_uniques = {uc["name"] for uc in inspect(engine).get_unique_constraints("user_identities")}
+    assert {"uq_user_identities_issuer_subject", "uq_user_identities_user_ref"} <= id_uniques
+
+    # Rollback de 0021: elimina user_identities sin tocar el resto del esquema
+    command.downgrade(cfg, "-1")
+    assert "user_identities" not in set(inspect(engine).get_table_names())
+    assert "notifications" in set(inspect(engine).get_table_names())
 
     # Rollback de 0020: quita emisor, idempotencia y lectura; recupera el índice anterior
     command.downgrade(cfg, "-1")
@@ -436,7 +444,8 @@ def test_offline_sql_export_covers_every_migration(monkeypatch):
     assert "ALTER TABLE evaluations DROP CONSTRAINT IF EXISTS evaluations_course_id_fkey" in up
     assert "CREATE INDEX IF NOT EXISTS ix_evaluations_course_id" in up
     assert "CREATE TABLE points_award_rejections" in up
-    assert up.count("CREATE TABLE ") == 50  # 49 tablas creadas en la historia + alembic_version
+    assert up.count("CREATE TABLE ") == 51  # 50 tablas creadas en la historia + alembic_version
+    assert "CREATE TABLE user_identities" in up
     assert "CREATE TABLE catalog_course_versions" in up and "CREATE TABLE certificate_reviews" in up
     assert "CREATE TABLE level_attempts" in up and "DROP TABLE rubric_criteria" in up
     assert "UPDATE learner_profiles SET status = 'diagnosed'" in up

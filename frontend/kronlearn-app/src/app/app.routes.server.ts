@@ -12,6 +12,7 @@ export const serverRoutes: ServerRoute[] = [
   // 🔹 Rutas públicas
   { path: '', renderMode: RenderMode.Prerender },
   { path: 'login', renderMode: RenderMode.Prerender },
+  { path: 'auth/callback', renderMode: RenderMode.Client },
   { path: 'register', renderMode: RenderMode.Prerender },
   { path: 'forgot-password', renderMode: RenderMode.Prerender },
   { path: 'reset-password', renderMode: RenderMode.Client },

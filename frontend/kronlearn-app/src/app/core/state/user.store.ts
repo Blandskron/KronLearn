@@ -23,6 +23,7 @@ export class UserStore {
       return role === 'admin' || role === 'curriculum:admin';
     })
   );
+  readonly organization = computed(() => this._user()?.organization ?? null);
   /** Puede escribir en el catálogo de cursos (instructores y administradores; Ciclo 5 de learning-paths). */
   readonly isAuthor = computed(
     () =>

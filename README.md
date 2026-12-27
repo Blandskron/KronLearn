@@ -108,9 +108,9 @@ Capturas reales de la aplicación levantada con `npm run up` (escritorio 1440×9
 
 ```text
 KronLearn/
+├── kroniam/                                # Manifiesto app.toml, compose y scripts locales de KronIAM (blandskron/kroniam:1.1.0)
 ├── backend/
-│   ├── kronlearn-shared/                   # Contratos Pydantic v2, seguridad RS256/API-Key, observabilidad y orquestador
-│   ├── kronlearn-auth-service/             # Identidad, JWT RS256 y RBAC (puerto 8000)
+│   ├── kronlearn-shared/                   # Contratos Pydantic v2, introspección KronIAM RFC 7662, API-Key, observabilidad y orquestador
 │   ├── kronlearn-learner-profile-service/  # Perfilamiento cognitivo y diagnóstico universal (puerto 8001)
 │   ├── kronlearn-gamification-service/     # Puntos, ledger, ranking, rangos, insignias y rachas (puerto 8002)
 │   ├── kronlearn-learning-paths-service/   # Cursos, evaluación en servidor, catálogo de instructores y certificación (puerto 8003)
@@ -154,11 +154,23 @@ npm run up
 ```
 
 El comando:
-- crea `.env` desde `.env.example` si no existe y genera los secretos locales (claves inter-servicio, cifrado y superusuario `admin_kron`). Un `.env` existente no se sobrescribe;
-- construye las imágenes, aplica las migraciones y arranca los 11 servicios, PostgreSQL y el frontend;
-- espera a que todo esté sano y comprueba el frontend y el proxy de APIs. Si algo falla, termina con error y dice qué servicio revisar.
+- crea `.env` desde `.env.example` si no existe y genera los secretos locales (claves inter-servicio, cifrado y firma de certificados). Un `.env` existente no se sobrescribe;
+- arranca **KronIAM** (`blandskron/kroniam:1.1.0`), registra `kroniam/app.toml` y sincroniza los clientes OIDC (`frontend` PKCE y `api` de introspección) en `.env` y `kroniam/app.env`;
+- construye las imágenes, aplica las migraciones y arranca los 10 microservicios FastAPI, PostgreSQL, KronIAM y el frontend;
+- espera a que todo esté sano y comprueba el frontend y KronIAM. Si algo falla, termina con error y dice qué servicio revisar.
 
-Aplicación: http://localhost:4200. La contraseña del administrador queda en `.env` (`KRONLEARN_ADMIN_PASSWORD`). `npm run logs` muestra los logs y `npm run down` detiene todo (los datos se conservan; `docker compose -f deploy/docker-compose.yml down -v` los borra).
+Aplicación: http://localhost:4200 · Consola KronIAM: http://localhost:8080 (en el primer arranque se muestra el enlace de un solo uso para elegir la contraseña del propietario). `npm run logs` muestra los logs y `npm run down` detiene todo (los datos se conservan; `docker compose -f deploy/docker-compose.yml down -v` los borra).
+
+También puedes gestionar KronIAM de forma independiente desde `kroniam/`:
+
+```bash
+sh kroniam/kroniam.sh tu@correo.org          # primer arranque (Linux/macOS/Git Bash)
+# o en PowerShell:
+powershell -ExecutionPolicy Bypass -File kroniam/kroniam.ps1 tu@correo.org
+docker compose -f kroniam/compose.yaml stop  # parar sin perder datos
+```
+
+Para despliegues reales con HTTPS/TLS, sigue la guía oficial de producción de KronIAM: https://github.com/Blandskron/KronIAM/blob/main/docs/guias/produccion.md.
 
 En macOS o Linux, con un `.env` completo (ver `.env.example`):
 

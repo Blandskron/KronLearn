@@ -1,5 +1,28 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Migración completa de autenticación a KronIAM (`blandskron/kroniam:1.1.0`)
+> Verificado: disponibilidad de `blandskron/kroniam:1.1.0` en Docker Hub (`linux/amd64` y `linux/arm64`, digest `sha256:e330b80cc0d1c13a98dff80e30de6b070529bd4e477794b6deb729dfccbbfbbb`); Ruff y Bandit sin errores; `db` (14/14), `kronlearn-shared` (99/99), los 10 microservicios FastAPI en verde; frontend `typecheck`, `lint` (0 errores), specs de autenticación/KronIAM en Vitest y `ng build` (Browser + SSR) en verde; `docker compose config` y `kronforge validate` (`PASS`, 0 errores, 0 advertencias) + `kronforge score` (`88/100`, Nivel B).
+
+### Infraestructura y Orquestación (`kroniam/` + `deploy/docker-compose.yml`)
+- Se añade el kit oficial de integración `kroniam/` (`compose.yaml`, `app.toml`, `preparar.sh`, `kroniam.sh`, `kroniam.ps1`, `.gitignore`) sobre la imagen **`blandskron/kroniam:1.1.0`**, declarando los roles `admin`, `instructor` y `user`, el cliente SPA `frontend` (PKCE `S256`) y el cliente confidencial `api` (introspección RFC 7662).
+- `deploy/docker-compose.yml` reemplaza el servicio `auth` y el volumen `jwt_keys` por el servicio `kroniam` (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, healthcheck en `/health/ready`) y propaga `KRONIAM_SERVER_URL`, `KRONIAM_ISSUER`, `KRONIAM_RESOURCE`, `KRONIAM_API_CLIENT_ID`, `KRONIAM_API_CLIENT_SECRET`, `KRONIAM_ALLOWED_ORGANIZATIONS` y `KRONIAM_ADMIN_SUBS` a los 10 microservicios FastAPI.
+- `scripts/up.ps1` (`npm run up`) levanta KronIAM, registra `kroniam/app.toml`, genera `kroniam/app.env` y sincroniza los secretos OIDC en `.env`.
+
+### Backend (`kronlearn-shared` + 10 microservicios FastAPI)
+- Nuevo módulo `kronlearn_shared.security.kroniam`: introspección OAuth 2.0 RFC 7662 con descubrimiento dinámico (`/.well-known/openid-configuration`), caché acotado a `min(60s, exp)` indexado por SHA-256 del token, verificación estricta de `active`, `exp`, `iss` y `aud`/`resource`, rechazo de `subject_type` de servicio/agente en rutas humanas, aislamiento de roles por `organization` (`KRONIAM_ALLOWED_ORGANIZATIONS`) y asignación explícita de administradores globales por `sub` inmutable (`KRONIAM_ADMIN_SUBS`).
+- `AuthUser` incorpora `organization`, `issuer` y `subject_type`; `create_internal_or_admin_dependency` y los 10 microservicios FastAPI migran a `create_auth_dependency` / `introspect_kroniam_token` (obligatorio en `APP_ENV=prod`).
+
+### Integridad de Usuarios Existentes y Datos (`db/`)
+- Migración reversible `0021_kroniam_user_identities` (`db/alembic/versions/0021_kroniam_user_identities.py` + `UserIdentityRecord` en `unified_schema.py` + SQL regenerado en `db/sql/`): crea `user_identities` con unicidad `(issuer, subject)`, `user_ref` y `legacy_user_ref` (nunca se enlaza por correo).
+- Herramienta `db/scripts/migrate_user_refs_to_kroniam.py` (con `--dry-run`, detección de colisiones e idempotencia) para migrar atómicamente todas las referencias `user_ref` heredadas en `kronlearn_db` al UUID `sub` de KronIAM.
+
+### Frontend (`frontend/kronlearn-app`)
+- `KroniamService` implementa el flujo OpenID Connect Authorization Code + **PKCE `S256`** con WebCrypto, validación de `state`, `iss` (RFC 9207), `nonce`, `aud` y `exp`, registro mediante `prompt=create`, rotación estricta de `refresh_token` en memoria, restauración silenciosa tras F5 mediante `prompt=none` sobre la sesión SSO de KronIAM y cierre de sesión vía `end_session_endpoint` con `id_token_hint`.
+- Nueva ruta `/auth/callback` (`AuthCallbackPage`), carga dinámica de configuración en `/kroniam-config.json` (generada en contenedor por `docker-entrypoint.d/40-kroniam-config.sh`), actualización de pantallas de acceso (`/login`, `/register`, `/forgot-password`, `/reset-password`), interceptores, `nginx.conf` (sin `/api/auth/`), `proxy.conf.json`, pruebas unitarias y mocks E2E de Playwright.
+
+### Retiro de `backend/kronlearn-auth-service`
+- Eliminación completa de `backend/kronlearn-auth-service/`, `frontend/kronlearn-app/src/app/features/auth/auth.api.ts`, dependencias Django en CI (`.github/workflows/kronlearn-ci.yml`) y todas las referencias obsoletas en arquitectura, runbook, seguridad, privacidad, cumplimiento y `.env.example`.
+
 ## [Sin publicar] — CI: job "DB & Backend Pytest Suites" en verde
 > Verificado: el job completo del workflow, reproducido en un contenedor `python:3.12` con las mismas dependencias (FastAPI 0.165.2), pasa: Ruff, Bandit, `db`, `kronlearn-shared`, los 10 servicios y auth.
 

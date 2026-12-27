@@ -53,7 +53,6 @@ export class PrivacyApiService {
     inject(ENV_SERVICES, { optional: true }) ?? environment.services;
 
   private readonly profileBase = `${this.services.profile}/api/v1/privacy`;
-  private readonly authBase = `${this.services.auth}`;
 
   async getNotice(): Promise<PrivacyNotice> {
     return await firstValueFrom(this.http.get<PrivacyNotice>(`${this.profileBase}/notice`));
@@ -94,13 +93,13 @@ export class PrivacyApiService {
   }
 
   async exportAuthData(): Promise<Record<string, unknown>> {
-    return await firstValueFrom(
-      this.http.get<Record<string, unknown>>(`${this.authBase}/auth/me/export/`, { withCredentials: true })
-    );
+    return {
+      provider: 'kroniam',
+      note: 'Las credenciales y el registro de identidad se gestionan en KronIAM.',
+    };
   }
 
   async eraseMyAccount(): Promise<void> {
     await firstValueFrom(this.http.delete(`${this.profileBase}/me`, { withCredentials: true }));
-    await firstValueFrom(this.http.delete(`${this.authBase}/auth/me/`, { withCredentials: true }));
   }
 }

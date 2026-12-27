@@ -1,139 +1,30 @@
 <kl-auth-layout>
-  <div class="auth-wrapper">
-    <section class="login-container" aria-labelledby="register-heading">
-      <h1 id="register-heading" class="login-title">
-        Crear <span class="highlight">cuenta</span>
-      </h1>
+  <section class="auth-card" aria-labelledby="register-heading">
+    <h1 id="register-heading" class="auth-title">Crea tu cuenta</h1>
+    <p class="auth-subtitle">El registro y la seguridad de tu cuenta están gestionados por KronIAM.</p>
 
-      <p class="login-subtitle">Únete a tu ruta neuroadaptativa</p>
-
+    <div class="auth-form-stack">
       @if (error()) {
-        <div class="form-alert" role="alert" aria-live="assertive">{{ error() }}</div>
+        <div class="auth-error-banner" role="alert">
+          {{ error() }}
+        </div>
       }
-      @if (success()) {
-        <div class="form-success" role="status" aria-live="polite">{{ success() }}</div>
-      }
 
-      <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
-        <div class="field-group">
-          <label for="reg-username" class="field-label">Nombre de usuario</label>
-          <input
-            id="reg-username"
-            type="text"
-            formControlName="username"
-            placeholder="Ej. ada_lovelace"
-            autocomplete="username"
-            [attr.aria-invalid]="form.get('username')?.invalid && form.get('username')?.touched ? 'true' : null"
-            [attr.aria-describedby]="form.get('username')?.invalid && form.get('username')?.touched ? 'reg-username-err' : null"
-          />
-          @if (form.get('username')?.invalid && form.get('username')?.touched) {
-            <p id="reg-username-err" class="error-message" role="alert">
-              Ingresa un nombre de usuario de al menos 3 caracteres.
-            </p>
-          }
-        </div>
-
-        <div class="field-group">
-          <label for="reg-email" class="field-label">Correo electrónico</label>
-          <input
-            id="reg-email"
-            type="email"
-            formControlName="email"
-            placeholder="tu@correo.com"
-            autocomplete="email"
-            [attr.aria-invalid]="form.get('email')?.invalid && form.get('email')?.touched ? 'true' : null"
-            [attr.aria-describedby]="form.get('email')?.invalid && form.get('email')?.touched ? 'reg-email-err' : null"
-          />
-          @if (form.get('email')?.invalid && form.get('email')?.touched) {
-            <p id="reg-email-err" class="error-message" role="alert">
-              Ingresa un correo electrónico válido.
-            </p>
-          }
-        </div>
-
-        <div class="field-group">
-          <label for="reg-password" class="field-label">Contraseña</label>
-          <div class="input-wrapper has-trailing-action">
-            <input
-              id="reg-password"
-              [type]="showPassword() ? 'text' : 'password'"
-              formControlName="password"
-              placeholder="Mínimo 8 caracteres"
-              autocomplete="new-password"
-              [attr.aria-invalid]="form.get('password')?.invalid && form.get('password')?.touched ? 'true' : null"
-              aria-describedby="reg-password-hints reg-password-err"
-            />
-            <button
-              type="button"
-              class="password-toggle"
-              (click)="togglePassword()"
-              [attr.aria-pressed]="showPassword()"
-              [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
-            >
-              @if (showPassword()) {
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-6.94"/>
-                  <path d="M1 1l22 22"/>
-                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19"/>
-                </svg>
-              } @else {
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-              }
-            </button>
-          </div>
-
-          <ul id="reg-password-hints" class="password-checklist" aria-label="Requisitos de contraseña">
-            <li [class.met]="hasMinLength">Al menos 8 caracteres</li>
-            <li [class.met]="isNotAllNumeric">No debe ser únicamente numérica</li>
-          </ul>
-
-          @if (form.get('password')?.invalid && form.get('password')?.touched) {
-            <p id="reg-password-err" class="error-message" role="alert">
-              La contraseña debe tener al menos 8 caracteres.
-            </p>
-          }
-        </div>
-
-        <div class="field-group">
-          <label for="reg-confirm-password" class="field-label">Confirmar contraseña</label>
-          <input
-            id="reg-confirm-password"
-            [type]="showPassword() ? 'text' : 'password'"
-            formControlName="confirmPassword"
-            placeholder="Repite tu contraseña"
-            autocomplete="new-password"
-            [attr.aria-invalid]="(form.hasError('passwordMismatch') || (form.get('confirmPassword')?.invalid && form.get('confirmPassword')?.touched)) ? 'true' : null"
-            [attr.aria-describedby]="form.hasError('passwordMismatch') ? 'reg-confirm-err' : null"
-          />
-          @if (form.hasError('passwordMismatch') && form.get('confirmPassword')?.touched) {
-            <p id="reg-confirm-err" class="error-message" role="alert">
-              Las contraseñas no coinciden.
-            </p>
-          }
-        </div>
-
-        <label class="consent-check">
-          <input type="checkbox" formControlName="acceptPrivacy" />
-          <span>Acepto el tratamiento de mis datos conforme a la Política de Privacidad de KronLearn.</span>
-        </label>
-        @if (form.get('acceptPrivacy')?.invalid && form.get('acceptPrivacy')?.touched) {
-          <p class="error-message" role="alert">
-            Debes aceptar la política de privacidad para crear una cuenta.
-          </p>
-        }
-
-        <button type="submit" class="submit-btn" [disabled]="loading()" [attr.aria-busy]="loading()">
-          {{ loading() ? 'Creando cuenta...' : 'Crear cuenta' }}
-        </button>
-      </form>
-
-      <p class="form-link">
-        ¿Ya tienes una cuenta?
-        <a routerLink="/login">Inicia sesión aquí</a>.
+      <p class="auth-helper-text">
+        Al continuar serás redirigido a KronIAM para crear tu cuenta y volver automáticamente a KronLearn.
       </p>
-    </section>
-  </div>
+
+      <kl-button
+        variant="primary"
+        [block]="true"
+        [loading]="loading()"
+        [disabled]="loading()"
+        (click)="registerWithKroniam()"
+      >
+        Crear cuenta con KronIAM
+      </kl-button>
+
+      <a routerLink="/login" class="auth-link">¿Ya tienes cuenta? Inicia sesión</a>
+    </div>
+  </section>
 </kl-auth-layout>

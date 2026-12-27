@@ -23,6 +23,7 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `consent_records` | Registro granular de consentimientos y revocaciones (ISO/IEC TS 27560:2023). |
 | `dsar_requests` | Trazabilidad de solicitudes ARCO/ARCOP (`export`, `delete`). |
 | `privacy_audit_logs` | Auditoría de privacidad sin PII en claro (`actor_ref_hash`). |
+| `user_identities` | Mapeo canónico `(issuer, subject) -> user_ref` de KronIAM (migración `0021`), con `organization_id` y `legacy_user_ref` para migración auditable sin enlazar nunca por correo. |
 
 ### Tablas Operativas por Microservicio
 | Tabla | Servicio Consumidor |
@@ -37,8 +38,9 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | `notifications` | `kronlearn-notifications-service`. Desde `0020`: `issuer` (servicio emisor), `idempotency_key` (única por emisor y destinatario) y `read_at` |
 | `certificates` | `kronlearn-certificates-service` |
 
-### Base de Identidad Separada (`user_kronlearn_db`)
-- `kronlearn-auth-service` gestiona sus tablas de autenticación, usuarios y tokens JWT mediante migraciones Django independientes.
+### Identidad Externa (KronIAM)
+- La autenticación, emisión de sesiones OIDC, recuperación de contraseñas, organizaciones y roles viven en **KronIAM** (`blandskron/kroniam:1.1.0`, almacén propio en el volumen `kroniam_data`).
+- En `kronlearn_db`, cada persona se identifica por el `sub` (UUID inmutable de KronIAM) en `user_ref`, con trazabilidad de `(issuer, subject)` y migración de usuarios heredados en `user_identities` (`0021_kroniam_user_identities`).
 
 ---
 

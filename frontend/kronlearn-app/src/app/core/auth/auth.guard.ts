@@ -11,10 +11,15 @@ import { tokenStore } from './token.store';
 /**
  * AuthGuard
  * ----------
- * Verifica token en memoria; tras recarga (F5) intenta restaurar sesión vía cookie HttpOnly (/auth/refresh/)
- * e hidrata UserStore mediante /auth/me/ para mantener roles (AdminGuard) y estado de UI.
+ * Verifica token opaco en memoria; ante expiración o recarga (F5):
+ * 1) Intenta renovar mediante refresh token rotativo en memoria (`authService.refresh()`).
+ * 2) Si la pestaña tenía sesión activa en KronIAM, restaura silenciosamente con `prompt=none`.
+ * 3) En caso contrario limpia estado y redirige a `/login`.
  */
-export const AuthGuard: CanActivateFn = (): boolean | UrlTree | Observable<boolean | UrlTree> => {
+export const AuthGuard: CanActivateFn = (
+  _route,
+  state
+): boolean | UrlTree | Observable<boolean | UrlTree> => {
   const router = inject(Router);
   const platformId = inject(PLATFORM_ID);
   const store = tokenStore();
@@ -48,6 +53,18 @@ export const AuthGuard: CanActivateFn = (): boolean | UrlTree | Observable<boole
   return authService.refresh().pipe(
     switchMap(() => (typeof authService.me === 'function' ? authService.me() : of(null))),
     map(() => true),
-    catchError(() => clearAndRedirect())
+    catchError(() => {
+      if (
+        typeof authService.hasActiveSession === 'function' &&
+        authService.hasActiveSession() &&
+        typeof authService.trySilentRestore === 'function'
+      ) {
+        void authService.trySilentRestore(state?.url || '/dashboard').catch(() => {
+          void router.navigateByUrl('/login');
+        });
+        return of(false);
+      }
+      return clearAndRedirect();
+    })
   );
 };

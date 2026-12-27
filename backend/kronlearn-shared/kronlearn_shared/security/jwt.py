@@ -13,12 +13,15 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 
 
 class AuthUser(BaseModel):
-    """Identidad normalizada extraída de un JWT RS256."""
+    """Identidad normalizada extraída de KronIAM (introspección RFC 7662) o JWT RS256."""
 
     user_ref: str
     email: str | None = None
     username: str | None = None
     scopes: list[str] = Field(default_factory=list)
+    organization: str | None = None
+    issuer: str | None = None
+    subject_type: str = "user"
     raw_token: str | None = None
 
     def has_any_role(self, allowed: set[str] | tuple[str, ...] | list[str]) -> bool:

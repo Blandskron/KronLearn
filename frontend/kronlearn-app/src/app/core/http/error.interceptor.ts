@@ -14,6 +14,7 @@ function isPublicRoute(url: string): boolean {
     url === '/' ||
     url.startsWith('/login') ||
     url.startsWith('/register') ||
+    url.startsWith('/auth/callback') ||
     url.startsWith('/verify') ||
     url.startsWith('/u/')
   );
@@ -27,10 +28,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(
     catchError((err: HttpErrorResponse) => {
       const isAuthEndpoint =
-        req.url.includes('/auth/login') ||
-        req.url.includes('/auth/register') ||
-        req.url.includes('/auth/refresh') ||
-        req.url.includes('/auth/logout');
+        req.url.includes('/oauth/token') ||
+        req.url.includes('/oauth/authorize') ||
+        req.url.includes('/.well-known/openid-configuration') ||
+        req.url.includes('/kroniam-config.json');
 
       const alreadyRetried = req.context.get(RETRIED_AFTER_REFRESH);
 

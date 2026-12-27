@@ -13,8 +13,9 @@
 
 ```mermaid
 flowchart LR
-    FE["frontend/kronlearn-app<br/>(Angular 20 + Nginx)"] --> AUTH["kronlearn-auth-service (8000)"]
+    FE["frontend/kronlearn-app<br/>(Angular 20 + Nginx)"] -->|"OIDC + PKCE S256"| IAM["KronIAM (blandskron/kroniam:1.1.0 · 8080)"]
     FE --> PROF["kronlearn-learner-profile-service (8001)"]
+    PROF -.->|"Introspección RFC 7662"| IAM
     PROF -->|"LearnerProfile + Outbox"| CURR["kronlearn-curriculum-service (8007)"]
     CURR -->|"CourseBlueprint + RubricSpec"| LP["kronlearn-learning-paths-service (8003)"]
     CURR --> ACT["kronlearn-activities-service (8004)"]
@@ -38,5 +39,6 @@ Para garantizar independencia de proveedores comerciales, `backend/kronlearn-sha
 - **Respaldo Determinista**: `DeterministicFallbackProvider` ante indisponibilidad de red o límites de tasa.
 
 ## 4. Seguridad
-- **JWT Asimétrico RS256** (`kronlearn-auth-service`) + **API Keys Inter-Servicio** (`APIKeyValidator` con `hmac.compare_digest`).
+- **OpenID Connect con KronIAM (`blandskron/kroniam:1.1.0`)**: el frontend utiliza Authorization Code + **PKCE `S256`**, `state`, `nonce` y verificación de `iss` (RFC 9207); los microservicios FastAPI validan tokens de acceso opacos mediante **introspección RFC 7662** (caché ≤ 60 s acotado a `exp`), validando audiencia (`resource`), `subject_type` y roles acotados a `organization`.
+- **API Keys Inter-Servicio** (`APIKeyValidator` con `hmac.compare_digest`).
 - **CORS estricto** (`build_cors_config`).

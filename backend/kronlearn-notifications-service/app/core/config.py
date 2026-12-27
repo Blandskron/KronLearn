@@ -34,8 +34,15 @@ class Settings(BaseSettings):
     POSTGRES_HOST: str
     POSTGRES_PORT: int = 5432
 
-    # --- JWT ---
-    JWT_PUBLIC_KEY_PATH: str = Field(..., description="Ruta a la clave pública PEM")
+    # --- KronIAM (RFC 7662) / compatibilidad de pruebas ---
+    JWT_PUBLIC_KEY_PATH: str = Field(default="./keys/jwt_public.pem", description="Ruta a la clave pública PEM (solo pruebas)")
+    KRONIAM_SERVER_URL: str = ""
+    KRONIAM_ISSUER: str = ""
+    KRONIAM_RESOURCE: str = "http://localhost:4200"
+    KRONIAM_API_CLIENT_ID: str = ""
+    KRONIAM_API_CLIENT_SECRET: str = ""
+    KRONIAM_ALLOWED_ORGANIZATIONS: str = ""
+    KRONIAM_ADMIN_SUBS: str = ""
 
     # --- Seguridad inter-servicio y operación ---
     INTERNAL_API_KEYS: str = ""

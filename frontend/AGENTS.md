@@ -6,9 +6,10 @@ Interfaz de usuario unificada de **KronLearn** construida con Angular 20 (standa
 ## Restricciones y Convenciones
 - **Cero secretos en cliente**: Prohibido almacenar API keys internas en `environment*.ts` o enviar `x-api-key` desde el navegador.
 - **Transparencia IA**: No exponer cantidad de agentes, nombres internos ni topología del motor adaptativo en textos, rutas o componentes.
-- **Autenticación y Sesión**:
-  - El access token vive solo en memoria (`tokenStore()`); el refresh viaja en la cookie `HttpOnly` `kl_refresh`. Nunca guardar tokens ni datos personales en `localStorage` (solo preferencias como el tema, vía `SafeStorageService`).
-  - `UserStore` se hidrata con `/auth/me/` en cada carga; toda redirección de sesión inválida apunta a `/login`.
+- **Autenticación y Sesión (KronIAM OIDC + PKCE `S256`)**:
+  - Los tokens (`accessToken` opaco, `idToken` y `refreshToken` rotativo) viven solo en memoria (`tokenStore()`). Nunca guardar tokens ni datos personales en `localStorage` (solo preferencias como el tema, vía `SafeStorageService`).
+  - `KroniamService` descubre endpoints desde `<issuer>/.well-known/openid-configuration`, valida `state`, `iss` (RFC 9207) y `nonce` en `/auth/callback`, y restaura la sesión tras F5 mediante `prompt=none` cuando la pestaña tenía sesión activa.
+  - `UserStore` se hidrata con los claims (`sub`, `name`, `email`, `organization`, `roles`) del `id_token`; toda autorización real la valida cada microservicio por introspección RFC 7662. Toda redirección de sesión inválida apunta a `/login`.
 - **Prohibido simular métricas**: No usar `Math.random()` para puntuaciones, coincidencias o tiempos de estudio.
 
 ## Protocolo de Trabajo
