@@ -10,7 +10,7 @@ load_dotenv()
 class Settings:
     def __init__(self) -> None:
         self.APP_NAME: str = os.getenv("APP_NAME", "fastapi-certificates")
-        self.ENV: str = os.getenv("ENV", "dev")
+        self.ENV: str = os.getenv("APP_ENV") or os.getenv("ENV", "dev")
         self.APP_BASE_URL: str = os.getenv("APP_BASE_URL", "http://localhost:4200")
 
         # Directorios de almacenamiento y recursos
@@ -41,6 +41,10 @@ class Settings:
         self.KRONIAM_ALLOWED_ORGANIZATIONS: str = os.getenv("KRONIAM_ALLOWED_ORGANIZATIONS", "")
         self.KRONIAM_ADMIN_SUBS: str = os.getenv("KRONIAM_ADMIN_SUBS", "")
         self.INTERNAL_API_KEYS: str = os.getenv("INTERNAL_API_KEYS", "")
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENV.strip().lower() in {"prod", "production"}
 
     @property
     def DATABASE_URL(self) -> str:

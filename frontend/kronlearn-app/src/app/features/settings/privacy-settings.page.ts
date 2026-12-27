@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Router } from '@angular/router';
 import {
   AiDisclosureBadgeComponent,
   BadgeComponent,
@@ -193,7 +192,6 @@ export class SettingsPrivacyPage implements OnInit {
   readonly theme = inject(ThemeService);
   private readonly privacyApi = inject(PrivacyApiService);
   private readonly authService = inject(AuthService);
-  private readonly router = inject(Router);
   private readonly gamificationApi = inject(GamificationApi);
   private readonly profileStore = inject(ProfileStore);
 
@@ -340,13 +338,14 @@ export class SettingsPrivacyPage implements OnInit {
 
   async confirmErase(): Promise<void> {
     this.confirmingErase.set(false);
-    this.statusMessage.set('Procesando solicitud de supresión de cuenta...');
+    this.statusMessage.set('Procesando solicitud de supresión de datos en KronLearn...');
     try {
       await this.privacyApi.eraseMyAccount();
-      this.statusMessage.set('Cuenta y perfil marcados para supresión conforme a ARCO/ARCOP.');
+      this.statusMessage.set(
+        'Datos de KronLearn eliminados conforme a ARCO/ARCOP. Cerrando sesión en KronIAM (tus credenciales pueden eliminarse desde la consola de KronIAM).'
+      );
       this.profileStore.clear();
-      this.authService.clearSession();
-      void this.router.navigateByUrl('/login');
+      await firstValueFrom(this.authService.logout());
     } catch {
       this.statusMessage.set('No se pudo completar la supresión. Intenta nuevamente.');
     }

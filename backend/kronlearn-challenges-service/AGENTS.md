@@ -4,7 +4,7 @@
 Permite a estudiantes enviarse retos sobre cualquier temática o curso, gestionar su ciclo de vida (`sent`, `accepted`, `rejected`, `cancelled`, `completed`), registrar puntajes de duelos 1v1 persistidos en `challenge_duel_scores` y consultar la liga semanal anonimizada (últimos 7 días).
 
 ## Restricciones y Convenciones
-- **Autorización estricta**: `PATCH /api/v1/challenges/{challenge_id}/status` y `POST /api/v1/challenges/{challenge_id}/submit-score` requieren JWT RS256 y validan pertenencia y rol de participante (`challenger_ref` vs `challenged_ref`).
+- **Autorización estricta**: `PATCH /api/v1/challenges/{challenge_id}/status` y `POST /api/v1/challenges/{challenge_id}/submit-score` requieren token Bearer validado con KronIAM (RFC 7662) y validan pertenencia y rol de participante (`challenger_ref` vs `challenged_ref`).
 - **Contratos compartidos**: Todos los esquemas Pydantic derivan de `kronlearn_shared.contracts.challenges`.
 - **Cero acceso directo a tablas ajenas**: Consulta `PROFILE_URL`, `LEVELS_URL`, `NOTIFICATIONS_URL` y `GAMIFICATION_URL` vía `InternalServiceClient` compartido (cerrado en `lifespan`).
 - **Autenticación inter-servicio**: `INTERNAL_API_KEYS` tiene precedencia sobre `IA_CHALLENGES_TOKEN` para notificaciones (`challenge_received`, `challenge_status`), XP en gamificación (`points/add-internal`) y GDPR Art. 17 (`/internal/erasure/{user_ref}`).

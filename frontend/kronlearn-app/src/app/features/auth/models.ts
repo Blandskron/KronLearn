@@ -1,4 +1,4 @@
-// 🔹 Modelos tipados para Auth-Service
+// 🔹 Modelos tipados de identidad y sesión (KronIAM OIDC)
 
 // ---- DTOs ----
 export interface LoginDto {

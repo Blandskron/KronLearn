@@ -16,7 +16,7 @@
 
 Consentimientos (vía `ConsentChecker` y `PROFILE_URL`): sin `affective_coaching` el chat no detecta ni guarda el estado emocional; sin `ai_external_processing` responde solo con modelos locales. Revocar se aplica en 60 s como máximo.
 
-Los endpoints internos usan `kronlearn_shared.privacy.create_internal_privacy_router` y solo aceptan `INTERNAL_API_KEYS` (un JWT de estudiante responde `401`). `JWT_PUBLIC_KEY_PATH` se lee en cada petición.
+Los endpoints internos usan `kronlearn_shared.privacy.create_internal_privacy_router` y solo aceptan `INTERNAL_API_KEYS` (un token de estudiante responde `401`). La configuración de KronIAM (`KRONIAM_*`) se lee en cada petición.
 
 ## Modelos de Datos (`app/models/coaching.py`)
 - `CoachingUserContext` (`coaching_user_context`)

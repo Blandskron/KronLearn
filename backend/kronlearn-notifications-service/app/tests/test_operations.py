@@ -59,3 +59,18 @@ def test_database_url_escapes_credentials():
     )
     assert settings.database_url.password == "p@ss/word"
     assert settings.database_url.host == "postgres"
+
+
+def test_production_fails_closed_with_503_without_kroniam(client, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv("KRONIAM_SERVER_URL", "")
+    monkeypatch.setenv("KRONIAM_API_CLIENT_ID", "")
+    monkeypatch.setenv("KRONIAM_API_CLIENT_SECRET", "")
+    config.get_settings.cache_clear()
+    try:
+        resp = client.get("/api/v1/notifications/me", headers={"Authorization": "Bearer any-token"})
+        assert resp.status_code == 503
+    finally:
+        config.get_settings.cache_clear()

@@ -133,7 +133,7 @@
     <section id="que-es">
       <div class="wrap">
         <h2>Qué es KronLearn</h2>
-        <p class="sub">Un ecosistema de 11 microservicios y una aplicación Angular que cubre el ciclo completo de aprendizaje: desde el diagnóstico inicial hasta la certificación, con privacidad y transparencia de IA por diseño.</p>
+        <p class="sub">Un ecosistema de 10 microservicios FastAPI, autenticación OpenID Connect con KronIAM y una aplicación Angular que cubre el ciclo completo de aprendizaje: desde el diagnóstico inicial hasta la certificación, con privacidad y transparencia de IA por diseño.</p>
         <div class="grid g4">
           <div class="card"><div class="icon" style="background:var(--green)">🧭</div><h3>Rutas adaptativas</h3><p>Cursos generados con IA para cualquier tema, nivel, ritmo e idioma, con lecciones que se desbloquean al aprobar.</p></div>
           <div class="card"><div class="icon" style="background:var(--blue)">📝</div><h3>Evaluación formativa</h3><p>Preguntas corregidas en servidor, rúbricas ponderadas, retroalimentación y revisión humana disponible.</p></div>
@@ -171,7 +171,7 @@
             <figure><img loading="lazy" src="docs/screenshots/00-landing.png" alt="Landing" /><figcaption><strong>Landing</strong>Propuesta de valor y llamada a crear tu ruta.</figcaption></figure>
             <figure><img loading="lazy" src="docs/screenshots/01-landing-completa.png" alt="Landing completa" /><figcaption><strong>Landing completa</strong>Pasos, ruta de ejemplo, transparencia IA y FAQ.</figcaption></figure>
             <figure><img loading="lazy" src="docs/screenshots/03-registro.png" alt="Registro" /><figcaption><strong>Registro</strong>Validación de contraseña y aceptación de la política de privacidad.</figcaption></figure>
-            <figure><img loading="lazy" src="docs/screenshots/02-login.png" alt="Inicio de sesión" /><figcaption><strong>Inicio de sesión</strong>JWT RS256 con control de acceso por roles.</figcaption></figure>
+            <figure><img loading="lazy" src="docs/screenshots/02-login.png" alt="Inicio de sesión" /><figcaption><strong>Inicio de sesión</strong>OpenID Connect (PKCE S256) gestionado por KronIAM.</figcaption></figure>
             <figure><img loading="lazy" src="docs/screenshots/04-recuperar-contrasena.png" alt="Recuperar contraseña" /><figcaption><strong>Recuperar contraseña</strong>Flujo de restablecimiento por correo.</figcaption></figure>
             <figure><img loading="lazy" src="docs/screenshots/05-verificacion-publica.png" alt="Verificación pública de certificado" /><figcaption><strong>Verificación pública</strong>Integridad SHA-256, descarga en PDF y W3C VC (JSON).</figcaption></figure>
             <figure><img loading="lazy" src="docs/screenshots/06-pagina-404.png" alt="Página 404" /><figcaption><strong>Página 404</strong>Con Kroni, la mascota, y redirección automática.</figcaption></figure>
@@ -274,7 +274,7 @@
         <div class="grid g3">
           <div class="card">
             <h3>Identidad y perfil</h3>
-            <div class="svc"><span>Auth · JWT RS256 y RBAC</span><code>:8000</code></div>
+            <div class="svc"><span>KronIAM · OIDC PKCE e Introspección</span><code>:8080</code></div>
             <div class="svc"><span>Perfil cognitivo y diagnóstico</span><code>:8001</code></div>
             <div class="svc"><span>Coaching · filtro ético y fatiga</span><code>:8020</code></div>
             <div class="svc"><span>Notificaciones in-app</span><code>:8005</code></div>

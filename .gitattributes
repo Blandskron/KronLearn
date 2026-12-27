@@ -1,0 +1,3 @@
+# Garantiza saltos de línea Unix (LF) en scripts que se montan/ejecutan dentro de contenedores Linux.
+*.sh text eol=lf
+Dockerfile text eol=lf
