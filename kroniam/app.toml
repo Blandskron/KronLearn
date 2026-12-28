@@ -2,6 +2,8 @@
 # Tras cambiarlo, ejecuta otra vez kroniam.sh o kroniam.ps1.
 code = "kronlearn"
 name = "KronLearn"
+# Aplicación propia (ADR-25): oculta la marca de KronIAM y omite la pantalla de consentimiento.
+first_party = true
 # Identificador de la API de KronLearn: audiencia de los tokens emitidos para los microservicios.
 resource = "http://localhost:4200"
 

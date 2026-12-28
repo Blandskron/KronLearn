@@ -12,7 +12,7 @@ import { KlAuthLayoutComponent } from '../../../design-system';
       <section class="kl-reset-card" aria-labelledby="reset-heading">
         <h1 id="reset-heading" class="kl-reset-title">Restablecer contraseña</h1>
         <p class="kl-reset-subtitle">
-          El restablecimiento de contraseña se realiza directamente en KronIAM mediante el enlace enviado a tu correo.
+          Abre el enlace que enviamos a tu correo electrónico para definir tu nueva contraseña.
         </p>
         <p class="kl-reset-link">
           <a routerLink="/login">Volver al inicio de sesión</a>

@@ -93,9 +93,9 @@ if ($isNewEnv -or $filled.Count -gt 0) {
 }
 
 # --- 3. Arrancar y registrar aplicación en KronIAM ---------------------------
-Write-Step "Arrancando KronIAM (blandskron/kroniam:1.1.0) y registrando KronLearn"
-docker @compose up -d --wait kroniam
-if ($LASTEXITCODE -ne 0) { Stop-WithError "No se pudo arrancar KronIAM." }
+Write-Step "Arrancando Mailpit y KronIAM (blandskron/kroniam:1.1.0) y registrando KronLearn"
+docker @compose up -d --wait mailpit kroniam
+if ($LASTEXITCODE -ne 0) { Stop-WithError "No se pudo arrancar Mailpit o KronIAM." }
 
 $prepOutput = docker @compose exec -T kroniam sh /kit/preparar.sh $AdminEmail
 if ($LASTEXITCODE -ne 0) { Stop-WithError "Falló el registro de KronLearn en KronIAM." }
@@ -160,8 +160,9 @@ foreach ($url in "http://localhost:4200/", "http://localhost:8080/health/ready")
 
 Write-Host ""
 Write-Host "=== KronLearn está listo ===" -ForegroundColor Green
-Write-Host "  Aplicación:       http://localhost:4200"
-Write-Host "  Consola KronIAM:  http://localhost:8080"
-Write-Host "  Logs:             npm run logs"
-Write-Host "  Detener:          npm run down"
+Write-Host "  Aplicación:          http://localhost:4200"
+Write-Host "  Bandeja correo dev:  http://localhost:8025"
+Write-Host "  Consola KronIAM:     http://localhost:8080"
+Write-Host "  Logs:                npm run logs"
+Write-Host "  Detener:             npm run down"
 Write-Host "  (Si fue el primer arranque de KronIAM, revisa el enlace de contraseña mostrado arriba.)"

@@ -77,14 +77,15 @@ docker compose --env-file .env -f deploy/docker-compose.yml up --build -d
 docker compose --env-file .env -f deploy/docker-compose.yml --profile local-ai up --build -d
 ```
 
-> **Autenticación con KronIAM (`blandskron/kroniam:1.1.0`)**: `npm run up` (`scripts/up.ps1`) levanta `kroniam`, ejecuta `/kit/preparar.sh` para registrar `kroniam/app.toml` (clientes `frontend` PKCE y `api` de introspección RFC 7662), escribe `kroniam/app.env` y sincroniza `KRONIAM_FRONTEND_CLIENT_ID`, `KRONIAM_API_CLIENT_ID` y `KRONIAM_API_CLIENT_SECRET` en `.env`. En el primer arranque se muestra un enlace de un solo uso (15 min) para que el propietario elija su contraseña. También se puede levantar KronIAM de forma independiente con `sh kroniam/kroniam.sh tu@correo.org` o `powershell -ExecutionPolicy Bypass -File kroniam/kroniam.ps1 tu@correo.org`.
+> **Autenticación con KronIAM (`blandskron/kroniam:1.1.0`)**: `npm run up` (`scripts/up.ps1`) levanta `mailpit` y `kroniam`, ejecuta `/kit/preparar.sh` para registrar `kroniam/app.toml` (`first_party = true`, clientes `frontend` PKCE y `api` de introspección RFC 7662) y aplicar `kroniam/capabilities.toml` (`email`, `signup` y `recovery`), escribe `kroniam/app.env` y sincroniza `KRONIAM_FRONTEND_CLIENT_ID`, `KRONIAM_API_CLIENT_ID` y `KRONIAM_API_CLIENT_SECRET` en `.env`. En el primer arranque se muestra un enlace de un solo uso (15 min) para que el propietario elija su contraseña. También se puede levantar KronIAM de forma independiente con `sh kroniam/kroniam.sh tu@correo.org` o `powershell -ExecutionPolicy Bypass -File kroniam/kroniam.ps1 tu@correo.org`.
 >
-> **Producción con TLS**: el despliegue local de KronIAM usa HTTP y SQLite solo para desarrollo. Antes de publicar para personas reales, despliega KronIAM con HTTPS/TLS y dominio propio según https://github.com/Blandskron/KronIAM/blob/main/docs/guias/produccion.md y revisa sus límites en https://github.com/Blandskron/KronIAM/blob/main/SECURITY.md.
+> **Producción con TLS**: el despliegue local de KronIAM usa HTTP, SQLite y Mailpit solo para desarrollo. Antes de publicar para personas reales, despliega KronIAM con HTTPS/TLS, PostgreSQL dedicado y SMTP real según https://github.com/Blandskron/KronIAM/blob/main/docs/guias/produccion.md (bloqueando `/console/` y `/django-admin/` hacia internet) y revisa sus límites en https://github.com/Blandskron/KronIAM/blob/main/SECURITY.md.
 
 - **Frontend:** `http://localhost:4200`.
+- **Bandeja de correo local (Mailpit):** `http://localhost:8025` (recibe correos de registro y recuperación en desarrollo).
 - **Consola KronIAM:** `http://localhost:8080`.
 - **PostgreSQL desde el host:** `localhost:5433` por defecto (`POSTGRES_HOST_PORT`), para no chocar con una instancia local en `5432`.
-- `deploy/docker-compose.yml` orquesta PostgreSQL 16, KronIAM (`blandskron/kroniam:1.1.0`), los 10 microservicios FastAPI y el frontend.
+- `deploy/docker-compose.yml` orquesta PostgreSQL 16, Mailpit, KronIAM (`blandskron/kroniam:1.1.0`), los 10 microservicios FastAPI y el frontend.
 
 ---
 

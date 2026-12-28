@@ -13,7 +13,7 @@ export const environment = {
     clientId: '',
     resource: 'http://localhost:4200',
     redirectUri: 'http://localhost:4200/auth/callback',
-    postLogoutRedirectUri: 'http://localhost:4200/login',
+    postLogoutRedirectUri: 'http://localhost:4200/',
   },
 
   services: {

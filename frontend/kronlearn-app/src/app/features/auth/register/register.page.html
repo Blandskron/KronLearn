@@ -1,7 +1,7 @@
 <kl-auth-layout>
   <section class="auth-card" aria-labelledby="register-heading">
-    <h1 id="register-heading" class="auth-title">Crea tu cuenta</h1>
-    <p class="auth-subtitle">El registro y la seguridad de tu cuenta están gestionados por KronIAM.</p>
+    <h1 id="register-heading" class="auth-title">Crea tu cuenta en KronLearn</h1>
+    <p class="auth-subtitle">Empieza gratis y construye tu ruta de aprendizaje a tu ritmo.</p>
 
     <div class="auth-form-stack">
       @if (error()) {
@@ -11,7 +11,7 @@
       }
 
       <p class="auth-helper-text">
-        Al continuar serás redirigido a KronIAM para crear tu cuenta y volver automáticamente a KronLearn.
+        Solo necesitas tu correo electrónico para activar tu cuenta y comenzar.
       </p>
 
       <kl-button
@@ -19,12 +19,12 @@
         [block]="true"
         [loading]="loading()"
         [disabled]="loading()"
-        (click)="registerWithKroniam()"
+        (click)="register()"
       >
-        Crear cuenta con KronIAM
+        {{ loading() ? 'Abriendo registro...' : 'Crear cuenta' }}
       </kl-button>
 
-      <a routerLink="/login" class="auth-link">¿Ya tienes cuenta? Inicia sesión</a>
+      <a routerLink="/login" [queryParams]="{ manual: '1' }" class="auth-link">¿Ya tienes cuenta? Inicia sesión</a>
     </div>
   </section>
 </kl-auth-layout>

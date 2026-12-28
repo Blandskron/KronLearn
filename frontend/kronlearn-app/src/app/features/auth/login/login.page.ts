@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
-import { RouterModule } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { KlAuthLayoutComponent, KlButtonComponent } from '../../../design-system';
 
@@ -12,6 +13,8 @@ import { KlAuthLayoutComponent, KlButtonComponent } from '../../../design-system
   imports: [RouterModule, KlAuthLayoutComponent, KlButtonComponent],
 })
 export class LoginPage implements OnInit {
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly route = inject(ActivatedRoute);
   private readonly authService = inject(AuthService);
 
   readonly loading = signal(false);
@@ -19,27 +22,45 @@ export class LoginPage implements OnInit {
   readonly canRegister = signal(true);
 
   async ngOnInit(): Promise<void> {
+    if (!isPlatformBrowser(this.platformId)) return;
+
+    const params = this.route.snapshot.queryParamMap;
+    const manual = params.get('manual') === '1';
+    const reason = params.get('reason');
+    const returnUrl = params.get('returnUrl') || '/dashboard';
+
+    if (reason === 'expired') {
+      this.formError.set('Tu sesión expiró o fue cerrada. Inicia sesión para continuar.');
+    }
+
+    if (!manual && reason !== 'expired') {
+      await this.login(returnUrl);
+      if (this.loading()) {
+        return;
+      }
+    }
+
     this.canRegister.set(await this.authService.supportsRegistration());
   }
 
-  async loginWithKroniam(): Promise<void> {
+  async login(returnUrl = '/dashboard'): Promise<void> {
     this.formError.set(null);
     this.loading.set(true);
     try {
-      await this.authService.loginWithKroniam('/dashboard');
+      await this.authService.loginWithKroniam(returnUrl);
     } catch (err) {
-      this.formError.set(err instanceof Error ? err.message : 'No pudimos conectar con KronIAM.');
+      this.formError.set(err instanceof Error ? err.message : 'No pudimos iniciar sesión en este momento.');
       this.loading.set(false);
     }
   }
 
-  async registerWithKroniam(): Promise<void> {
+  async register(): Promise<void> {
     this.formError.set(null);
     this.loading.set(true);
     try {
       await this.authService.registerWithKroniam('/dashboard');
     } catch (err) {
-      this.formError.set(err instanceof Error ? err.message : 'No pudimos abrir el registro en KronIAM.');
+      this.formError.set(err instanceof Error ? err.message : 'No pudimos abrir el registro en este momento.');
       this.loading.set(false);
     }
   }

@@ -24,8 +24,8 @@ import { KlAuthLayoutComponent, StateViewComponent } from '../../../design-syste
         } @else {
           <kl-state-view
             state="loading"
-            title="Autenticando tu cuenta..."
-            message="Validando la respuesta OpenID Connect con KronIAM."
+            title="Iniciando sesión..."
+            message="Preparando tu espacio de aprendizaje."
           />
         }
       </section>
@@ -68,7 +68,7 @@ export class AuthCallbackPage implements OnInit {
       await this.router.navigateByUrl(returnUrl);
     } catch (err) {
       if (err instanceof OidcInteractionRequiredError) {
-        await this.router.navigateByUrl('/login');
+        await this.router.navigateByUrl('/login?reason=expired');
         return;
       }
       const message = err instanceof Error ? err.message : 'Error inesperado al validar la sesión.';
