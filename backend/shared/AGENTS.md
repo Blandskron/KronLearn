@@ -28,8 +28,8 @@ Cuando necesites añadir campos o capacidades a `LearnerProfile`, `CourseBluepri
 ## Criterios de aceptación
 1. **Validación de esquemas**: `RubricSpec` debe rechazar pesos cuya suma difiera de `1.0` en más de `0.05`.
 2. **Seguridad**:
-   - `introspect_kroniam_token` / `create_kroniam_dependency` / `create_auth_dependency` deben retornar `401` ante tokens ausentes, inactivos, expirados, de emisor/audiencia inválidos o de tipo `service`/`agent` en rutas humanas, acotar roles a `organization` (`allowed_organizations`) y exigir KronIAM en `APP_ENV=prod` (`503` si no está configurado).
-   - `create_jwt_dependency` debe retornar `401` ante tokens ausentes, expirados o sin identificador de usuario.
+   - `introspect_kroniam_token` / `create_kroniam_dependency` / `create_auth_dependency` deben retornar `401` ante tokens ausentes, inactivos, expirados, `token_type="refresh"`, de emisor/audiencia inválidos o de tipo `service`/`agent` en rutas humanas, acotar roles a `organization` (`allowed_organizations`) y fallar cerrado (`503`) si faltan credenciales de KronIAM.
+   - `KronIAMMock` (`kronlearn_shared.security.testing`) provee simulación RFC 7662 en memoria para pruebas unitarias sin dependencias RS256 ni `PyJWT`.
    - `APIKeyValidator` debe retornar `401` sin header, `403` con clave inválida y `503` si no hay claves configuradas.
    - `build_cors_config("*", allow_credentials=True)` debe lanzar `ValueError`.
    - `APIKeyValidator.verify_service` identifica al emisor por el prefijo `servicio:` y sigue aceptando entradas sin prefijo.

@@ -24,7 +24,7 @@ from app.core.config import get_settings
 from app.core.metrics import RANKING_SECONDS
 from app.core.security import AuthUser, get_current_user
 from app.db.session import get_db
-from app.schemas.base_schema import (
+from app.schemas.gamification import (
     AdminPointsAdjustmentIn,
     RankingAdminEntryOut,
     RankingEntryOut,

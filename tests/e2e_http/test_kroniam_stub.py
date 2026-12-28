@@ -38,7 +38,6 @@ def test_kroniam_stub_full_http_introspection_and_revocation():
             issuer_provider=lambda: env["KRONIAM_ISSUER"],
             allowed_organizations_provider=lambda: env["KRONIAM_ALLOWED_ORGANIZATIONS"],
             admin_subs_provider=lambda: env["KRONIAM_ADMIN_SUBS"],
-            is_production_provider=lambda: True,
         )
 
         @app.get("/me")

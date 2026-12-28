@@ -16,9 +16,9 @@
 ## Etapa 3 — Identidad de Servicios, Multi-Organización y Escalado
 - [ ] **Cuentas de servicio/agente en KronIAM 1.1.0**: migrar progresivamente `INTERNAL_API_KEYS` estáticas a `client_credentials` + `subject_type` de KronIAM para llamadas internas y tareas `ops`.
 - [ ] **Aislamiento multi-organización (B2B/instituciones)**: propagar `organization` (ya presente en `AuthUser` y `UserStore`) al catálogo de cursos, rankings y consola de administración cuando se habiliten múltiples organizaciones.
-- [ ] **Retiro definitivo del fallback RS256 de pruebas**: migrar las fixtures unitarias de los 10 servicios FastAPI a stubs de introspección KronIAM y retirar código/dependencias RS256 residuales.
+- [x] **Retiro definitivo del fallback RS256 de pruebas**: migradas las fixtures unitarias de los 10 servicios FastAPI y `backend/shared` al stub RFC 7662 en memoria `kronlearn_shared.security.testing.KronIAMMock`, retirados `security/jwt.py`, `certificates/.../key_loader.py`, `JWT_PUBLIC_KEY*` y la dependencia `PyJWT`.
 - [ ] **Escalado multi-réplica**: mover rate limiting y caché de ranking (hoy en memoria por réplica en `backend/gamification`) a Redis, fijar versiones exactas en `requirements.txt` de cada servicio y agregar tarea programada de avisos por racha en riesgo.
-- [ ] **Limpieza interna en `backend/gamification`**: renombrar módulos heredados `base_*` a nombres de dominio.
+- [x] **Limpieza interna en `backend/gamification`**: renombrados los módulos heredados `base_model.py` → `gamification.py`, `base_repository.py` → `points_repository.py` y `base_schema.py` → `gamification.py`.
 
 ## Etapa 4 — Salida a Producción, Cumplimiento y Versión `1.0.0`
 - [ ] **KronIAM en producción con TLS**: desplegar KronIAM detrás de Caddy/TLS con PostgreSQL dedicado ([guía oficial](https://github.com/Blandskron/KronIAM/blob/main/docs/guias/produccion.md)), definir `KRONIAM_ALLOWED_ORGANIZATIONS` / `KRONIAM_ADMIN_SUBS` y evaluar `first_party = true` para experiencia de marca propia.

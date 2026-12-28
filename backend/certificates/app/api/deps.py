@@ -58,7 +58,7 @@ def require_issuer_or_internal(
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
 ) -> dict[str, object]:
-    """Permite emisión a servicios internos (X-API-KEY) o JWT RS256 con rol admin/issuer."""
+    """Permite emisión a servicios internos (X-API-KEY) o token KronIAM (RFC 7662) con rol admin/issuer."""
     settings = get_settings()
     valid_keys = [k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()]
     is_internal = bool(

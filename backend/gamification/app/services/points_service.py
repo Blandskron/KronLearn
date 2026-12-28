@@ -22,10 +22,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.metrics import RANKING_CACHE, record_award
-from app.models.base_model import PointsAwardRejection, PointsTransaction
-from app.repositories.base_repository import PointsRepository
+from app.models.gamification import PointsAwardRejection, PointsTransaction
+from app.repositories.points_repository import PointsRepository
 from app.repositories.progress_repository import BadgeRepository
-from app.schemas.base_schema import RankingAdminEntryOut, RankingEntryOut
+from app.schemas.gamification import RankingAdminEntryOut, RankingEntryOut
 from app.services import notifier, tiers
 from app.services.notifier import PendingNotification
 from app.services.streak_service import StreakService

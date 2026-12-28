@@ -33,10 +33,8 @@ def install_fake_services(monkeypatch, failing: set[str] | None = None, calls: l
 
 
 def _app(tmp_path, monkeypatch):
-    from kronlearn_shared.security import load_public_key_cached
     from test_profile_unified import _build_test_app
 
-    load_public_key_cached.cache_clear()  # cada prueba firma con un par de claves nuevo
     # El servicio simulado se identifica por el host: cada URL usa el nombre del destino.
     for name in ("GAMIFICATION", "CURRICULUM", "EVALUATION", "CHALLENGES", "CERTIFICATES", "COACHING",
                  "ACTIVITIES", "NOTIFICATIONS"):

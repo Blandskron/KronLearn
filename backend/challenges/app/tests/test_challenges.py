@@ -3,41 +3,22 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import jwt
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from kronlearn_shared.contracts import GAMIFICATION_ENDPOINTS, NotificationSendContract, PointsAwardContract
 from kronlearn_shared.contracts.testing import assert_matches_contract
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 
-def _make_rsa_and_tokens():
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    t1 = jwt.encode({"sub": "u1", "exp": datetime.now(timezone.utc) + timedelta(minutes=10)}, priv_pem, algorithm="RS256")
-    t2 = jwt.encode({"sub": "u2", "exp": datetime.now(timezone.utc) + timedelta(minutes=10)}, priv_pem, algorithm="RS256")
-    t3 = jwt.encode({"sub": "u3", "exp": datetime.now(timezone.utc) + timedelta(minutes=10)}, priv_pem, algorithm="RS256")
-    return pub_pem, t1, t2, t3
-
-
 def _setup_test_app(tmp_path, monkeypatch):
-    pub_pem, t1, t2, t3 = _make_rsa_and_tokens()
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    kroniam = KronIAMMock().install(monkeypatch)
+    t1 = kroniam.issue_token("u1")
+    t2 = kroniam.issue_token("u2")
+    t3 = kroniam.issue_token("u3")
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("IA_CHALLENGES_TOKEN", "ch-secret")
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
     monkeypatch.setenv("INTERNAL_API_KEYS", "")

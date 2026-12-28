@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.models.base_model import (
+from app.models.gamification import (
     PointsAwardRejection,
     PointsTransaction,
     UserBadge,

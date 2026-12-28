@@ -1,10 +1,5 @@
-"""Tests para InternalServiceClient, RBAC compuesto y contratos compartidos de actividades."""
+"""Tests para InternalServiceClient, RBAC compuesto (KronIAM + X-API-KEY) y contratos de actividades."""
 
-from datetime import datetime, timedelta, timezone
-
-import jwt
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
@@ -17,70 +12,52 @@ from kronlearn_shared.contracts import (
     GlossarySyncItem,
 )
 from kronlearn_shared.http import InternalServiceClient
-from kronlearn_shared.security import AuthUser, create_internal_or_admin_dependency, load_public_key_cached
+from kronlearn_shared.security import AuthUser, KronIAMMock, create_internal_or_admin_dependency
 
 
-def test_internal_or_admin_dependency_matrix(tmp_path):
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    pem_file = tmp_path / "pub.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
-    load_public_key_cached.cache_clear()
+def test_internal_or_admin_dependency_matrix():
+    with KronIAMMock() as kroniam:
+        student_token = kroniam.issue_token("stu-1", roles=["student"])
+        admin_token = kroniam.issue_token("adm-1", roles=["admin"])
+        expired_token = kroniam.issue_token("stu-1", ttl_seconds=-10)
 
-    student_jwt = jwt.encode(
-        {"sub": "stu-1", "scopes": ["student"], "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
-        priv_pem,
-        algorithm="RS256",
-    )
-    admin_jwt = jwt.encode(
-        {"sub": "adm-1", "scopes": ["admin"], "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
-        priv_pem,
-        algorithm="RS256",
-    )
-
-    dep = create_internal_or_admin_dependency(
-        public_key_path_provider=lambda: str(pem_file),
-        valid_keys_provider=lambda: ["secret-k1"],
-    )
-    app = FastAPI()
-
-    @app.get("/protected")
-    def protected(actor: AuthUser = Depends(dep)):
-        return {"user_ref": actor.user_ref, "scopes": actor.scopes}
-
-    with TestClient(app) as client:
-        assert client.get("/protected").status_code == 401
-        assert client.get("/protected", headers={"X-API-KEY": "wrong"}).status_code == 403
-        assert client.get("/protected", headers={"Authorization": f"Bearer {student_jwt}"}).status_code == 403
-
-        r_int = client.get("/protected", headers={"X-API-KEY": "secret-k1"})
-        assert r_int.status_code == 200
-        assert r_int.json()["user_ref"] == "internal-service"
-
-        r_adm = client.get("/protected", headers={"Authorization": f"Bearer {admin_jwt}"})
-        assert r_adm.status_code == 200
-        assert r_adm.json()["user_ref"] == "adm-1"
-
-        # Bearer expirado + X-API-KEY válida -> permite llamada interna
-        expired_jwt = jwt.encode(
-            {"sub": "stu-1", "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
-            priv_pem,
-            algorithm="RS256",
+        dep = create_internal_or_admin_dependency(
+            valid_keys_provider=lambda: ["secret-k1"],
+            kroniam_config_provider=lambda: {
+                "server_url": kroniam.server_url,
+                "client_id": kroniam.client_id,
+                "client_secret": kroniam.client_secret,
+                "resource": kroniam.resource,
+                "issuer": kroniam.issuer,
+                "allowed_organizations": kroniam.organization,
+            },
         )
-        r_fallback = client.get(
-            "/protected",
-            headers={"Authorization": f"Bearer {expired_jwt}", "X-API-KEY": "secret-k1"},
-        )
-        assert r_fallback.status_code == 200
-        assert r_fallback.json()["user_ref"] == "internal-service"
+        app = FastAPI()
+
+        @app.get("/protected")
+        def protected(actor: AuthUser = Depends(dep)):
+            return {"user_ref": actor.user_ref, "scopes": actor.scopes}
+
+        with TestClient(app) as client:
+            assert client.get("/protected").status_code == 401
+            assert client.get("/protected", headers={"X-API-KEY": "wrong"}).status_code == 403
+            assert client.get("/protected", headers=kroniam.bearer_headers(student_token)).status_code == 403
+
+            r_int = client.get("/protected", headers={"X-API-KEY": "secret-k1"})
+            assert r_int.status_code == 200
+            assert r_int.json()["user_ref"] == "internal-service"
+
+            r_adm = client.get("/protected", headers=kroniam.bearer_headers(admin_token))
+            assert r_adm.status_code == 200
+            assert r_adm.json()["user_ref"] == "adm-1"
+
+            # Bearer expirado + X-API-KEY válida -> permite llamada interna
+            r_fallback = client.get(
+                "/protected",
+                headers={**kroniam.bearer_headers(expired_token), "X-API-KEY": "secret-k1"},
+            )
+            assert r_fallback.status_code == 200
+            assert r_fallback.json()["user_ref"] == "internal-service"
 
 
 def test_shared_activity_contracts_and_headers():

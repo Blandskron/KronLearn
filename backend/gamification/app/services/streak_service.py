@@ -19,9 +19,9 @@ from kronlearn_shared.contracts import StudyEventResultContract
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.base_model import UserStreak
+from app.models.gamification import UserStreak
 from app.repositories.progress_repository import StreakRepository
-from app.schemas.base_schema import StreakStatusOut
+from app.schemas.gamification import StreakStatusOut
 from app.services import notifier
 from app.services.notifier import PendingNotification
 

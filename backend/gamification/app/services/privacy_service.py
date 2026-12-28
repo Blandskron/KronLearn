@@ -13,7 +13,7 @@ from kronlearn_shared.security import pseudonymize_ref
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.repositories.base_repository import PointsRepository
+from app.repositories.points_repository import PointsRepository
 from app.repositories.privacy_repository import PrivacyRepository
 from app.repositories.progress_repository import StreakRepository
 from app.services.points_service import _RankingCache

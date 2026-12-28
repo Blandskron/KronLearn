@@ -27,12 +27,7 @@ class Settings:
         self.POSTGRES_PORT: str | None = os.getenv("POSTGRES_PORT", "5432")
         self._explicit_db_url: str | None = os.getenv("DATABASE_URL")
 
-        # KronIAM (RFC 7662), JWT (solo pruebas) y claves internas
-        self.JWT_PUBLIC_KEY: str | None = os.getenv("JWT_PUBLIC_KEY")
-        self.JWT_PUBLIC_KEY_PATH: str = os.path.abspath(
-            os.getenv("JWT_PUBLIC_KEY_PATH", os.path.join(self.KEYS_DIR, "jwt_public.pem"))
-        )
-        self.JWT_ALG: str = os.getenv("JWT_ALG", "RS256")
+        # KronIAM (RFC 7662) y claves internas
         self.KRONIAM_SERVER_URL: str = os.getenv("KRONIAM_SERVER_URL", "")
         self.KRONIAM_ISSUER: str = os.getenv("KRONIAM_ISSUER", "")
         self.KRONIAM_RESOURCE: str = os.getenv("KRONIAM_RESOURCE", "http://localhost:4200")

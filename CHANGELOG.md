@@ -1,5 +1,15 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Etapa 3 (parte 1): retiro definitivo del fallback RS256 y limpieza de módulos en `gamification`
+> Verificado: Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests` (`99/99`), `tests/e2e_http/test_kroniam_stub.py`, los 10 servicios FastAPI en verde y `kronforge validate` / `score`.
+
+### Retiro definitivo del fallback RS256 y `PyJWT` (`backend/shared` + 10 servicios FastAPI)
+- **`kronlearn-shared` `0.15.0`**: nuevo módulo `kronlearn_shared.security.testing` (`KronIAMMock`) para simular descubrimiento OIDC e introspección RFC 7662 en memoria; `AuthUser` se consolida en `kronlearn_shared.security.kroniam` (que además rechaza `token_type="refresh"` con `401` y falla cerrado con `503` sin credenciales KronIAM en cualquier entorno); se eliminan `kronlearn_shared/security/jwt.py` y la dependencia `PyJWT`.
+- **10 microservicios FastAPI**: retirados `JWT_PUBLIC_KEY_PATH`, `JWT_PUBLIC_KEY`, `JWT_ALG`, `PyJWT` en `requirements.txt` y `backend/certificates/app/core/security/key_loader.py`; todas las fixtures unitarias y `backend/gamification/loadtest/make_tokens.py` migran a tokens opacos e introspección KronIAM (`KronIAMMock`).
+
+### Limpieza interna en `backend/gamification`
+- Renombrados `app/models/base_model.py` → `app/models/gamification.py`, `app/repositories/base_repository.py` → `app/repositories/points_repository.py` y `app/schemas/base_schema.py` → `app/schemas/gamification.py`, actualizando todas sus referencias y documentación.
+
 ## [Sin publicar] — Cierre Etapa 2: Playwright 49/49, ESLint 0 advertencias, `npm audit` prod en 0 y capturas KronIAM
 > Verificado: Playwright E2E `49/49` (`a11y` tema claro/oscuro, teclado, notificaciones, gamificación, autoría y smoke), Vitest `51/51` (`149/149`), `typecheck`, `eslint --max-warnings=0` (`0` errores, `0` advertencias), `npm audit --omit=dev` (`0` vulnerabilidades), `ng build` (Browser + SSR) y `kronforge validate` / `score`.
 

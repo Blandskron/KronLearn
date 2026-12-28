@@ -6,7 +6,7 @@
 - `app/services/streak_service.py`: rachas persistentes derivadas de eventos de estudio, con zona horaria del usuario.
 - `app/services/tiers.py`: catálogo de rangos e insignias de rango (única fuente en el ecosistema).
 - `app/services/notifier.py`: avisos a `notifications-service` después del commit (`badge_awarded`, `streak_lost`), validados con `NotificationSendContract` y enviados con `kronlearn_shared.http.send_notification`.
-- `app/repositories/base_repository.py`: acceso a datos (bloqueo de fila, ledger, historial, ranking).
+- `app/repositories/points_repository.py`: acceso a datos (bloqueo de fila, ledger, historial, ranking).
 - `app/repositories/progress_repository.py`: rachas, días de estudio e insignias (inserciones idempotentes con `RETURNING`).
 - `app/db/session.py`: engine perezoso (`URL.create`, `pool_pre_ping`); sin efectos al importar.
 - Errores: `install_error_handlers` de `kronlearn-shared` (contrato `ErrorResponse` con `error_code`, `message`, `trace_id` y `detail` por compatibilidad).
@@ -88,7 +88,7 @@ Nunca se etiqueta por usuario. Con `METRICS_TOKEN` definido exige `Authorization
 ## Prueba de carga del leaderboard (`loadtest/`)
 Objetivo: p95 < 150 ms en `/ranking` y `/ranking/me` con 100.000 usuarios, en un entorno de pruebas.
 1. `psql "$DATABASE_URL" -v users=100000 -f loadtest/seed_leaderboard.sql` (usuarios `load-*`, 2 % ocultos).
-2. `python loadtest/make_tokens.py --private-key <clave de pruebas> --count 500` → `tokens.json`.
+2. `python loadtest/make_tokens.py --count 500` → `tokens.json` y `tokens_map.json` (tokens opacos para stub RFC 7662 de pruebas).
 3. Arrancar gamification con `RATE_LIMIT_READS_PER_MINUTE=0` (si no, el límite por usuario responde 429).
 4. `docker run --rm -i --network <red del compose> -v "$PWD/loadtest:/scripts" -e BASE_URL=http://gamification:8002 -e TOKENS_FILE=/scripts/tokens.json grafana/k6 run /scripts/leaderboard.k6.js`. k6 falla si no se cumplen los umbrales.
 
@@ -97,7 +97,7 @@ Objetivo: p95 < 150 ms en `/ranking` y `/ranking/me` con 100.000 usuarios, en un
 ## Contrato con los consumidores
 `kronlearn_shared.contracts.GAMIFICATION_ENDPOINTS` registra las rutas que usan otros servicios; `tests/test_contracts_provider.py` verifica que cada una existe con su método y sus modelos compartidos, y que las respuestas reales no traen campos fuera del contrato. Los consumidores construyen sus URL con `gamification_url` y validan sus payloads con `assert_matches_contract`.
 
-## Modelos de Datos (`app/models/base_model.py`, espejo de `db/models/unified_schema.py`)
+## Modelos de Datos (`app/models/gamification.py`, espejo de `db/models/unified_schema.py`)
 - `UserPoints` (`user_points`): `user_ref`, `total_points`, `last_updated`.
 - `PointsTransaction` (`points_transactions`): ledger inmutable (migración `0012_points_ledger`).
 - `UserStreak`, `UserStudyDay`, `UserBadge` (`user_streaks`, `user_study_days`, `user_badges`): migración `0013_gamification_progress`.

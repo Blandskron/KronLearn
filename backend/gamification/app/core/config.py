@@ -21,11 +21,6 @@ class Settings(BaseSettings):
     POSTGRES_PORT: str = "5432"
 
     # KronIAM (RFC 7662) & Seguridad
-    JWT_ALG: str = "RS256"
-    PUBLIC_KEY_PATH: str = Field(
-        default="./app/keys/jwt_public.pem",
-        validation_alias=AliasChoices("JWT_PUBLIC_KEY_PATH", "PUBLIC_KEY_PATH"),
-    )
     KRONIAM_SERVER_URL: str = ""
     KRONIAM_ISSUER: str = ""
     KRONIAM_RESOURCE: str = "http://localhost:4200"

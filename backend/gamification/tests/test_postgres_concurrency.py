@@ -19,7 +19,7 @@ WORKERS = 50
 
 @pytest.fixture
 def pg_session_factory(app_and_engine):
-    from app.models.base_model import Base
+    from app.models.gamification import Base
 
     engine = create_engine(POSTGRES_URL, pool_size=WORKERS, max_overflow=0, pool_pre_ping=True)
     Base.metadata.drop_all(engine)
@@ -41,7 +41,7 @@ def _run_parallel(session_factory, calls):
 
 
 def test_same_idempotency_key_applies_exactly_once(pg_session_factory):
-    from app.models.base_model import PointsTransaction, UserPoints
+    from app.models.gamification import PointsTransaction, UserPoints
 
     results = _run_parallel(
         pg_session_factory,
@@ -56,7 +56,7 @@ def test_same_idempotency_key_applies_exactly_once(pg_session_factory):
 
 
 def test_concurrent_distinct_awards_never_lose_updates(pg_session_factory):
-    from app.models.base_model import PointsTransaction, UserPoints
+    from app.models.gamification import PointsTransaction, UserPoints
 
     calls = [{"user_ref": "busy", "points": 10, "idempotency_key": f"k{i}"} for i in range(WORKERS)]
     calls += [{"user_ref": "busy", "points": -3, "idempotency_key": f"p{i}"} for i in range(WORKERS)]
@@ -74,7 +74,7 @@ def test_concurrent_distinct_awards_never_lose_updates(pg_session_factory):
 
 
 def test_concurrent_threshold_crossings_grant_one_badge_and_one_notification(pg_session_factory):
-    from app.models.base_model import UserBadge
+    from app.models.gamification import UserBadge
     from app.services.points_service import PointsService
 
     def _one(i):
@@ -95,7 +95,7 @@ def test_concurrent_threshold_crossings_grant_one_badge_and_one_notification(pg_
 
 
 def test_concurrent_study_events_same_day_count_once(pg_session_factory):
-    from app.models.base_model import UserStreak, UserStudyDay
+    from app.models.gamification import UserStreak, UserStudyDay
     from app.services.streak_service import StreakService
 
     def _one(i):
@@ -115,7 +115,7 @@ def test_concurrent_study_events_same_day_count_once(pg_session_factory):
 
 def test_daily_cap_holds_under_concurrency(pg_session_factory):
     """El tope se comprueba con el saldo bloqueado: la carrera no permite superarlo."""
-    from app.models.base_model import PointsAwardRejection, UserPoints
+    from app.models.gamification import PointsAwardRejection, UserPoints
     from app.services.points_service import DailyCapExceeded, PointsService
 
     def _one(i):

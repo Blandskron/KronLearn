@@ -1,56 +1,31 @@
 """Tests unitarios, de integración y E2E para KRONLEARN-LEVELS-SERVICE."""
 
-from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import jwt
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 
 INTERNAL_KEYS = "levels:levels-secret,curriculum:curriculum-secret,profile:profile-secret,ops:ops-secret"
-
-# Una sola clave para todo el módulo: estudiantes e instructores firman con la misma.
-_PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_ACTIVE_KRONIAM: KronIAMMock | None = None
 
 
-def _make_rsa_and_token(
+def issue_token(
     user_ref: str = "user-88", username: str = "Grace Hopper", roles: list[str] | None = None
-) -> tuple[str, str]:
-    priv = _PRIVATE_KEY
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    token = jwt.encode(
-        {
-            "sub": user_ref,
-            "username": username,
-            "roles": roles or [],
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
-        },
-        priv_pem,
-        algorithm="RS256",
-    )
-    return pub_pem, token
+) -> str:
+    assert _ACTIVE_KRONIAM is not None
+    return _ACTIVE_KRONIAM.issue_token(user_ref, username=username, roles=roles or [])
 
 
 def _build_test_app(tmp_path, monkeypatch, roles: list[str] | None = None):
-    pub_pem, token = _make_rsa_and_token(roles=roles)
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    global _ACTIVE_KRONIAM
+    _ACTIVE_KRONIAM = KronIAMMock().install(monkeypatch)
+    token = issue_token(roles=roles)
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("INTERNAL_API_KEYS", INTERNAL_KEYS)
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
 

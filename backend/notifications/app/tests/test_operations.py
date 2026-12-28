@@ -37,9 +37,7 @@ def test_ready_reports_503_when_the_database_fails(client, monkeypatch):
 def test_production_requires_internal_api_keys(monkeypatch):
     from app.core.config import Settings
 
-    base = dict(
-        POSTGRES_USER="u", POSTGRES_PASSWORD="p", POSTGRES_DB="d", POSTGRES_HOST="h", JWT_PUBLIC_KEY_PATH="k.pem"
-    )
+    base = dict(POSTGRES_USER="u", POSTGRES_PASSWORD="p", POSTGRES_DB="d", POSTGRES_HOST="h")
     with pytest.raises(ValidationError, match="INTERNAL_API_KEYS"):
         Settings(_env_file=None, APP_ENV="production", INTERNAL_API_KEYS="", **base)
     assert Settings(_env_file=None, APP_ENV="production", INTERNAL_API_KEYS="profile:x", **base).is_production
@@ -55,7 +53,6 @@ def test_database_url_escapes_credentials():
         POSTGRES_PASSWORD="p@ss/word",
         POSTGRES_DB="kronlearn_db",
         POSTGRES_HOST="postgres",
-        JWT_PUBLIC_KEY_PATH="k.pem",
     )
     assert settings.database_url.password == "p@ss/word"
     assert settings.database_url.host == "postgres"

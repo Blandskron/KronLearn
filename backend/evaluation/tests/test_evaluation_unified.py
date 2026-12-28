@@ -1,13 +1,9 @@
 """Tests unitarios, de integración y E2E para KRONLEARN-EVALUATION-SERVICE."""
 
-from datetime import datetime, timedelta, timezone
-
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from kronlearn_shared.contracts import RubricCriterion, RubricLevel, RubricSpec
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -27,42 +23,12 @@ def consents(monkeypatch):
     return granted
 
 
-def _make_rsa_pair() -> tuple[str, str]:
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    return priv_pem, pub_pem
-
-
-def _sign_token(priv_pem: str, user_ref: str = "user-77", username: str = "Alan Turing", groups: list[str] | None = None) -> str:
-    return jwt.encode(
-        {
-            "sub": user_ref,
-            "username": username,
-            "groups": groups if groups is not None else ["student"],
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
-        },
-        priv_pem,
-        algorithm="RS256",
-    )
-
-
 def _build_test_app(tmp_path, monkeypatch):
-    priv_pem, pub_pem = _make_rsa_pair()
-    token = _sign_token(priv_pem, user_ref="user-77", username="Alan Turing")
-    peer_token = _sign_token(priv_pem, user_ref="user-88", username="Ada Lovelace")
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    kroniam = KronIAMMock().install(monkeypatch)
+    token = kroniam.issue_token("user-77", username="Alan Turing", roles=["student"])
+    peer_token = kroniam.issue_token("user-88", username="Ada Lovelace", roles=["student"])
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("LLM_PROVIDER", "deterministic")
     monkeypatch.setenv("LLM_FALLBACK_CHAIN", "deterministic")
     monkeypatch.setenv("LLM_API_KEY", "")
@@ -259,12 +225,9 @@ def test_evaluation_rubric_eval_generation_and_forum_flow(tmp_path, monkeypatch)
 
 
 def test_reviewer_can_resolve_appeal_and_list_all(tmp_path, monkeypatch):
-    priv_pem, pub_pem = _make_rsa_pair()
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    kroniam = KronIAMMock().install(monkeypatch)
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("LLM_PROVIDER", "deterministic")
     monkeypatch.setenv("LLM_FALLBACK_CHAIN", "deterministic")
 
@@ -282,8 +245,8 @@ def test_reviewer_can_resolve_appeal_and_list_all(tmp_path, monkeypatch):
 
     from app.main import app
 
-    student_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='stu-1', groups=['student'])}"}
-    reviewer_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='rev-1', groups=['Reviewer'])}"}
+    student_headers = kroniam.bearer_headers(kroniam.issue_token("stu-1", roles=["student"]))
+    reviewer_headers = kroniam.bearer_headers(kroniam.issue_token("rev-1", roles=["Reviewer"]))
 
     with TestClient(app) as client:
         r_eval = client.post(
@@ -314,12 +277,9 @@ def test_reviewer_can_resolve_appeal_and_list_all(tmp_path, monkeypatch):
 
 
 def test_forum_moderation_and_dsar_privacy_endpoints(tmp_path, monkeypatch):
-    priv_pem, pub_pem = _make_rsa_pair()
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    kroniam = KronIAMMock().install(monkeypatch)
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("LLM_PROVIDER", "deterministic")
     monkeypatch.setenv("LLM_FALLBACK_CHAIN", "deterministic")
     monkeypatch.setenv("INTERNAL_API_KEYS", "eval-dsar-secret")
@@ -338,9 +298,9 @@ def test_forum_moderation_and_dsar_privacy_endpoints(tmp_path, monkeypatch):
 
     from app.main import app
 
-    student_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='stu-dsar', groups=['student'])}"}
-    other_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='stu-other', groups=['student'])}"}
-    reviewer_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='rev-mod', groups=['reviewer'])}"}
+    student_headers = kroniam.bearer_headers(kroniam.issue_token("stu-dsar", roles=["student"]))
+    other_headers = kroniam.bearer_headers(kroniam.issue_token("stu-other", roles=["student"]))
+    reviewer_headers = kroniam.bearer_headers(kroniam.issue_token("rev-mod", roles=["reviewer"]))
 
     with TestClient(app) as client:
         # Moderación de foro: estudiante no puede crear prompt (403); revisor sí (201)
@@ -409,12 +369,9 @@ def test_forum_moderation_and_dsar_privacy_endpoints(tmp_path, monkeypatch):
 
 
 def test_forum_wildcard_escaping_and_pagination_edge_cases(tmp_path, monkeypatch):
-    priv_pem, pub_pem = _make_rsa_pair()
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    kroniam = KronIAMMock().install(monkeypatch)
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("LLM_PROVIDER", "deterministic")
     monkeypatch.setenv("LLM_FALLBACK_CHAIN", "deterministic")
 
@@ -432,8 +389,8 @@ def test_forum_wildcard_escaping_and_pagination_edge_cases(tmp_path, monkeypatch
 
     from app.main import app
 
-    headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='stu-edge', groups=['student'])}"}
-    rev_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='rev-edge', groups=['reviewer'])}"}
+    headers = kroniam.bearer_headers(kroniam.issue_token("stu-edge", roles=["student"]))
+    rev_headers = kroniam.bearer_headers(kroniam.issue_token("rev-edge", roles=["reviewer"]))
 
     with TestClient(app) as client:
         # 2 evaluaciones para probar paginación en /evaluations/me

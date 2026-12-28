@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models.base_model import PointsTransaction, UserPoints
+from app.models.gamification import PointsTransaction, UserPoints
 
 
 def _dialect_insert(db: Session):

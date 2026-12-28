@@ -6,8 +6,8 @@ from uuid import uuid4
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models.base_model import UserBadge, UserStreak, UserStudyDay
-from app.repositories.base_repository import _dialect_insert
+from app.models.gamification import UserBadge, UserStreak, UserStudyDay
+from app.repositories.points_repository import _dialect_insert
 
 
 class StreakRepository:

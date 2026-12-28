@@ -34,8 +34,7 @@ class Settings(BaseSettings):
     POSTGRES_HOST: str
     POSTGRES_PORT: int = 5432
 
-    # --- KronIAM (RFC 7662) / compatibilidad de pruebas ---
-    JWT_PUBLIC_KEY_PATH: str = Field(default="./keys/jwt_public.pem", description="Ruta a la clave pública PEM (solo pruebas)")
+    # --- KronIAM (RFC 7662) ---
     KRONIAM_SERVER_URL: str = ""
     KRONIAM_ISSUER: str = ""
     KRONIAM_RESOURCE: str = "http://localhost:4200"

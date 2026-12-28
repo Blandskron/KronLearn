@@ -15,8 +15,6 @@ get_current_user = create_auth_dependency(
     issuer_provider=lambda: get_settings().KRONIAM_ISSUER or None,
     allowed_organizations_provider=lambda: get_settings().KRONIAM_ALLOWED_ORGANIZATIONS,
     admin_subs_provider=lambda: get_settings().KRONIAM_ADMIN_SUBS,
-    public_key_path_provider=lambda: get_settings().JWT_PUBLIC_KEY_PATH,
-    is_production_provider=lambda: get_settings().ENV.strip().lower() in {"prod", "production"},
 )
 
 

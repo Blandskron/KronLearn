@@ -1,13 +1,9 @@
-"""Fixtures comunes: una app por sesión de pruebas, SQLite en memoria vaciada antes de cada prueba y JWT
-RS256 firmados con una clave de prueba. La configuración se lee en cada petición (``get_settings``)."""
+"""Fixtures comunes: una app por sesión de pruebas, SQLite en memoria vaciada antes de cada prueba e
+introspección KronIAM RFC 7662 simulada en memoria. La configuración se lee en cada petición (``get_settings``)."""
 
-from datetime import datetime, timedelta, timezone
-
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine, delete
 from sqlalchemy.pool import StaticPool
 
@@ -15,35 +11,26 @@ from app.tests.support import GAMIFICATION_KEY, INTERNAL_API_KEYS, LEGACY_IA_TOK
 
 
 @pytest.fixture(scope="session")
-def rsa_private_pem(tmp_path_factory):
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    pem_file = tmp_path_factory.mktemp("keys") / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
-
+def kroniam_mock():
+    kroniam = KronIAMMock()
     env = pytest.MonkeyPatch()
     env.setenv("APP_ENV", "dev")
     env.setenv("POSTGRES_USER", "test")
     env.setenv("POSTGRES_PASSWORD", "test")
     env.setenv("POSTGRES_DB", "test")
     env.setenv("POSTGRES_HOST", "localhost")
-    env.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     env.setenv("INTERNAL_API_KEYS", INTERNAL_API_KEYS)
     env.setenv("IA_CHALLENGES_TOKEN", LEGACY_IA_TOKEN)
     env.setenv("METRICS_TOKEN", "")
-    yield priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
+    for k, v in kroniam.env_vars().items():
+        env.setenv(k, v)
+    with kroniam:
+        yield kroniam
     env.undo()
 
 
 @pytest.fixture(scope="session")
-def app_and_engine(rsa_private_pem):
+def app_and_engine(kroniam_mock):
     from app.core import config, database
 
     config.get_settings.cache_clear()
@@ -85,16 +72,11 @@ def client(app_and_engine, sessions):
 
 
 @pytest.fixture
-def bearer(rsa_private_pem):
-    """Cabecera Authorization con un JWT de acceso válido para ``sub``."""
+def bearer(kroniam_mock):
+    """Cabecera Authorization con un token opaco activo en el mock KronIAM para ``sub``."""
 
     def _make(sub: str) -> dict[str, str]:
-        token = jwt.encode(
-            {"sub": sub, "exp": datetime.now(timezone.utc) + timedelta(minutes=10)},
-            rsa_private_pem,
-            algorithm="RS256",
-        )
-        return {"Authorization": f"Bearer {token}"}
+        return kroniam_mock.bearer_headers(kroniam_mock.issue_token(sub))
 
     return _make
 

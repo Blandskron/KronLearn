@@ -12,7 +12,6 @@ class Settings(BaseSettings):
     ENV: str = "dev"
 
     DATABASE_URL: str = "sqlite:///./challenges.db"
-    JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
     KRONIAM_SERVER_URL: str = ""
     KRONIAM_ISSUER: str = ""
     KRONIAM_RESOURCE: str = "http://localhost:4200"

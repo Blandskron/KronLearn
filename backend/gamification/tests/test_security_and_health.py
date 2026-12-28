@@ -97,7 +97,7 @@ def test_issuer_service_is_identified_from_prefixed_key(client, app_and_engine):
 
 def test_retry_after_database_failure_awards_points_once(client, app_and_engine):
     """Regresión H01: un fallo de BD revierte todo y no consume la clave de idempotencia."""
-    from app.repositories.base_repository import PointsRepository
+    from app.repositories.points_repository import PointsRepository
 
     with patch.object(PointsRepository, "set_balance", side_effect=RuntimeError("db down")):
         failed = _award(client, user_ref="u-retry", points=40, idempotency_key="evt-1")

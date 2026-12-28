@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 from kronlearn_shared.contracts import NotificationSendContract
 from kronlearn_shared.contracts.testing import assert_matches_contract
-from test_levels_unified import _build_test_app, _make_rsa_and_token, _response
+from test_levels_unified import _build_test_app, _response, issue_token
 
 CATALOG = "/api/v1/levels/catalog"
 AUTHORING = f"{CATALOG}/authoring"
@@ -59,9 +59,9 @@ def _answers(level_id: str) -> list[dict]:
 
 def test_author_publishes_versions_and_enrolled_students_keep_theirs(tmp_path, monkeypatch):
     app, student = _build_test_app(tmp_path, monkeypatch)  # user-88, sin roles
-    _, author = _make_rsa_and_token(user_ref="inst-1", username="Ada", roles=["instructor"])
-    _, other_author = _make_rsa_and_token(user_ref="inst-2", username="Linus", roles=["instructor"])
-    _, student2 = _make_rsa_and_token(user_ref="user-90", username="Alan")
+    author = issue_token(user_ref="inst-1", username="Ada", roles=["instructor"])
+    other_author = issue_token(user_ref="inst-2", username="Linus", roles=["instructor"])
+    student2 = issue_token(user_ref="user-90", username="Alan")
 
     outbound = AsyncMock(return_value=_response(201, {}))
     with TestClient(app) as client, patch("httpx.AsyncClient.post", new=outbound):
@@ -152,7 +152,7 @@ def test_author_publishes_versions_and_enrolled_students_keep_theirs(tmp_path, m
         # Archivar retira el curso del catálogo sin quitárselo a los inscritos; publicado no se borra
         assert client.post(f"{AUTHORING}/{cid}/archive", headers=_bearer(author)).json()["status"] == "archived"
         assert client.get(CATALOG, headers=_bearer(student)).json() == []
-        _, newcomer = _make_rsa_and_token(user_ref="user-91")
+        newcomer = issue_token(user_ref="user-91")
         closed = client.post(f"{CATALOG}/{cid}/enroll", headers=_bearer(newcomer))
         assert closed.status_code == 409 and closed.json()["detail"]["code"] == "catalog_not_available"
         assert any(t["course_id"] == tree["course_id"] for t in client.get("/api/v1/levels/me", headers=_bearer(student)).json())
@@ -175,8 +175,8 @@ def test_author_publishes_versions_and_enrolled_students_keep_theirs(tmp_path, m
 
 def test_catalog_certificate_waits_for_the_instructor_review(tmp_path, monkeypatch):
     app, student = _build_test_app(tmp_path, monkeypatch)  # user-88 "Grace Hopper"
-    _, author = _make_rsa_and_token(user_ref="inst-1", username="Ada", roles=["instructor"])
-    _, other_author = _make_rsa_and_token(user_ref="inst-2", roles=["instructor"])
+    author = issue_token(user_ref="inst-1", username="Ada", roles=["instructor"])
+    other_author = issue_token(user_ref="inst-2", roles=["instructor"])
     issue = AsyncMock(return_value=None)
     monkeypatch.setattr("app.services.catalog.issue_certificate", issue)
     award = AsyncMock()
@@ -283,7 +283,7 @@ def test_catalog_certificate_waits_for_the_instructor_review(tmp_path, monkeypat
             assert db.get(CatalogCourse, cid).owner_ref == "erased"
             assert {v.published_by for v in db.query(CatalogCourseVersion)} == {"erased"}
         # El curso sigue en el catálogo para otros estudiantes
-        _, newcomer = _make_rsa_and_token(user_ref="user-95")
+        newcomer = issue_token(user_ref="user-95")
         assert [c["id"] for c in client.get(CATALOG, headers=_bearer(newcomer)).json()] == [cid]
 
 
@@ -306,7 +306,7 @@ def test_publish_issues_explain_what_is_missing():
 def test_catalog_lesson_reading_is_retried_when_activities_fails(tmp_path, monkeypatch):
     """Si activities no responde al inscribirse, el curso queda pendiente y ops lo reenvía sin el autor ni el JWT."""
     app, student = _build_test_app(tmp_path, monkeypatch)
-    _, author = _make_rsa_and_token(user_ref="inst-1", roles=["instructor"])
+    author = issue_token(user_ref="inst-1", roles=["instructor"])
 
     down = AsyncMock(return_value=_response(503, {"detail": "caído"}))
     with TestClient(app) as client, patch("httpx.AsyncClient.post", new=down):
@@ -335,7 +335,7 @@ def test_catalog_lesson_reading_is_retried_when_activities_fails(tmp_path, monke
 def test_notification_failure_never_reverts_the_review(tmp_path, monkeypatch):
     """notifications caído: la revisión queda resuelta igual y el aviso solo se registra como no entregado."""
     app, student = _build_test_app(tmp_path, monkeypatch)
-    _, author = _make_rsa_and_token(user_ref="inst-1", username="Ada", roles=["instructor"])
+    author = issue_token(user_ref="inst-1", username="Ada", roles=["instructor"])
     monkeypatch.setattr("app.services.catalog.issue_certificate", AsyncMock(return_value="CERT-CAT-9"))
     monkeypatch.setattr("app.services.evaluation.LevelEvaluationService.award_points", AsyncMock())
 

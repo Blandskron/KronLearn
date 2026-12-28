@@ -254,12 +254,10 @@ def test_create_kroniam_dependency_and_auth_in_prod():
         client_secret_provider=lambda: "secret",
         resource_provider=lambda: "http://localhost:4200",
     )
-    dep_prod = create_auth_dependency(
+    dep_unconfigured = create_auth_dependency(
         server_url_provider=lambda: "",
         client_id_provider=lambda: "",
         client_secret_provider=lambda: "",
-        public_key_path_provider=lambda: "/nonexistent/key.pem",
-        is_production_provider=lambda: True,
     )
 
     @app.get("/strict")
@@ -267,7 +265,7 @@ def test_create_kroniam_dependency_and_auth_in_prod():
         return {"user_ref": user.user_ref, "org": user.organization, "roles": user.scopes}
 
     @app.get("/prod")
-    def prod(user: AuthUser = Depends(dep_prod)):
+    def prod(user: AuthUser = Depends(dep_unconfigured)):
         return {"user_ref": user.user_ref}
 
     client = TestClient(app)

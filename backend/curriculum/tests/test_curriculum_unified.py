@@ -1,31 +1,16 @@
 """Tests unitarios, de integración y E2E para KRONLEARN-CURRICULUM-SERVICE."""
 
-from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from kronlearn_shared.contracts import LearnerProfile
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-
-def _make_rsa_pair() -> tuple[str, str]:
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    return priv_pem, pub_pem
+_ACTIVE_KRONIAM: KronIAMMock | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -51,33 +36,17 @@ def serve_profile(monkeypatch, profile):
     monkeypatch.setattr(routes, "fetch_learner_profile", _fetch)
 
 
-def _sign_token(priv_pem: str, user_ref: str = "user-55", groups: list[str] | None = None) -> str:
-    return jwt.encode(
-        {
-            "sub": user_ref,
-            "groups": groups if groups is not None else ["admin"],
-            "token_type": "access",
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
-        },
-        priv_pem,
-        algorithm="RS256",
-    )
+def _issue_token(user_ref: str = "user-55", groups: list[str] | None = None) -> str:
+    assert _ACTIVE_KRONIAM is not None
+    return _ACTIVE_KRONIAM.issue_token(user_ref, roles=groups if groups is not None else ["admin"])
 
 
-def _make_rsa_and_token(user_ref: str = "user-55") -> tuple[str, str]:
-    priv_pem, pub_pem = _make_rsa_pair()
-    return pub_pem, _sign_token(priv_pem, user_ref=user_ref, groups=["admin"])
-
-
-def _build_test_app(tmp_path, monkeypatch, priv_pem: str | None = None, pub_pem: str | None = None):
-    if priv_pem is None or pub_pem is None:
-        priv_pem, pub_pem = _make_rsa_pair()
-    token = _sign_token(priv_pem, user_ref="user-55", groups=["admin"])
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+def _build_test_app(tmp_path, monkeypatch):
+    global _ACTIVE_KRONIAM
+    _ACTIVE_KRONIAM = KronIAMMock().install(monkeypatch)
+    token = _issue_token(user_ref="user-55", groups=["admin"])
 
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(pem_file))
     monkeypatch.setenv("LLM_PROVIDER", "deterministic")
     monkeypatch.setenv("LLM_FALLBACK_CHAIN", "deterministic")
     monkeypatch.setenv("LLM_API_KEY", "")
@@ -211,11 +180,10 @@ def test_training_auto_seeds_when_empty(tmp_path, monkeypatch):
 
 
 def test_rbac_and_route_generate_contract_validation(tmp_path, monkeypatch):
-    priv_pem, pub_pem = _make_rsa_pair()
-    app, _ = _build_test_app(tmp_path, monkeypatch, priv_pem=priv_pem, pub_pem=pub_pem)
+    app, _ = _build_test_app(tmp_path, monkeypatch)
 
-    student_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='student-1', groups=['student'])}"}
-    reviewer_headers = {"Authorization": f"Bearer {_sign_token(priv_pem, user_ref='rev-1', groups=['Reviewer'])}"}
+    student_headers = {"Authorization": f"Bearer {_issue_token(user_ref='student-1', groups=['student'])}"}
+    reviewer_headers = {"Authorization": f"Bearer {_issue_token(user_ref='rev-1', groups=['Reviewer'])}"}
 
     with TestClient(app) as client:
         # Estudiante no puede auto-aprobar su nivel

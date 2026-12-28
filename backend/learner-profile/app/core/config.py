@@ -15,7 +15,6 @@ class Settings(BaseSettings):
     APP_ENV: str = Field(default="dev", validation_alias=AliasChoices("APP_ENV", "ENV"))
 
     DATABASE_URL: str = "sqlite:///./profile.db"
-    JWT_PUBLIC_KEY_PATH: str = "./keys/jwt_public.pem"
     KRONIAM_SERVER_URL: str = ""
     KRONIAM_ISSUER: str = ""
     KRONIAM_RESOURCE: str = "http://localhost:4200"

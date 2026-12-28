@@ -1,39 +1,25 @@
-"""Fixtures compartidas: app sobre SQLite en memoria, claves RSA efímeras y estado limpio por prueba."""
+"""Fixtures compartidas: app sobre SQLite en memoria, introspección KronIAM simulada y estado limpio por prueba."""
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
 
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine
 
 INTERNAL_KEY = "valid-secret-key"
 LEVELS_KEY = "levels:levels-secret"
 TEST_SALT = "test-salt"
 
-_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-PRIVATE_PEM = _private_key.private_bytes(
-    encoding=serialization.Encoding.PEM,
-    format=serialization.PrivateFormat.PKCS8,
-    encryption_algorithm=serialization.NoEncryption(),
-).decode("utf-8")
-PUBLIC_PEM = (
-    _private_key.public_key()
-    .public_bytes(encoding=serialization.Encoding.PEM, format=serialization.PublicFormat.SubjectPublicKeyInfo)
-    .decode("utf-8")
-)
+_KRONIAM = KronIAMMock()
 
 
 def make_token(sub: str, groups: tuple[str, ...] = ("user",), **claims) -> str:
-    payload = {"sub": sub, "groups": list(groups), "exp": datetime.now(timezone.utc) + timedelta(minutes=5), **claims}
-    return jwt.encode(payload, PRIVATE_PEM, algorithm="RS256")
+    return _KRONIAM.issue_token(sub, roles=groups, **claims)
 
 
 def bearer(sub: str, groups: tuple[str, ...] = ("user",)) -> dict[str, str]:
-    return {"Authorization": f"Bearer {make_token(sub, groups)}"}
+    return _KRONIAM.bearer_headers(make_token(sub, groups))
 
 
 INTERNAL_HEADERS = {"X-API-KEY": INTERNAL_KEY}
@@ -52,6 +38,8 @@ def app_and_engine(tmp_path_factory):
     mp.setenv("CORS_ALLOW_ORIGINS", "http://localhost:4200")
     mp.delenv("APP_ENV", raising=False)
     mp.setenv("ENV", "dev")
+    for k, v in _KRONIAM.env_vars().items():
+        mp.setenv(k, v)
 
     from app.core.config import get_settings
 
@@ -63,10 +51,10 @@ def app_and_engine(tmp_path_factory):
 
     set_engine(engine)
     from app.main import app
-    from app.models.base_model import Base
+    from app.models.gamification import Base
 
     Base.metadata.create_all(bind=engine)
-    with patch("kronlearn_shared.security.jwt.load_public_key_cached", return_value=PUBLIC_PEM):
+    with _KRONIAM:
         yield app, engine
     mp.undo()
 
@@ -82,7 +70,7 @@ def client(app_and_engine):
 def _clean_state(app_and_engine):
     """Cada prueba parte con tablas vacías."""
     _, engine = app_and_engine
-    from app.models.base_model import Base
+    from app.models.gamification import Base
 
     from app.services.points_service import _RankingCache
 

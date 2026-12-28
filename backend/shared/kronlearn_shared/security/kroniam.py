@@ -25,12 +25,30 @@ from typing import Any
 
 import httpx
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials
-
-from kronlearn_shared.security import jwt as jwt_security
-from kronlearn_shared.security.jwt import AuthUser, _bearer_scheme, decode_rs256_token
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+class AuthUser(BaseModel):
+    """Identidad normalizada extraída de KronIAM (introspección RFC 7662)."""
+
+    user_ref: str
+    email: str | None = None
+    username: str | None = None
+    scopes: list[str] = Field(default_factory=list)
+    organization: str | None = None
+    issuer: str | None = None
+    subject_type: str = "user"
+    raw_token: str | None = None
+
+    def has_any_role(self, allowed: set[str] | tuple[str, ...] | list[str]) -> bool:
+        normalized_allowed = {r.strip().lower() for r in allowed if r and r.strip()}
+        user_roles = {s.strip().lower() for s in self.scopes if isinstance(s, str) and s.strip()}
+        return bool(user_roles & normalized_allowed)
 
 # Tope del contrato de KronIAM (60 s como máximo).
 MAX_INTROSPECTION_CACHE_SECONDS = 60.0
@@ -243,6 +261,14 @@ def introspect_kroniam_token(
             headers=challenge,
         )
 
+    token_type = data.get("token_type")
+    if token_type is not None and str(token_type).strip().lower() == "refresh":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tipo de token inválido para acceso",
+            headers=challenge,
+        )
+
     exp_value = data.get("exp")
     if isinstance(exp_value, (int, float)) and float(exp_value) <= now:
         raise HTTPException(
@@ -356,60 +382,21 @@ def create_auth_dependency(
     allowed_organizations_provider: Callable[[], Iterable[str] | str | None] | None = None,
     admin_subs_provider: Callable[[], Iterable[str] | str | None] | None = None,
     allow_service_subjects: bool = False,
-    public_key_path_provider: Callable[[], str | None] | None = None,
-    public_key_pem_provider: Callable[[], str | None] | None = None,
-    is_production_provider: Callable[[], bool] | None = None,
     timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
 ) -> Callable:
-    """Dependencia unificada: KronIAM (RFC 7662) en producción/cuando está configurado;
-    RS256 local únicamente en pruebas/desarrollo cuando KronIAM no está configurado."""
+    """Dependencia unificada de autenticación por introspección KronIAM (RFC 7662).
 
-    def _get_current_user(
-        credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    ) -> AuthUser:
-        if credentials is None or not credentials.credentials:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Credenciales Bearer requeridas",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
-        server_url = (server_url_provider() or "").strip()
-        client_id = (client_id_provider() or "").strip()
-        client_secret = (client_secret_provider() or "").strip()
-        is_prod = is_production_provider() if is_production_provider else False
-
-        if server_url and client_id and client_secret:
-            return introspect_kroniam_token(
-                credentials.credentials,
-                server_url=server_url,
-                client_id=client_id,
-                client_secret=client_secret,
-                resource=resource_provider() if resource_provider else None,
-                issuer=issuer_provider() if issuer_provider else None,
-                allowed_organizations=allowed_organizations_provider() if allowed_organizations_provider else None,
-                admin_subs=admin_subs_provider() if admin_subs_provider else None,
-                allow_service_subjects=allow_service_subjects,
-                timeout=timeout,
-            )
-
-        if is_prod:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="KronIAM es obligatorio en producción (faltan KRONIAM_SERVER_URL/CLIENT_ID/CLIENT_SECRET)",
-            )
-
-        pem = public_key_pem_provider() if public_key_pem_provider else None
-        if not pem and public_key_path_provider is not None:
-            pk_path = public_key_path_provider()
-            if pk_path:
-                pem = jwt_security.load_public_key_cached(pk_path)
-        if pem:
-            return decode_rs256_token(credentials.credentials, pem)
-
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Autenticación KronIAM no configurada",
-        )
-
-    return _get_current_user
+    Falla cerrado con ``503`` si faltan ``KRONIAM_SERVER_URL``, ``KRONIAM_API_CLIENT_ID`` o
+    ``KRONIAM_API_CLIENT_SECRET`` en cualquier entorno.
+    """
+    return create_kroniam_dependency(
+        server_url_provider=server_url_provider,
+        client_id_provider=client_id_provider,
+        client_secret_provider=client_secret_provider,
+        resource_provider=resource_provider,
+        issuer_provider=issuer_provider,
+        allowed_organizations_provider=allowed_organizations_provider,
+        admin_subs_provider=admin_subs_provider,
+        allow_service_subjects=allow_service_subjects,
+        timeout=timeout,
+    )

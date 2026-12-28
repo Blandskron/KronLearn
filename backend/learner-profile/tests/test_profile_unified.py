@@ -1,40 +1,19 @@
 """learner-profile: onboarding con consentimiento, diagnóstico completo, rectificación, límites y auditoría."""
 
-from datetime import datetime, timedelta, timezone
-
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from kronlearn_shared.security import KronIAMMock
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 INTERNAL_KEYS = "profile:profile-secret,ops:ops-secret,coaching:coaching-secret,certificates:cert-secret"
-PRIVATE_KEYS: dict[str, str] = {}
-
-
-def _make_rsa() -> tuple[str, str]:
-    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv_pem = priv.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("utf-8")
-    return priv_pem, pub_pem
+_ACTIVE_KRONIAM: KronIAMMock | None = None
 
 
 def token_for(user_ref: str) -> str:
-    return jwt.encode(
-        {"sub": user_ref, "exp": datetime.now(timezone.utc) + timedelta(minutes=10)},
-        PRIVATE_KEYS["current"],
-        algorithm="RS256",
-    )
+    assert _ACTIVE_KRONIAM is not None
+    return _ACTIVE_KRONIAM.issue_token(user_ref)
 
 
 def bearer(user_ref: str = "user-101") -> dict[str, str]:
@@ -42,14 +21,11 @@ def bearer(user_ref: str = "user-101") -> dict[str, str]:
 
 
 def _build_test_app(tmp_path, monkeypatch, **env: str):
-    priv_pem, pub_pem = _make_rsa()
-    PRIVATE_KEYS["current"] = priv_pem
-    pem_file = tmp_path / "jwt_public.pem"
-    pem_file.write_text(pub_pem, encoding="utf-8")
+    global _ACTIVE_KRONIAM
+    _ACTIVE_KRONIAM = KronIAMMock().install(monkeypatch)
 
     base_env = {
         "DATABASE_URL": "sqlite:///:memory:",
-        "JWT_PUBLIC_KEY_PATH": str(pem_file),
         "INTERNAL_API_KEYS": INTERNAL_KEYS,
         "LLM_PROVIDER": "deterministic",
         "LLM_FALLBACK_CHAIN": "deterministic",
@@ -62,13 +38,10 @@ def _build_test_app(tmp_path, monkeypatch, **env: str):
     for key, value in base_env.items():
         monkeypatch.setenv(key, value)
 
-    from kronlearn_shared.security import load_public_key_cached
-
     from app.core.config import get_settings
     from app.core.rate_limit import reset_rate_limits
 
     get_settings.cache_clear()
-    load_public_key_cached.cache_clear()
     reset_rate_limits()
 
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
