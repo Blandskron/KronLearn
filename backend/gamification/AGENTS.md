@@ -6,7 +6,7 @@ Gestiona el ledger de puntos (`points_transactions`), el saldo por usuario (`use
 ## Restricciones y Convenciones
 - **Autorización estricta**:
   - `POST /api/v1/gamification/points/add-internal` valida `X-API-KEY` con `APIKeyValidator` (tiempo constante).
-  - `POST /api/v1/gamification/points/add` requiere rol `admin` en el JWT (`403` para usuarios regulares).
+  - `POST /api/v1/gamification/points/add` requiere rol `admin` validado vía KronIAM (`403` para usuarios regulares).
 - **Privacidad**: `GET /api/v1/gamification/ranking` nunca expone `user_ref`; usa `pseudonymize_ref` con la misma `PII_PSEUDONYM_SALT` que `challenges-service`.
 - **Ledger**: todo cambio de saldo pasa por `PointsService.award` (una transacción: bloqueo de fila, saldo y movimiento). Nunca actualizar `user_points` directamente.
 - **Idempotencia**: persistente en BD, única por `(issuer_service, user_ref, idempotency_key)`.

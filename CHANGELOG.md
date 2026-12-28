@@ -1,5 +1,13 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Cierre de etapa: higiene de ramas (`main`/`develop`), auditoría Markdown y `ROADMAP.md` único
+> Verificado: solo permanecen las ramas `main` y `develop` (local y remoto), 53 archivos `.md` canónicos sin duplicados, `npx --yes kronforge validate .` (`PASS`, `0` errores, `0` advertencias) y `npx --yes kronforge score .`.
+
+### Documentación, Hoja de Ruta y Gobernanza
+- **[`ROADMAP.md`](ROADMAP.md)**: depurados todos los ítems resueltos (ya registrados en este `CHANGELOG.md`) dejando una única hoja de ruta limpia con las 8 tareas pendientes hacia `v1.0.0` (Etapas 1–3).
+- **Auditoría completa de los 53 archivos `.md`**: actualizados [`RUNBOOK.md`](RUNBOOK.md) (46 tablas / 21 migraciones, tabla de los 4 jobs reales de CI y `KRONLEARN_E2E_URL=http://localhost:4200`), [`backend/shared/README.md`](backend/shared/README.md) (`KronIAMMock` en lugar de RS256), [`README.md`](README.md) (registro vía KronIAM OIDC + PKCE), [`PRIVACY.md`](PRIVACY.md) (`GAP-12`), [`db/README.md`](db/README.md) (`0001…0021` y `migrate_user_refs_to_kroniam.py`), [`frontend/README.md`](frontend/README.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) (flujo `develop` / `main`) y los `README.md`, `AGENTS.md` y `docs/TECHNICAL.md` de los 10 microservicios para reflejar exclusivamente autenticación `KronIAM Bearer` (RFC 7662).
+- **Higiene de ramas**: eliminadas todas las ramas temporales locales y remotas; todo el trabajo completado integrado en `develop` (solo permanecen `main` y `develop`).
+
 ## [Sin publicar] — Etapa 3 (parte 1): retiro definitivo del fallback RS256 y limpieza de módulos en `gamification`
 > Verificado: Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests` (`99/99`), `tests/e2e_http/test_kroniam_stub.py`, los 10 servicios FastAPI en verde y `kronforge validate` / `score`.
 

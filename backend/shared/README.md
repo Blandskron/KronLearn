@@ -1,6 +1,6 @@
 # `kronlearn-shared`
 
-Paquete Python compartido (`kronlearn_shared`) que provee los **contratos estructurados**, la **seguridad estándar** (introspección KronIAM RFC 7662, `X-API-KEY` y compatibilidad RS256 para pruebas), la **observabilidad** (`/health`, `/ready`, `X-Trace-ID`, logging JSON) y el **orquestador extensible** para todos los microservicios de **KronLearn**.
+Paquete Python compartido (`kronlearn_shared`) que provee los **contratos estructurados**, la **seguridad estándar** (introspección KronIAM RFC 7662, `X-API-KEY` y simulador en memoria `KronIAMMock` para pruebas), la **observabilidad** (`/health`, `/ready`, `X-Trace-ID`, logging JSON) y el **orquestador extensible** para todos los microservicios de **KronLearn**.
 
 ## Estructura
 
@@ -12,7 +12,7 @@ kronlearn-shared/
 │   └── TECHNICAL.md
 ├── kronlearn_shared/
 │   ├── contracts/         # Esquemas Pydantic v2 compartidos (incluye gamification.py)
-│   ├── security/          # KronIAM RFC 7662, APIKeyValidator (hmac.compare_digest) y RS256 de pruebas
+│   ├── security/          # KronIAM RFC 7662, APIKeyValidator (hmac.compare_digest) y KronIAMMock (testing.py)
 │   ├── observability/     # /health, /ready, CorrelationIdMiddleware, JSON logging, ErrorResponse
 │   ├── orchestration/     # AgentOrchestrator y validadores pedagógicos
 │   └── cors.py            # build_cors_config seguro
@@ -22,7 +22,7 @@ kronlearn-shared/
 ## Instalación y Uso
 
 ```bash
-pip install -e ./shared
+pip install -e ./backend/shared
 ```
 
 ```python

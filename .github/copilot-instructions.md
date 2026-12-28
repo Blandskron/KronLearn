@@ -1,6 +1,6 @@
 ﻿# Adaptador para GitHub Copilot — kronlearn-ecosystem
 
-Este adaptador no reemplaza [`AGENTS.md`](AGENTS.md).
+Este adaptador no reemplaza [`AGENTS.md`](../AGENTS.md).
 
 ## Contexto obligatorio
 

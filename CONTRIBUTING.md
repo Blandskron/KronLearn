@@ -17,8 +17,8 @@ Los cambios visibles van en [`CHANGELOG.md`](CHANGELOG.md); los de operación, e
 4. **Seguridad:** nunca incluyas credenciales, tokens, IPs privadas ni API keys en el código o en `.env.example`.
 
 ## Flujo de trabajo
-- **Hasta la primera versión estable:** los cambios van directo a `main`, con los criterios de aceptación en verde y aprobación humana antes del push.
-- **Después:** rama descriptiva desde `main` y revisión antes de integrar.
+- El repositorio mantiene dos ramas permanentes: **`develop`** (integración continua de etapas en curso) y **`main`** (línea estable / lanzamientos).
+- Todo cambio pasa los criterios de aceptación del módulo y `npm run quality` antes de integrarse; las ramas temporales se eliminan al integrarse y toda acción sensible (`git push`, releases o migraciones destructivas) requiere aprobación humana explícita.
 
 ## Gobernanza
 **KronLearn** es Open Source (MIT), liderado por **Bastián Landskron (`@Blandskron`)** con mantenedores por módulo, siguiendo el marco **KronForge**. Los mantenedores del ecosistema aprueban cambios en `backend/shared`, `db/`, `ARCHITECTURE.md` y políticas de seguridad; los de módulo, la calidad y los criterios de aceptación de su módulo.

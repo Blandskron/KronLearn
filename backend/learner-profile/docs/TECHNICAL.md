@@ -9,20 +9,20 @@ Errores con el contrato compartido `ErrorResponse`; los de dominio llevan `detai
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/health`, `/ready`, `/metrics` | Pública (`/metrics` con `METRICS_TOKEN` si se define; nginx no lo expone) | Observabilidad |
-| `POST` | `/api/v1/profile/init?restart=` | JWT | Crea el perfil (`draft`) y 3 escenarios. 403 `consent_required` sin consentimiento de perfilamiento; 403 `minimum_age` bajo `MIN_AGE`; 409 `profile_exists` si ya está diagnosticado y no se pide `restart=true`; 429 sobre `RATE_LIMIT_PROFILE_INIT_PER_HOUR` |
-| `GET` | `/api/v1/profile/me/diagnostic` | JWT | Escenarios pendientes para retomar el diagnóstico (vacío si ya está respondido) |
-| `POST` | `/api/v1/profile/answers` | JWT | Responde cada escenario una vez (422 `incomplete_diagnostic`); pasa a `diagnosed` (409 `already_diagnosed` si ya lo estaba) |
-| `GET` | `/api/v1/profile/me` | JWT | `LearnerProfile` 1.1 con `status`; sin edad exacta (`age` siempre `null`, solo `age_band`) |
-| `GET` | `/api/v1/profile/me/summary` | JWT | `ProfileSummaryContract` (tema, idioma, nivel, ritmo, estado) para activities y challenges |
-| `PATCH` | `/api/v1/profile/me` | JWT | Rectificación ARCO sin repetir el diagnóstico (campos desconocidos → 422) |
+| `POST` | `/api/v1/profile/init?restart=` | KronIAM Bearer | Crea el perfil (`draft`) y 3 escenarios. 403 `consent_required` sin consentimiento de perfilamiento; 403 `minimum_age` bajo `MIN_AGE`; 409 `profile_exists` si ya está diagnosticado y no se pide `restart=true`; 429 sobre `RATE_LIMIT_PROFILE_INIT_PER_HOUR` |
+| `GET` | `/api/v1/profile/me/diagnostic` | KronIAM Bearer | Escenarios pendientes para retomar el diagnóstico (vacío si ya está respondido) |
+| `POST` | `/api/v1/profile/answers` | KronIAM Bearer | Responde cada escenario una vez (422 `incomplete_diagnostic`); pasa a `diagnosed` (409 `already_diagnosed` si ya lo estaba) |
+| `GET` | `/api/v1/profile/me` | KronIAM Bearer | `LearnerProfile` 1.1 con `status`; sin edad exacta (`age` siempre `null`, solo `age_band`) |
+| `GET` | `/api/v1/profile/me/summary` | KronIAM Bearer | `ProfileSummaryContract` (tema, idioma, nivel, ritmo, estado) para activities y challenges |
+| `PATCH` | `/api/v1/profile/me` | KronIAM Bearer | Rectificación ARCO sin repetir el diagnóstico (campos desconocidos → 422) |
 | `GET` | `/api/v1/privacy/notice` | Pública | Aviso versionado (`POLICY_VERSION`), responsable configurable y propósitos con descripción |
-| `POST` | `/api/v1/privacy/consents` | JWT | Otorga un propósito del catálogo para la versión vigente: 201 nuevo, 200 si ya estaba, 409 `policy_outdated`, 422 propósito desconocido |
-| `GET` | `/api/v1/privacy/consents`, `/consents/status` | JWT | Historial y propósitos vigentes |
-| `POST` | `/api/v1/privacy/consents/revoke` | JWT | Revoca (404 `consent_not_found` si no había) |
+| `POST` | `/api/v1/privacy/consents` | KronIAM Bearer | Otorga un propósito del catálogo para la versión vigente: 201 nuevo, 200 si ya estaba, 409 `policy_outdated`, 422 propósito desconocido |
+| `GET` | `/api/v1/privacy/consents`, `/consents/status` | KronIAM Bearer | Historial y propósitos vigentes |
+| `POST` | `/api/v1/privacy/consents/revoke` | KronIAM Bearer | Revoca (404 `consent_not_found` si no había) |
 | `GET` | `/api/v1/privacy/internal/consents/{user_ref}` | `X-API-KEY` de `CONSENT_STATUS_ALLOWED_SERVICES` | `ConsentStatusContract` para `ConsentChecker` |
-| `GET` | `/api/v1/privacy/export` | JWT | Portabilidad: perfil (nombre y país descifrados), consentimientos, solicitudes y una sección por servicio. Límite `RATE_LIMIT_EXPORT_PER_HOUR` |
-| `GET` | `/api/v1/privacy/dsar` | JWT | Solicitudes ARCO del usuario |
-| `DELETE` | `/api/v1/privacy/me` | JWT | Supresión en cascada en 9 servicios; borra perfil, escenarios y eventos de outbox con datos del usuario |
+| `GET` | `/api/v1/privacy/export` | KronIAM Bearer | Portabilidad: perfil (nombre y país descifrados), consentimientos, solicitudes y una sección por servicio. Límite `RATE_LIMIT_EXPORT_PER_HOUR` |
+| `GET` | `/api/v1/privacy/dsar` | KronIAM Bearer | Solicitudes ARCO del usuario |
+| `DELETE` | `/api/v1/privacy/me` | KronIAM Bearer | Supresión en cascada en 9 servicios; borra perfil, escenarios y eventos de outbox con datos del usuario |
 | `POST` | `/api/v1/privacy/internal/erasure/retry` | `X-API-KEY` de `ERASURE_RETRY_ALLOWED_SERVICES` | Reintenta supresiones parciales |
 
 Retirados en 3.0.0 (sin consumidores): `PATCH /profile/update-from-ia`, `GET /profile/outbox/pending`, `POST /profile/outbox/{id}/ack`.

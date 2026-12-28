@@ -5,12 +5,12 @@
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/health`, `/ready` | Pública | Observabilidad |
-| `POST` | `/api/v1/chat/init` | JWT | Inicia o retoma sesión conversacional con memoria persistida |
-| `POST` | `/api/v1/chat/continue` | JWT | Continúa diálogo, extrae emoción y `key_points` |
-| `POST` | `/api/v1/coaching/coach` | JWT | Recomendación breve de enfoque en el tema |
-| `POST` | `/api/v1/coaching/feedback` | JWT | Registra feedback de módulo con `apply_bias_guard` |
-| `GET` | `/api/v1/coaching/feedback/{module_id}` | JWT | Obtiene último feedback del módulo |
-| `POST` | `/api/v1/coaching/fatigue-events` | JWT | Evalúa fatiga y sugiere pausas según `minutes_active` / `error_streak` |
+| `POST` | `/api/v1/chat/init` | KronIAM Bearer | Inicia o retoma sesión conversacional con memoria persistida |
+| `POST` | `/api/v1/chat/continue` | KronIAM Bearer | Continúa diálogo, extrae emoción y `key_points` |
+| `POST` | `/api/v1/coaching/coach` | KronIAM Bearer | Recomendación breve de enfoque en el tema |
+| `POST` | `/api/v1/coaching/feedback` | KronIAM Bearer | Registra feedback de módulo con `apply_bias_guard` |
+| `GET` | `/api/v1/coaching/feedback/{module_id}` | KronIAM Bearer | Obtiene último feedback del módulo |
+| `POST` | `/api/v1/coaching/fatigue-events` | KronIAM Bearer | Evalúa fatiga y sugiere pausas según `minutes_active` / `error_streak` |
 | `GET` | `/api/v1/coaching/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación ARCO para learner-profile: contexto (incluye `emotional_state`, dato sensible), conversación e interacciones |
 | `DELETE` | `/api/v1/coaching/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión ARCO en una transacción, idempotente: `{service, deleted: {tabla: filas}}` (contexto, turnos de conversación e interacciones) |
 

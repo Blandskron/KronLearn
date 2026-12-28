@@ -12,11 +12,12 @@ db/
 ├── Dockerfile
 ├── alembic/
 │   ├── env.py
-│   └── versions/                  # 0001 … 0020 (historia y advertencias en RUNBOOK.md)
+│   └── versions/                  # 0001 … 0021 (historia y advertencias en RUNBOOK.md)
 ├── models/unified_schema.py      # Única fuente de verdad SQLAlchemy 2.0 (inventario en DATA_SCHEMA.md)
 ├── scripts/
-│   ├── db_manager.py             # CLI de ciclo de vida (install, rollback, status, export-sql)
-│   └── retention_manager.py      # Job de retención y purga automática (GDPR Art. 5)
+│   ├── db_manager.py                  # CLI de ciclo de vida (install, rollback, status, export-sql)
+│   ├── migrate_user_refs_to_kroniam.py # Migración auditable de user_ref heredado a UUID sub de KronIAM
+│   └── retention_manager.py           # Job de retención y purga automática (GDPR Art. 5)
 ├── sql/
 │   ├── schema_up.sql             # DDL completo generado desde Alembic (install)
 │   └── schema_down.sql           # DDL completo de reversión (rollback)

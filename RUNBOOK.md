@@ -5,7 +5,7 @@ Guía operativa para provisión, diagnóstico, rollback y recuperación del ecos
 ---
 
 ## 1. Provisión Independiente de Base de Datos (`db/`)
-La base de datos `kronlearn_db` (41 tablas del esquema unificado) se crea y migra **antes** de iniciar los microservicios:
+La base de datos `kronlearn_db` (46 tablas del esquema unificado, 21 migraciones Alembic) se crea y migra **antes** de iniciar los microservicios:
 
 ```bash
 # Instalar esquema completo (Alembic head)
@@ -100,13 +100,14 @@ docker compose --env-file .env -f deploy/docker-compose.yml --profile local-ai u
 ## 3.1 Integración continua (`.github/workflows/kronlearn-ci.yml`)
 | Job | Qué cubre |
 | --- | --- |
-| `backend-and-db-tests` | Ruff, Bandit y las suites de `db/`, shared (incluida introspección KronIAM) y los 10 servicios FastAPI (SQLite), con pruebas de contrato |
-| `gamification-postgres` | Suite de gamification sobre PostgreSQL 16: bloqueos, claves únicas y tope diario con concurrencia real |
-| `e2e-http-privacy` | `tests/e2e_http/`: 10 servicios reales (uvicorn) sobre PostgreSQL; tope diario, ocultarse del ranking y la cascada ARCO completa |
-| `frontend-quality` | `npm run lint`, `typecheck`, `test:ci` (Vitest), `npm audit` de producción (bloquea) y build |
-| `frontend-e2e` | Playwright con mocks de contrato (gamificación, privacidad, smoke) y axe WCAG 2.2 AA en tema claro y oscuro |
+| `kronforge-governance` | Gobernanza y secretos del repositorio: `npx --yes kronforge validate .` y `npx --yes kronforge score .` |
+| `backend-and-db-tests` | Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests`, `tests/e2e_http/test_kroniam_stub.py` y las suites pytest de los 10 servicios FastAPI (`KronIAMMock`, sin RS256 ni `PyJWT`) |
+| `frontend-build` | `npm ci`, `typecheck`, `lint --max-warnings=0`, `test:ci` (Vitest), `npm audit --omit=dev --audit-level=high` y `ng build` (Browser + SSR) |
+| `db-postgres-lifecycle` | Ciclo completo `db_manager.py install`, `status` y `rollback --target base` sobre PostgreSQL 16 |
 
-Local, contra el stack Docker: `cd frontend/kronlearn-app && KRONLEARN_E2E_URL=http://localhost:8080 npm run e2e`. Las E2E HTTP: `E2E_PG_HOST=... E2E_PG_PASSWORD=... python tests/e2e_http/run_gamification_privacy.py` (borra y recrea la base `E2E_DB`, que debe terminar en `_e2e`).
+Ejecución local adicional:
+- **Playwright E2E y accesibilidad WCAG 2.2 AA (`axe`, tema claro y oscuro)**: `npm --prefix frontend/kronlearn-app run e2e` (con mocks de contrato; contra el stack Docker usar `KRONLEARN_E2E_URL=http://localhost:4200 npm run e2e`).
+- **E2E HTTP y concurrencia sobre PostgreSQL 16**: `E2E_PG_HOST=... E2E_PG_PASSWORD=... python tests/e2e_http/run_gamification_privacy.py` y `run_arco_cascade.py` (borran y recrean la base `E2E_DB`, que debe terminar en `_e2e`; autentican los 10 servicios con [`tests/e2e_http/kroniam_stub.py`](tests/e2e_http/kroniam_stub.py)). Concurrencia PG en `gamification` y `notifications` vía `KRONLEARN_TEST_POSTGRES_URL`.
 
 ## 4. Incidentes Comunes
 | Síntoma | Causa probable | Acción de recuperación |

@@ -16,25 +16,25 @@
 | Método | Ruta | Auth | Contrato |
 |---|---|---|---|
 | `GET` | `/health`, `/ready` | Pública | `HealthResponse` / `ReadyResponse` (`503` si la BD no responde) |
-| `GET` | `/api/v1/gamification/points/me` | JWT | `PointsBalanceContract` (`user_ref`, `total_points`, `tier`, `next_tier`, `points_to_next_tier`, `tier_progress`; compatible con 1.x) |
-| `GET` | `/api/v1/gamification/badges/me` | JWT | `BadgesContract` (catálogo completo con `unlocked` y `awarded_at`) |
-| `GET` | `/api/v1/gamification/points/me/history?limit&offset` | JWT | `PointsHistoryContract` (sin emisor ni actor) |
-| `POST` | `/api/v1/gamification/points/add` | JWT (`admin`) | `{target_user_ref, points, reason, idempotency_key?}` → `PointsAwardResultContract` |
+| `GET` | `/api/v1/gamification/points/me` | KronIAM Bearer | `PointsBalanceContract` (`user_ref`, `total_points`, `tier`, `next_tier`, `points_to_next_tier`, `tier_progress`; compatible con 1.x) |
+| `GET` | `/api/v1/gamification/badges/me` | KronIAM Bearer | `BadgesContract` (catálogo completo con `unlocked` y `awarded_at`) |
+| `GET` | `/api/v1/gamification/points/me/history?limit&offset` | KronIAM Bearer | `PointsHistoryContract` (sin emisor ni actor) |
+| `POST` | `/api/v1/gamification/points/add` | KronIAM Bearer (`admin`) | `{target_user_ref, points, reason, idempotency_key?}` → `PointsAwardResultContract` |
 | `POST` | `/api/v1/gamification/points/add-internal` | `X-API-KEY` | `PointsAwardContract` → `PointsAwardResultContract` |
-| `GET` | `/api/v1/gamification/ranking?limit&offset` | JWT | `list[LeaderboardEntryContract]` (`handle` seudonimizado, `is_me`; empates comparten `rank`) |
-| `GET` | `/api/v1/gamification/ranking/me` | JWT | `LeaderboardEntryContract` con la posición propia, aunque esté fuera de la página visible |
-| `GET` | `/api/v1/gamification/ranking/admin?limit&offset` | JWT (`admin`) | `[{rank, user_ref, handle, total_points}]` |
-| `GET` | `/api/v1/gamification/streak/me` | JWT (+ `X-Timezone` opcional) | `StreakStatusOut` (`current_streak`, `longest_streak`, `freeze_available`, `timezone`, `last_study_date`, `studied_today`, `at_risk`, `active_dates`) |
-| `PUT` | `/api/v1/gamification/streak/settings` | JWT | `{timezone}` (IANA) → `StreakStatusOut`; `422` si la zona no existe |
+| `GET` | `/api/v1/gamification/ranking?limit&offset` | KronIAM Bearer | `list[LeaderboardEntryContract]` (`handle` seudonimizado, `is_me`; empates comparten `rank`) |
+| `GET` | `/api/v1/gamification/ranking/me` | KronIAM Bearer | `LeaderboardEntryContract` con la posición propia, aunque esté fuera de la página visible |
+| `GET` | `/api/v1/gamification/ranking/admin?limit&offset` | KronIAM Bearer (`admin`) | `[{rank, user_ref, handle, total_points}]` |
+| `GET` | `/api/v1/gamification/streak/me` | KronIAM Bearer (+ `X-Timezone` opcional) | `StreakStatusOut` (`current_streak`, `longest_streak`, `freeze_available`, `timezone`, `last_study_date`, `studied_today`, `at_risk`, `active_dates`) |
+| `PUT` | `/api/v1/gamification/streak/settings` | KronIAM Bearer | `{timezone}` (IANA) → `StreakStatusOut`; `422` si la zona no existe |
 | `POST` | `/api/v1/gamification/streak/events` | `X-API-KEY` | `StudyEventContract` → `StudyEventResultContract` |
-| `POST` | `/api/v1/gamification/streak/checkin` | JWT | **Obsoleto**: no suma días; solo guarda `timezone` si llega. Devuelve `StreakStatusOut` |
-| `GET` | `/api/v1/gamification/preferences/me` | JWT | `GamificationPreferencesContract` (`show_in_leaderboard`, `true` por defecto) |
-| `PUT` | `/api/v1/gamification/preferences/me` | JWT | `GamificationPreferencesContract` → la preferencia guardada; invalida la caché del ranking de la réplica |
+| `POST` | `/api/v1/gamification/streak/checkin` | KronIAM Bearer | **Obsoleto**: no suma días; solo guarda `timezone` si llega. Devuelve `StreakStatusOut` |
+| `GET` | `/api/v1/gamification/preferences/me` | KronIAM Bearer | `GamificationPreferencesContract` (`show_in_leaderboard`, `true` por defecto) |
+| `PUT` | `/api/v1/gamification/preferences/me` | KronIAM Bearer | `GamificationPreferencesContract` → la preferencia guardada; invalida la caché del ranking de la réplica |
 | `GET` | `/api/v1/gamification/internal/users/{user_ref}/export` | `X-API-KEY` | `GamificationExportContract` (saldo, preferencias, ledger sin `actor_ref`, insignias, racha, días de estudio, rechazos) |
 | `DELETE` | `/api/v1/gamification/internal/users/{user_ref}` | `X-API-KEY` | `GamificationErasureResultContract` (`deleted` por tabla, `actor_refs_redacted`). Idempotente: un usuario sin datos devuelve ceros |
 | `GET` | `/api/v1/gamification/internal/leaderboard/hidden-handles` | `X-API-KEY` | `HiddenLeaderboardHandlesContract` (`handles` seudonimizados; lo usa la liga semanal de `challenges-service`) |
 
-Todos los endpoints JWT del estudiante tienen límite por usuario (ventana deslizante de 60 s, por réplica): lecturas `RATE_LIMIT_READS_PER_MINUTE` (120) y escrituras `RATE_LIMIT_WRITES_PER_MINUTE` (20). Al superarlo responden `429`.
+Todos los endpoints autenticados del estudiante tienen límite por usuario (ventana deslizante de 60 s, por réplica): lecturas `RATE_LIMIT_READS_PER_MINUTE` (120) y escrituras `RATE_LIMIT_WRITES_PER_MINUTE` (20). Al superarlo responden `429`.
 `nginx` del frontend responde `403` a `points/add-internal`, `internal/` y `streak/events`: solo se llaman entre servicios.
 
 `/docs`, `/redoc` y `/openapi.json` se deshabilitan con `APP_ENV=prod`.

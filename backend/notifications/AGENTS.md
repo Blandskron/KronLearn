@@ -1,7 +1,7 @@
 # AGENTS.md — `notifications`
 
 ## Responsabilidad del Servicio
-Centraliza el envío (vía `X-API-KEY`) y lectura/gestión (vía JWT) de notificaciones in-app de **KronLearn**.
+Centraliza el envío (vía `X-API-KEY`) y lectura/gestión (vía token Bearer de KronIAM) de notificaciones in-app de **KronLearn**.
 
 ## Restricciones y Convenciones
 - **Contrato compartido**: el formato de envío y de lectura vive en `kronlearn_shared.contracts.notifications` (`NotificationSendContract`, `NotificationOutContract`, `NotificationsPageContract`, `NOTIFICATIONS_ENDPOINTS`, `NOTIFICATION_TYPES_BY_ISSUER`). Este servicio no define tipos ni esquemas propios.

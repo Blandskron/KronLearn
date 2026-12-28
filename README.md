@@ -23,7 +23,7 @@ Capturas reales de la aplicación levantada con `npm run up` (escritorio 1440×9
 | Landing | Inicio de sesión |
 |---|---|
 | ![Landing](docs/screenshots/00-landing.png) | ![Login](docs/screenshots/02-login.png) |
-| **Registro** con consentimiento de privacidad | **Recuperar contraseña** |
+| **Registro** vía KronIAM (OIDC + PKCE) | **Recuperar contraseña** |
 | ![Registro](docs/screenshots/03-registro.png) | ![Recuperar contraseña](docs/screenshots/04-recuperar-contrasena.png) |
 | **Verificación pública** de certificados (SHA-256, PDF y W3C VC) | **Página 404** |
 | ![Verificación pública](docs/screenshots/05-verificacion-publica.png) | ![404](docs/screenshots/06-pagina-404.png) |

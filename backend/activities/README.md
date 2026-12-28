@@ -22,8 +22,8 @@ Rangos e insignias pertenecen a `gamification`: `progress-summary` lee el rango 
 ## Ejemplo de Uso
 
 ```bash
-curl -H "Authorization: Bearer <JWT>" http://localhost:8004/api/v1/activities/progress-summary
-curl -H "Authorization: Bearer <JWT>" http://localhost:8004/api/v1/glossary/flashcards/due
+curl -H "Authorization: Bearer <TOKEN_KRONIAM>" http://localhost:8004/api/v1/activities/progress-summary
+curl -H "Authorization: Bearer <TOKEN_KRONIAM>" http://localhost:8004/api/v1/glossary/flashcards/due
 ```
 
 ## Pruebas

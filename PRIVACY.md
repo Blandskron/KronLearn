@@ -64,7 +64,7 @@ flowchart LR
 | **GAP-09** | Cifrado de datos sensibles | **Cumplido** | `FieldEncryptor` en perfil y coaching | Medio (mitigado) |
 | **GAP-10** | Aislamiento por `user_ref` y RBAC | **Cumplido** | Introspección KronIAM RFC 7662, aislamiento por `organization`, `admin_subs` y `APIKeyValidator` | Medio (mitigado) |
 | **GAP-11** | Auditoría sin PII en claro | **Cumplido** | `privacy_audit_logs` seudonimizado (`ai_traces` retirada en `0016`) | Medio (mitigado) |
-| **GAP-12** | Incidentes (72 h), DPIA y Compliance-as-Code | **Parcialmente cumplido** | CI con `kronforge validate`, Ruff y Bandit; faltan DPIA formal y protocolo organizacional | Medio (abierto org.) |
+| **GAP-12** | Incidentes (72 h), DPIA y Compliance-as-Code | **Parcialmente cumplido** | CI con `kronforge validate`, Ruff, Bandit, Vitest, ESLint (`--max-warnings=0`), `npm audit --omit=dev` y Playwright `axe` (WCAG 2.2 AA); faltan DPIA formal y protocolo organizacional | Medio (abierto org.) |
 
 ---
 

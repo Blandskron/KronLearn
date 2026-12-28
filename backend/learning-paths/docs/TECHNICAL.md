@@ -9,11 +9,11 @@ Errores con el sobre `ErrorResponse` compartido (`error_code`, `message`, `trace
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/health`, `/ready`, `/metrics` | Pública (`/metrics` con `METRICS_TOKEN` si se define; nginx no lo expone) | Observabilidad |
-| `POST` | `/api/v1/levels/courses/materialize` | JWT | Recibe solo `{course_id}`; pide el `CourseBlueprint` a curriculum (`CURRICULUM_ENDPOINTS["course_me"]`, con el JWT del estudiante) y crea el curso con el MISMO id, 10 lecciones de 10 preguntas escritas por evaluation (respaldo de plantillas marcado) y sus `learning_outcomes`. Idempotente: 201 al crear, 200 si ya existía. 404 `blueprint_not_found`, 409 `course_id_conflict`, 503 `curriculum_unavailable`, 502 `invalid_blueprint` |
-| `GET` | `/api/v1/levels/me` | JWT | Solo lectura. `CourseTreeContract[]`: estado único por nivel (`locked`, `available`, `in_progress`, `passed`), mejor puntaje, origen, si certifica, `completed_at` y `certificate_code` |
-| `GET` | `/api/v1/levels/me/summary` | JWT | `LearningProgressSummaryContract`: conteos de cursos, niveles y certificados (activities) |
-| `GET` | `/api/v1/levels/{level_id}/questions` | JWT | Preguntas sin clave ni explicación; 403 `level_forbidden` o `level_locked`, 404 `level_not_found` |
-| `POST` | `/api/v1/levels/evaluate` | JWT | `EvaluateLevelResultContract`: corrige en el servidor y devuelve `question_results` (acierto y explicación, sin la letra) y `certifiable`. 400 `duplicate_answer`, 422 `unknown_question`, 429 `attempt_cooldown` con `Retry-After` tras `LEVEL_ATTEMPTS_PER_HOUR` (3) intentos por nivel |
+| `POST` | `/api/v1/levels/courses/materialize` | KronIAM Bearer | Recibe solo `{course_id}`; pide el `CourseBlueprint` a curriculum (`CURRICULUM_ENDPOINTS["course_me"]`, propagando el token Bearer del estudiante) y crea el curso con el MISMO id, 10 lecciones de 10 preguntas escritas por evaluation (respaldo de plantillas marcado) y sus `learning_outcomes`. Idempotente: 201 al crear, 200 si ya existía. 404 `blueprint_not_found`, 409 `course_id_conflict`, 503 `curriculum_unavailable`, 502 `invalid_blueprint` |
+| `GET` | `/api/v1/levels/me` | KronIAM Bearer | Solo lectura. `CourseTreeContract[]`: estado único por nivel (`locked`, `available`, `in_progress`, `passed`), mejor puntaje, origen, si certifica, `completed_at` y `certificate_code` |
+| `GET` | `/api/v1/levels/me/summary` | KronIAM Bearer | `LearningProgressSummaryContract`: conteos de cursos, niveles y certificados (activities) |
+| `GET` | `/api/v1/levels/{level_id}/questions` | KronIAM Bearer | Preguntas sin clave ni explicación; 403 `level_forbidden` o `level_locked`, 404 `level_not_found` |
+| `POST` | `/api/v1/levels/evaluate` | KronIAM Bearer | `EvaluateLevelResultContract`: corrige en el servidor y devuelve `question_results` (acierto y explicación, sin la letra) y `certifiable`. 400 `duplicate_answer`, 422 `unknown_question`, 429 `attempt_cooldown` con `Retry-After` tras `LEVEL_ATTEMPTS_PER_HOUR` (3) intentos por nivel |
 | `POST` | `/api/v1/levels/internal/levels/{level_id}/approve` | `X-API-KEY` de `LEVEL_APPROVAL_ALLOWED_SERVICES` (`curriculum`) | Aprobación pedagógica (`LevelApprovalContract` → `LevelApprovalResultContract` con el siguiente nivel). Idempotente, sin puntos; deja constancia del servicio y el revisor. 403 `service_forbidden`, 404 `level_not_found` si el nivel no es del estudiante |
 | `POST` | `/api/v1/levels/internal/sync/retry` | `X-API-KEY` de `SYNC_RETRY_ALLOWED_SERVICES` (`ops`) | Reenvía a activities los cursos con `sync_status` `pending` o `failed`: `{attempted, synced, failed}` |
 | `GET` | `/api/v1/levels/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación ARCO para learner-profile: cursos personalizados, progreso por nivel, historial de intentos y cursos completados (con código de certificado) |
@@ -40,8 +40,8 @@ Al borrar un curso personalizado, PostgreSQL elimina en cascada lo que cuelga de
 ## Catálogo de instructores (Ciclo 5, decisión D1)
 | Método | Ruta | Acceso | Qué hace |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/levels/catalog` | JWT | Cursos publicados (versión vigente, títulos de lecciones, sin preguntas) y si el usuario ya se inscribió |
-| `POST` | `/api/v1/levels/catalog/{id}/enroll` | JWT | Crea la copia propia del estudiante (`source=catalog`, opciones barajadas). 201; 200 si ya estaba inscrito; 409 `catalog_not_available` si no está publicado |
+| `GET` | `/api/v1/levels/catalog` | KronIAM Bearer | Cursos publicados (versión vigente, títulos de lecciones, sin preguntas) y si el usuario ya se inscribió |
+| `POST` | `/api/v1/levels/catalog/{id}/enroll` | KronIAM Bearer | Crea la copia propia del estudiante (`source=catalog`, opciones barajadas). 201; 200 si ya estaba inscrito; 409 `catalog_not_available` si no está publicado |
 | `GET`/`POST` | `/api/v1/levels/catalog/authoring` | `AUTHORING_ROLES` | Lista los cursos del autor (los administradores ven todos) / crea un borrador |
 | `GET`/`PUT`/`DELETE` | `/api/v1/levels/catalog/authoring/{id}` | autor o administrador | Borrador con claves, versiones, inscritos y `publish_issues`. Borrar solo si nunca se publicó (409 `catalog_course_published`); un curso ajeno responde 404 |
 | `POST` | `/api/v1/levels/catalog/authoring/{id}/publish` | autor | Valida (cada lección con 10 preguntas completas y la clave entre las opciones; 422 `catalog_not_publishable`) y congela una versión nueva. Sin cambios no crea otra |
@@ -62,7 +62,7 @@ Al borrar un curso personalizado, PostgreSQL elimina en cascada lo que cuelga de
 - `activities_sync`: lotes de actividades y glosario con los contratos de activities, reintentos y `sync_status`.
 - `catalog`: autoría con borrador y versiones, inscripción y revisión de certificados.
 - `notifier`: avisos de la revisión de certificados hacia notifications (`NOTIFICATIONS_URL`).
-- `certification`: emisión en certificates (con el JWT del estudiante o solo con la identidad `levels:`).
+- `certification`: emisión en certificates (con el token Bearer del estudiante o solo con la identidad `levels:`).
 - `evaluation`: corrección, enfriamiento, puntos y certificado (o revisión, en el catálogo).
 - `progress`: árbol, resumen, acceso a niveles y aprobación pedagógica. Las lecturas no escriben.
 

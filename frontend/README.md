@@ -12,7 +12,7 @@ npm run build      # Compilación producción + SSR
 ```
 
 ## Proxy y Entornos
-- `src/environments/environment.ts`: Puertos locales (`8000`–`8030`).
+- `src/environments/environment.ts`: Puertos locales (`8001`–`8030`; KronIAM en `8080` vía `/kroniam-config.json`).
 - `src/environments/environment.prod.ts` + `nginx.conf`: Rutas unificadas `/api/<servicio>/`.
 
 ## Pruebas
@@ -20,6 +20,7 @@ npm run build      # Compilación producción + SSR
 ```bash
 cd frontend/kronlearn-app
 npm run typecheck
+npm run lint -- --max-warnings=0
 npm run test:ci        # Vitest
 npm run e2e            # Playwright (primera vez: npm run e2e:install)
 npm run build
