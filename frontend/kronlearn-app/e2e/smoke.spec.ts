@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test';
 test.describe('KronLearn Smoke E2E', () => {
   test('carga portal público de verificación sin sesión', async ({ page }) => {
     await page.goto('/verify');
-    await expect(page.getByText('Verificación Pública de Certificados')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Verificación Pública de Certificados', level: 3 })
+    ).toBeVisible();
   });
 
   test('redirige /admin sin sesión hacia /login o /forbidden', async ({ page }) => {

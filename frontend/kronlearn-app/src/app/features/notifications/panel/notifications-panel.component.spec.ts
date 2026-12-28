@@ -33,7 +33,9 @@ describe('NotificationsPanelComponent (campana)', () => {
     const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.getAttribute('aria-labelledby')).toBe('notif-panel-title');
     expect(el.querySelector('#notif-panel-title')?.textContent).toBe('Notificaciones');
-    const buttons = [...el.querySelectorAll('.item button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+    const buttons = [...el.querySelectorAll('.item button')].map((b) =>
+      (b.getAttribute('aria-label') ?? b.textContent)?.replace(/\s+/g, ' ').trim()
+    );
     expect(buttons).toEqual(['Ver reto: Te retaron', 'Marcar como leída: Te retaron']);
     expect(el.querySelector('a.panel__all')?.getAttribute('href')).toBe('/notifications/inbox');
   });

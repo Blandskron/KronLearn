@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ENV_SERVICES } from '../../core/config/environment.token';
 import { CourseTree, CursosApi, cursoDesdeArbol } from './cursos.api';
 
@@ -23,9 +23,7 @@ const TREE: CourseTree = {
 };
 
 describe('CursosApi · contrato de learning-paths (Ciclo 1)', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
-
-  it('lee /levels/me (no /certificaciones) y deriva el modelo de vista del estado único por nivel', async () => {
+  beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -33,6 +31,11 @@ describe('CursosApi · contrato de learning-paths (Ciclo 1)', () => {
         { provide: ENV_SERVICES, useValue: { levels: 'http://levels.test' } },
       ],
     });
+  });
+
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('lee /levels/me (no /certificaciones) y deriva el modelo de vista del estado único por nivel', async () => {
     const pending = TestBed.inject(CursosApi).getCursos();
     TestBed.inject(HttpTestingController).expectOne('http://levels.test/api/v1/levels/me').flush([TREE]);
     const [curso] = await pending;

@@ -111,7 +111,8 @@ describe('CourseEditorPage · estudio de autoría (auditoría learning-paths, Ci
     expect(preview.querySelector('kl-lesson-renderer')).not.toBeNull(); // la lectura del autor
     expect(preview.querySelector('legend')?.textContent).toContain('¿Pregunta 1?');
     expect(preview.querySelectorAll('input[type="radio"]').length).toBe(2); // C y D vacías no aparecen
-    expect(preview.textContent).not.toContain('correcta');
+    expect(preview.querySelector('.is-key')).toBeNull();
+    expect(preview.querySelector('.kl-editor__questions')?.textContent).not.toContain('· correcta');
     (preview.querySelector('input[type="checkbox"]') as HTMLInputElement).click();
     fixture.detectChanges();
     expect(preview.querySelector('.is-key')?.textContent).toContain('Correcta 1');

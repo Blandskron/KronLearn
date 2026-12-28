@@ -1,5 +1,5 @@
 import { UserStore } from '../../../core/state/user.store';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CoachingApi, ChatResponse } from '../coaching.api';
@@ -19,6 +19,7 @@ interface ChatMessage {
 @Component({
   standalone: true,
   selector: 'coaching-chats-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './chats.page.html',
   styleUrls: ['./chats.page.css'],
   imports: [CommonModule, FormsModule, HttpClientModule, KlIconComponent],
@@ -46,7 +47,7 @@ export class ChatsPage implements OnInit, OnDestroy {
       : 'Acompañamiento'
   );
 
-  private typingTimer: any;
+  private typingTimer: ReturnType<typeof setTimeout> | null = null;
 
   ngOnInit(): void {
     const nameParam = this.route.snapshot.queryParamMap.get('name');
@@ -71,7 +72,7 @@ export class ChatsPage implements OnInit, OnDestroy {
     try {
       const res = await this.api.init(this.userName());
       this.consumeAssistant(res);
-    } catch (err: any) {
+    } catch {
       this.pushSystem('No pude iniciar la conversación. Revisa tu API o la conexión.');
     } finally {
       this.stopTypingSoon();
@@ -90,8 +91,8 @@ export class ChatsPage implements OnInit, OnDestroy {
     try {
       const res = await this.api.continue(this.userName(), text);
       this.consumeAssistant(res);
-    } catch (err: any) {
-      this.pushSystem('Hubo un problema al continuar la conversación. ¿Tenemos JWT válido?');
+    } catch {
+      this.pushSystem('Hubo un problema al continuar la conversación. Verifica tu sesión e intenta de nuevo.');
     } finally {
       this.isSending.set(false);
       this.stopTypingSoon();
@@ -99,7 +100,7 @@ export class ChatsPage implements OnInit, OnDestroy {
     }
   }
 
-  onEnter(event: any) {
+  onEnter(event: Event) {
     const e = event as KeyboardEvent;
     if (!e.shiftKey) {
       e.preventDefault();

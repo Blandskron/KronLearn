@@ -1,5 +1,60 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Cierre de etapa: higiene de ramas (`main`/`develop`), auditoría Markdown y `ROADMAP.md` único
+> Verificado: solo permanecen las ramas `main` y `develop` (local y remoto), 53 archivos `.md` canónicos sin duplicados, `npx --yes kronforge validate .` (`PASS`, `0` errores, `0` advertencias) y `npx --yes kronforge score .`.
+
+### Documentación, Hoja de Ruta y Gobernanza
+- **[`ROADMAP.md`](ROADMAP.md)**: depurados todos los ítems resueltos (ya registrados en este `CHANGELOG.md`) dejando una única hoja de ruta limpia con las 8 tareas pendientes hacia `v1.0.0` (Etapas 1–3).
+- **Auditoría completa de los 53 archivos `.md`**: actualizados [`RUNBOOK.md`](RUNBOOK.md) (46 tablas / 21 migraciones, tabla de los 4 jobs reales de CI y `KRONLEARN_E2E_URL=http://localhost:4200`), [`backend/shared/README.md`](backend/shared/README.md) (`KronIAMMock` en lugar de RS256), [`README.md`](README.md) (registro vía KronIAM OIDC + PKCE), [`PRIVACY.md`](PRIVACY.md) (`GAP-12`), [`db/README.md`](db/README.md) (`0001…0021` y `migrate_user_refs_to_kroniam.py`), [`frontend/README.md`](frontend/README.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) (flujo `develop` / `main`) y los `README.md`, `AGENTS.md` y `docs/TECHNICAL.md` de los 10 microservicios para reflejar exclusivamente autenticación `KronIAM Bearer` (RFC 7662).
+- **Higiene de ramas**: eliminadas todas las ramas temporales locales y remotas; todo el trabajo completado integrado en `develop` (solo permanecen `main` y `develop`).
+
+## [Sin publicar] — Etapa 3 (parte 1): retiro definitivo del fallback RS256 y limpieza de módulos en `gamification`
+> Verificado: Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests` (`99/99`), `tests/e2e_http/test_kroniam_stub.py`, los 10 servicios FastAPI en verde y `kronforge validate` / `score`.
+
+### Retiro definitivo del fallback RS256 y `PyJWT` (`backend/shared` + 10 servicios FastAPI)
+- **`kronlearn-shared` `0.15.0`**: nuevo módulo `kronlearn_shared.security.testing` (`KronIAMMock`) para simular descubrimiento OIDC e introspección RFC 7662 en memoria; `AuthUser` se consolida en `kronlearn_shared.security.kroniam` (que además rechaza `token_type="refresh"` con `401` y falla cerrado con `503` sin credenciales KronIAM en cualquier entorno); se eliminan `kronlearn_shared/security/jwt.py` y la dependencia `PyJWT`.
+- **10 microservicios FastAPI**: retirados `JWT_PUBLIC_KEY_PATH`, `JWT_PUBLIC_KEY`, `JWT_ALG`, `PyJWT` en `requirements.txt` y `backend/certificates/app/core/security/key_loader.py`; todas las fixtures unitarias y `backend/gamification/loadtest/make_tokens.py` migran a tokens opacos e introspección KronIAM (`KronIAMMock`).
+
+### Limpieza interna en `backend/gamification`
+- Renombrados `app/models/base_model.py` → `app/models/gamification.py`, `app/repositories/base_repository.py` → `app/repositories/points_repository.py` y `app/schemas/base_schema.py` → `app/schemas/gamification.py`, actualizando todas sus referencias y documentación.
+
+## [Sin publicar] — Cierre Etapa 2: Playwright 49/49, ESLint 0 advertencias, `npm audit` prod en 0 y capturas KronIAM
+> Verificado: Playwright E2E `49/49` (`a11y` tema claro/oscuro, teclado, notificaciones, gamificación, autoría y smoke), Vitest `51/51` (`149/149`), `typecheck`, `eslint --max-warnings=0` (`0` errores, `0` advertencias), `npm audit --omit=dev` (`0` vulnerabilidades), `ng build` (Browser + SSR) y `kronforge validate` / `score`.
+
+### Frontend, Accesibilidad y Dependencias (`frontend/kronlearn-app`)
+- **`ToastGlobalComponent`**: mantiene los contenedores `aria-live="polite"` / `aria-live="assertive"` en el DOM pero asigna `role="status"` y `role="alert"` únicamente al `.toast` visible, eliminando alertas vacías fantasma en el árbol de accesibilidad (y desbloqueando 3 pruebas E2E de Playwright).
+- **ESLint 0 errores / 0 advertencias**: añadida estrategia `ChangeDetectionStrategy.OnPush` en `layout`, `profile`, `download`, `verify`, `chats`, `mis-certificaciones`, `fatigue-modal` y `loader`; corregida accesibilidad de backdrops modales (`role="presentation"`) en `dashboard.page.html` y `feedback-modal.component.html`; tipado estricto sin `any` en `coaching.api.ts`, `chats.page.ts`, `fatigue-modal.component.ts` y `fatigue-monitor.service.ts` (que ahora lee `sub` desde `UserStore` y ejecuta el intervalo fuera de `NgZone`).
+- **Limpieza de vistas retiradas**: eliminados los directorios sin referencias `src/app/features/cursos/niveles/` y `src/app/features/cursos/resultado/` (retirados en Ciclo 4).
+- **Unificación visual de acceso KronIAM y capturas**: aplicados estilos de tarjeta Playful (`.auth-card`) en `/login` y `/register`, enlace a recuperación en `/login`, actualización de leyendas en [`index.html`](index.html) y renovación de [`docs/screenshots/02-login.png`](docs/screenshots/02-login.png), [`03-registro.png`](docs/screenshots/03-registro.png) y [`04-recuperar-contrasena.png`](docs/screenshots/04-recuperar-contrasena.png).
+- **Seguridad y CI**: `npm audit fix` actualiza `parse5` (`8.1.1`) y `hono` (`4.13.28`) dejando `npm audit --omit=dev` en **0 vulnerabilidades**; [`.github/workflows/kronlearn-ci.yml`](.github/workflows/kronlearn-ci.yml) endurece `npm run lint -- --max-warnings=0` y hace bloqueante `npm audit --omit=dev --audit-level=high`.
+
+## [Sin publicar] — E2E HTTP sobre KronIAM (RFC 7662), Vitest 100 % en verde y CI de frontend
+> Verificado: Vitest `51/51` archivos (`149/149` pruebas), `typecheck`, `lint` (`0` errores), `ng build` (Browser + SSR), Ruff (`backend db tests`), Bandit (`backend db`), `db/tests`, `backend/shared/tests` (`99/99`), `tests/e2e_http/test_kroniam_stub.py` y `kronforge validate` / `score`.
+
+### E2E HTTP con introspección RFC 7662 (`tests/e2e_http/`)
+- Nuevo servidor HTTP ligero [`tests/e2e_http/kroniam_stub.py`](tests/e2e_http/kroniam_stub.py) (biblioteca estándar) que expone `/.well-known/openid-configuration`, `/health/ready` y `POST /oauth/introspect` con autenticación HTTP Basic, emisión/revocación de tokens opacos y control de expiración `exp`.
+- [`tests/e2e_http/run_gamification_privacy.py`](tests/e2e_http/run_gamification_privacy.py) y [`tests/e2e_http/run_arco_cascade.py`](tests/e2e_http/run_arco_cascade.py) dejan de generar claves RS256 locales (`JWT_PUBLIC_KEY_PATH`) y autentican los 10 servicios vía `KRONIAM_*` con pruebas explícitas de token desconocido (`401`), revocado (`401`) y expiración de caché acotada a `exp`.
+- Nueva prueba HTTP real [`tests/e2e_http/test_kroniam_stub.py`](tests/e2e_http/test_kroniam_stub.py) integrada en CI.
+
+### Frontend (`frontend/kronlearn-app`) y CI (`.github/workflows/kronlearn-ci.yml`)
+- **`NotificationsStore`**: ejecuta el intervalo de sondeo (`60 s`) y el listener `visibilitychange` fuera de `NgZone` (`runOutsideAngular`, reingresando solo al refrescar), resolviendo el bloqueo de `ApplicationRef.isStable` / `fixture.whenStable()` y los 5 timeouts de `inbox.page.spec.ts`.
+- **`CourseEditorPage`**: expone `minPreguntas` y `minLecciones` como getters para evitar el fallo de enlace vivo de Vite/esbuild en chunks compartidos de Vitest, y ajusta la aserción de vista previa sobre `.kl-editor__questions` / `.is-key`.
+- Corrección de las specs `author.guard.spec.ts` (reinicio de `TestBed`), `cursos.api.spec.ts` (`beforeEach` HTTP), `init.page.spec.ts` (espera asíncrona entre consentimientos) y `notifications-panel.component.spec.ts` (lectura del nombre accesible `aria-label`).
+- `.github/workflows/kronlearn-ci.yml` activa `npm run typecheck`, `npm run lint`, `npm run test:ci`, `ruff check backend db tests` y `tests/e2e_http/test_kroniam_stub.py` como gates de CI.
+
+## [Sin publicar] — Consolidación de documentación (1 archivo por tema) y simplificación de carpetas `backend/`
+> Verificado: Ruff, Bandit, `db` (14/14), `backend/shared` (99/99), los 10 servicios FastAPI en sus nuevas rutas, `docker compose config` y `kronforge validate` / `score` en verde.
+
+### Estructura de `backend/`
+- Se renombran todos los módulos en `backend/` quitando los afijos `kronlearn-` y `-service`: `activities`, `certificates`, `challenges`, `coaching`, `curriculum`, `evaluation`, `gamification`, `learner-profile`, `learning-paths`, `notifications` y `shared` (el paquete Python instalable sigue siendo `kronlearn_shared` para no romper imports).
+- Actualizados todos los `Dockerfile`, `deploy/docker-compose.yml`, `.github/workflows/kronlearn-ci.yml`, `package.json`, `tests/e2e_http/run_gamification_privacy.py`, `pyproject.toml` y la documentación del ecosistema.
+
+### Consolidación de archivos `.md` (de 66 a 53 archivos, 1 documento único por tema)
+- **Nuevo [`ROADMAP.md`](ROADMAP.md)**: hoja de ruta única del proyecto (se retira la sección dispersa de roadmap en `backend/gamification/docs/TECHNICAL.md`).
+- **Privacidad y cumplimiento unificados en [`PRIVACY.md`](PRIVACY.md)**: fusiona `docs/compliance/README.md`, `DATA_INVENTORY_AND_FLOWS.md` y `NORMATIVE_AND_GAP_MATRIX.md`; se elimina `docs/compliance/`.
+- **Frontend unificado**: `frontend/docs/DESIGN_SYSTEM.md` se fusiona en `frontend/docs/TECHNICAL.md` y se elimina.
+- **Limpieza de duplicados**: se eliminan los 10 archivos `.agents/skills/*/SKILL.md` redundantes (ya consolidados en el `AGENTS.md` de cada módulo) y las referencias rotas a `docs/QUALITY_GATES.md`.
+
 ## [Sin publicar] — Migración completa de autenticación a KronIAM (`blandskron/kroniam:1.1.0`)
 > Verificado: disponibilidad de `blandskron/kroniam:1.1.0` en Docker Hub (`linux/amd64` y `linux/arm64`, digest `sha256:e330b80cc0d1c13a98dff80e30de6b070529bd4e477794b6deb729dfccbbfbbb`); Ruff y Bandit sin errores; `db` (14/14), `kronlearn-shared` (99/99), los 10 microservicios FastAPI en verde; frontend `typecheck`, `lint` (0 errores), specs de autenticación/KronIAM en Vitest y `ng build` (Browser + SSR) en verde; `docker compose config` y `kronforge validate` (`PASS`, 0 errores, 0 advertencias) + `kronforge score` (`88/100`, Nivel B).
 
