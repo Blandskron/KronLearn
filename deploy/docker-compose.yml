@@ -61,7 +61,7 @@ services:
     build:
       context: ../backend
       dockerfile: learner-profile/Dockerfile
-    ports: ["8001:8001"]
+    ports: ["${PROFILE_HOST_PORT:-8001}:8001"]
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-kronlearn_db}
       KRONIAM_SERVER_URL: ${KRONIAM_SERVER_URL:-http://kroniam:8000}
