@@ -23,7 +23,7 @@ Capturas reales de la aplicación levantada con `npm run up` (escritorio 1440×9
 | Landing | Inicio de sesión |
 |---|---|
 | ![Landing](docs/screenshots/00-landing.png) | ![Login](docs/screenshots/02-login.png) |
-| **Registro** vía KronIAM (OIDC + PKCE) | **Recuperar contraseña** |
+| **Registro directo** de cuenta (con verificación por correo) | **Recuperar contraseña** |
 | ![Registro](docs/screenshots/03-registro.png) | ![Recuperar contraseña](docs/screenshots/04-recuperar-contrasena.png) |
 | **Verificación pública** de certificados (SHA-256, PDF y W3C VC) | **Página 404** |
 | ![Verificación pública](docs/screenshots/05-verificacion-publica.png) | ![404](docs/screenshots/06-pagina-404.png) |
@@ -110,7 +110,7 @@ Capturas reales de la aplicación levantada con `npm run up` (escritorio 1440×9
 KronLearn/
 ├── kroniam/                   # Manifiesto app.toml, compose y scripts locales de KronIAM (blandskron/kroniam:1.1.0)
 ├── backend/
-│   ├── shared/                # Paquete kronlearn_shared: contratos Pydantic v2, KronIAM RFC 7662, API-Key y orquestador
+│   ├── shared/                # Paquete kronlearn_shared: contratos Pydantic v2, KronIAM RFC 7662 / client_credentials, API-Key y orquestador
 │   ├── learner-profile/       # Perfilamiento cognitivo y diagnóstico universal (puerto 8001)
 │   ├── gamification/          # Puntos, ledger, ranking, rangos, insignias y rachas (puerto 8002)
 │   ├── learning-paths/        # Cursos, evaluación en servidor, catálogo de instructores y certificación (puerto 8003)
@@ -136,9 +136,7 @@ KronLearn/
 ├── SECURITY.md                # Controles de seguridad y reporte de vulnerabilidades
 ├── ROADMAP.md                 # Hoja de ruta única del proyecto
 ├── CHANGELOG.md               # Historial de cambios
-├── CONTRIBUTING.md            # Contribución, gobernanza y soporte
-├── CODE_OF_CONDUCT.md
-├── CLAUDE.md / GEMINI.md      # Adaptadores (remiten a AGENTS.md)
+├── CONTRIBUTING.md            # Contribución, código de conducta, gobernanza y soporte
 ├── docs/screenshots/          # Capturas de la aplicación (README e index.html)
 ├── index.html                 # Presentación para GitHub Pages
 ├── LICENSE
@@ -155,11 +153,11 @@ npm run up
 
 El comando:
 - crea `.env` desde `.env.example` si no existe y genera los secretos locales (claves inter-servicio, cifrado y firma de certificados). Un `.env` existente no se sobrescribe;
-- arranca **KronIAM** (`blandskron/kroniam:1.1.0`), registra `kroniam/app.toml` y sincroniza los clientes OIDC (`frontend` PKCE y `api` de introspección) en `.env` y `kroniam/app.env`;
-- construye las imágenes, aplica las migraciones y arranca los 10 microservicios FastAPI, PostgreSQL, KronIAM y el frontend;
+- arranca **Mailpit** (`http://localhost:8025`) y **KronIAM** (`blandskron/kroniam:1.1.0`), registra `kroniam/app.toml` (`first_party = true`, clientes `frontend`, `api` y las 11 cuentas de servicio `svc-*`) junto con `kroniam/capabilities.toml` (`email`, `signup`, `recovery`), y sincroniza los identificadores y secretos en `.env` y `kroniam/app.env`;
+- construye las imágenes, aplica las migraciones y arranca los 10 microservicios FastAPI, PostgreSQL, Mailpit, KronIAM y el frontend;
 - espera a que todo esté sano y comprueba el frontend y KronIAM. Si algo falla, termina con error y dice qué servicio revisar.
 
-Aplicación: http://localhost:4200 · Consola KronIAM: http://localhost:8080 (en el primer arranque se muestra el enlace de un solo uso para elegir la contraseña del propietario). `npm run logs` muestra los logs y `npm run down` detiene todo (los datos se conservan; `docker compose -f deploy/docker-compose.yml down -v` los borra).
+Aplicación: http://localhost:4200 · Bandeja de correo local (Mailpit): http://localhost:8025 · Consola KronIAM: http://localhost:8080 (en el primer arranque se muestra el enlace de un solo uso para elegir la contraseña del propietario). `npm run logs` muestra los logs y `npm run down` detiene todo (los datos se conservan; `docker compose -f deploy/docker-compose.yml down -v` los borra).
 
 También puedes gestionar KronIAM de forma independiente desde `kroniam/`:
 
@@ -195,8 +193,7 @@ npm run quality
 - [Privacidad, Cumplimiento e Inventario de Datos](PRIVACY.md)
 - [Hoja de Ruta (`ROADMAP.md`)](ROADMAP.md)
 - [Política de Seguridad](SECURITY.md)
-- [Contribución, Gobernanza y Soporte](CONTRIBUTING.md)
-- [Código de Conducta](CODE_OF_CONDUCT.md)
+- [Contribución, Código de Conducta, Gobernanza y Soporte](CONTRIBUTING.md)
 - [Registro de Cambios](CHANGELOG.md)
 
 Cada módulo documenta lo suyo en `README.md` (personas), `AGENTS.md` (reglas y criterios de aceptación) y `docs/TECHNICAL.md` (endpoints y contratos).

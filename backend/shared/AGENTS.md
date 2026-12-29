@@ -29,7 +29,8 @@ Cuando necesites añadir campos o capacidades a `LearnerProfile`, `CourseBluepri
 1. **Validación de esquemas**: `RubricSpec` debe rechazar pesos cuya suma difiera de `1.0` en más de `0.05`.
 2. **Seguridad**:
    - `introspect_kroniam_token` / `create_kroniam_dependency` / `create_auth_dependency` deben retornar `401` ante tokens ausentes, inactivos, expirados, `token_type="refresh"`, de emisor/audiencia inválidos o de tipo `service`/`agent` en rutas humanas, acotar roles a `organization` (`allowed_organizations`) y fallar cerrado (`503`) si faltan credenciales de KronIAM.
-   - `KronIAMMock` (`kronlearn_shared.security.testing`) provee simulación RFC 7662 en memoria para pruebas unitarias sin dependencias RS256 ni `PyJWT`.
+   - `ServiceTokenProvider`, `extract_service_identity`, `verify_internal_caller`, `create_internal_service_dependency`, `resolve_internal_auth` y `aresolve_internal_auth` autentican llamadas inter-servicio con tokens `client_credentials` (`subject_type in {"service", "agent"}` y exactamente un rol `service.<nombre>`), rechazando tokens humanos en rutas internas (`401`) y manteniendo respaldo compatible a `X-API-KEY` (`INTERNAL_API_KEYS`).
+   - `KronIAMMock` (`kronlearn_shared.security.testing`) provee simulación RFC 7662 y `POST /oauth/token` (`grant_type=client_credentials`) en memoria para pruebas unitarias sin dependencias RS256 ni `PyJWT`.
    - `APIKeyValidator` debe retornar `401` sin header, `403` con clave inválida y `503` si no hay claves configuradas.
    - `build_cors_config("*", allow_credentials=True)` debe lanzar `ValueError`.
    - `APIKeyValidator.verify_service` identifica al emisor por el prefijo `servicio:` y sigue aceptando entradas sin prefijo.

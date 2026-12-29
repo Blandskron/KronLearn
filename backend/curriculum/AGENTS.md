@@ -22,4 +22,4 @@ Diseña `CourseBlueprint` y `RubricSpec` personalizados a partir de `LearnerProf
 2. `recalibrate` ajusta ritmo, modalidad y objetivos según `EvaluationAndAdaptationSignal`, priorizando `remedial_content` frente a `accelerate`.
 3. `PATCH /api/v1/curriculum/levels/{level_id}/approve` y CRUD de `QuickTraining` exigen RBAC (`admin`, `instructor`, `reviewer`) vía `user.has_any_role(...)`.
 4. `QuickTraining` filtra siempre `active == True`, escapa comodines LIKE, soporta paginación (`limit`, `offset`) y nunca expone `correct_option` en lecturas.
-5. Los endpoints internos DSAR (`/internal/privacy/*`) exigen `X-API-KEY` y están bloqueados externamente en `nginx.conf`.
+5. Los endpoints internos DSAR (`/internal/privacy/*`) exigen cuenta de servicio KronIAM (`service.*`) o `X-API-KEY` y están bloqueados externamente en `nginx.conf`.

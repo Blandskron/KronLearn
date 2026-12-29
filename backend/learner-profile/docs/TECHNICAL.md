@@ -19,11 +19,11 @@ Errores con el contrato compartido `ErrorResponse`; los de dominio llevan `detai
 | `POST` | `/api/v1/privacy/consents` | KronIAM Bearer | Otorga un propósito del catálogo para la versión vigente: 201 nuevo, 200 si ya estaba, 409 `policy_outdated`, 422 propósito desconocido |
 | `GET` | `/api/v1/privacy/consents`, `/consents/status` | KronIAM Bearer | Historial y propósitos vigentes |
 | `POST` | `/api/v1/privacy/consents/revoke` | KronIAM Bearer | Revoca (404 `consent_not_found` si no había) |
-| `GET` | `/api/v1/privacy/internal/consents/{user_ref}` | `X-API-KEY` de `CONSENT_STATUS_ALLOWED_SERVICES` | `ConsentStatusContract` para `ConsentChecker` |
+| `GET` | `/api/v1/privacy/internal/consents/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` de `CONSENT_STATUS_ALLOWED_SERVICES` | `ConsentStatusContract` para `ConsentChecker` |
 | `GET` | `/api/v1/privacy/export` | KronIAM Bearer | Portabilidad: perfil (nombre y país descifrados), consentimientos, solicitudes y una sección por servicio. Límite `RATE_LIMIT_EXPORT_PER_HOUR` |
 | `GET` | `/api/v1/privacy/dsar` | KronIAM Bearer | Solicitudes ARCO del usuario |
 | `DELETE` | `/api/v1/privacy/me` | KronIAM Bearer | Supresión en cascada en 9 servicios; borra perfil, escenarios y eventos de outbox con datos del usuario |
-| `POST` | `/api/v1/privacy/internal/erasure/retry` | `X-API-KEY` de `ERASURE_RETRY_ALLOWED_SERVICES` | Reintenta supresiones parciales |
+| `POST` | `/api/v1/privacy/internal/erasure/retry` | KronIAM Bearer (`service.*`) o `X-API-KEY` de `ERASURE_RETRY_ALLOWED_SERVICES` | Reintenta supresiones parciales |
 
 Retirados en 3.0.0 (sin consumidores): `PATCH /profile/update-from-ia`, `GET /profile/outbox/pending`, `POST /profile/outbox/{id}/ack`.
 
@@ -35,12 +35,12 @@ Retirados en 3.0.0 (sin consumidores): `PATCH /profile/update-from-ia`, `GET /pr
 - **Nombre y país** cifrados con `PII_ENCRYPTION_KEY`; la auditoría (`privacy_audit_logs`) guarda el actor seudonimizado con `PII_PSEUDONYM_SALT`.
 
 ## Orquestación de privacidad (`app/services/privacy_orchestrator.py`)
-- Destinos: gamification, curriculum, evaluation, coaching, activities, learning-paths y notifications (export + supresión), y challenges y certificates (supresión), en paralelo con la clave `profile:…`.
+- Destinos: gamification, curriculum, evaluation, coaching, activities, learning-paths y notifications (export + supresión), y challenges y certificates (supresión), en paralelo autenticando con `svc-profile` (`service.profile`) o respaldo `profile:…` de `INTERNAL_API_KEYS`.
 - Un destino que falla no bloquea a los demás; el evento `privacy.user_erasure_requested` guarda `pending_services` para el reintento.
 - Toda tabla con `user_ref` tiene un servicio dueño en la cascada (las huérfanas `ai_traces` y `user_course_progress` se retiraron en `0016`).
 
 ## Configuración
-`APP_ENV` (acepta `ENV` una versión), `INTERNAL_API_KEYS`, `PII_ENCRYPTION_KEY`, `PII_PSEUDONYM_SALT` (las tres obligatorias en producción), `MIN_AGE`, `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL`, `CONSENT_STATUS_ALLOWED_SERVICES`, `ERASURE_RETRY_ALLOWED_SERVICES`, `RATE_LIMIT_PROFILE_INIT_PER_HOUR` (5), `RATE_LIMIT_PROFILE_WRITES_PER_MINUTE` (30), `RATE_LIMIT_EXPORT_PER_HOUR` (3), `METRICS_TOKEN`, URLs de la cascada y `LLM_*`.
+`APP_ENV` (acepta `ENV` una versión), `KRONIAM_SERVICE_CLIENT_ID`/`SECRET` o `INTERNAL_API_KEYS`, `PII_ENCRYPTION_KEY`, `PII_PSEUDONYM_SALT` (obligatorias en producción), `MIN_AGE`, `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL`, `CONSENT_STATUS_ALLOWED_SERVICES`, `ERASURE_RETRY_ALLOWED_SERVICES`, `RATE_LIMIT_PROFILE_INIT_PER_HOUR` (5), `RATE_LIMIT_PROFILE_WRITES_PER_MINUTE` (30), `RATE_LIMIT_EXPORT_PER_HOUR` (3), `METRICS_TOKEN`, URLs de la cascada y `LLM_*`.
 
 ## Métricas
 `kronlearn_profile_started_total{llm_mode,restart}`, `kronlearn_profile_diagnosed_total`, `kronlearn_profile_rectified_total`, `kronlearn_profile_consent_changes_total{purpose,action}`, `kronlearn_profile_dsar_requests_total{request_type,status}`. El cociente entre iniciados y diagnosticados es el embudo del onboarding.

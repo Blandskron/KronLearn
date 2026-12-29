@@ -11,7 +11,7 @@ Perfila al estudiante (`target_topic`, nivel previo, ritmo, banda etaria y estil
 
 ## Protocolo de Trabajo
 1. Consultar `docs/TECHNICAL.md`.
-2. Validar con `PYTHONPATH=backend/learner-profile python -m pytest backend/learner-profile/tests -v`.
+2. Validar con `PYTHONPATH="backend/learner-profile;backend/shared;db" python -m pytest backend/learner-profile/tests -v`.
 
 ## Al modificar el módulo
 1. Todo nuevo atributo del perfil debe reflejarse en `LearnerProfile` (`kronlearn_shared.contracts`).

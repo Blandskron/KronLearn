@@ -6,15 +6,15 @@
 |---|---|---|---|
 | `GET` | `/health`, `/ready` | Pública | Estado del servicio y de la BD (`/ready` → `503` si falla; lo usa el `HEALTHCHECK`) |
 | `GET` | `/metrics` | `METRICS_TOKEN` opcional | `kronlearn_notifications_sent_total{issuer,type,outcome}` y `kronlearn_notifications_marked_read_total{mode}` (nginx no lo expone) |
-| `POST` | `/api/v1/notifications/send` | `X-API-KEY` | `NotificationSendContract`. `201` al crear; `200` con el aviso existente si se repite la `idempotency_key`; `403` si el emisor no puede enviar ese tipo; `422` fuera del contrato |
+| `POST` | `/api/v1/notifications/send` | KronIAM Bearer (`service.*`) o `X-API-KEY` | `NotificationSendContract`. `201` al crear; `200` con el aviso existente si se repite la `idempotency_key`; `403` si el emisor no puede enviar ese tipo; `422` fuera del contrato |
 | `GET` | `/api/v1/notifications/me` | KronIAM Bearer | `NotificationsPageContract`: más recientes primero (`limit` 1–100, `offset`, `only_unread`, por defecto todas) con `unread_count` total |
 | `GET` | `/api/v1/notifications/me/unread-count` | KronIAM Bearer | `{unread_count}`, consulta liviana para la campana |
 | `PATCH` | `/api/v1/notifications/{notification_id}/read` | KronIAM Bearer | Marca como leída y devuelve el aviso con `read_at`. Idempotente; `404` si no existe o es de otra persona |
 | `POST` | `/api/v1/notifications/mark-all-read` | KronIAM Bearer | `{updated}`: avisos que pasaron a leídos |
-| `GET` | `/api/v1/notifications/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación ARCO para learner-profile: `type`, `payload` saneado, `is_read`, `created_at`, `read_at` |
-| `DELETE` | `/api/v1/notifications/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión ARCO en una transacción, idempotente: `{service, deleted: {notifications: filas}}` |
+| `GET` | `/api/v1/notifications/internal/privacy/export/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` | Exportación ARCO para learner-profile: `type`, `payload` saneado, `is_read`, `created_at`, `read_at` |
+| `DELETE` | `/api/v1/notifications/internal/privacy/erasure/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` | Supresión ARCO en una transacción, idempotente: `{service, deleted: {notifications: filas}}` |
 
-Todas las claves salen de `INTERNAL_API_KEYS`; los tokens heredados `IA_*_TOKEN` responden `403`. Los errores siguen `ErrorResponse` (`error_code`, `message`, `trace_id`, `detail`). En `APP_ENV=prod` se apagan `/docs`, `/redoc` y `/openapi.json`, y el servicio no arranca sin `INTERNAL_API_KEYS`.
+Los endpoints internos aceptan cuentas de servicio KronIAM (`subject_type` `service`/`agent`, rol `service.*`) o respaldo `INTERNAL_API_KEYS`; los tokens humanos responden `401` y los tokens heredados `IA_*_TOKEN` responden `403`. Los errores siguen `ErrorResponse` (`error_code`, `message`, `trace_id`, `detail`). En `APP_ENV=prod` se apagan `/docs`, `/redoc` y `/openapi.json`, y el servicio exige introspección KronIAM o `INTERNAL_API_KEYS`.
 
 ## Contrato (`kronlearn_shared.contracts.notifications`, 2.0.0)
 - `NotificationSendContract`: `user_ref` (1–128), `type` (`NotificationTypeLiteral`, obligatorio), `payload` e `idempotency_key` opcional (1–128).

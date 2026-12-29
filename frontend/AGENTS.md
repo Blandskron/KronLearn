@@ -6,7 +6,8 @@ Interfaz de usuario unificada de **KronLearn** construida con Angular 20 (standa
 ## Restricciones y Convenciones
 - **Cero secretos en cliente**: Prohibido almacenar API keys internas en `environment*.ts` o enviar `x-api-key` desde el navegador.
 - **Transparencia IA**: No exponer cantidad de agentes, nombres internos ni topología del motor adaptativo en textos, rutas o componentes.
-- **Autenticación y Sesión (KronIAM OIDC + PKCE `S256`)**:
+- **Autenticación y Sesión de Marca Propia (`first_party = true`, OIDC + PKCE `S256`)**:
+  - Ninguna pantalla visible al usuario (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/settings/privacy`) debe mencionar KronIAM, OIDC ni PKCE: la experiencia de acceso y registro (`prompt=create`) opera como marca propia de KronLearn en 1 clic (con protección anti-bucle `?reason=expired` / `?manual=1`) y el cierre de sesión retorna a `/`.
   - Los tokens (`accessToken` opaco, `idToken` y `refreshToken` rotativo) viven solo en memoria (`tokenStore()`). Nunca guardar tokens ni datos personales en `localStorage` (solo preferencias como el tema, vía `SafeStorageService`).
   - `KroniamService` descubre endpoints desde `<issuer>/.well-known/openid-configuration`, valida `state`, `iss` (RFC 9207) y `nonce` en `/auth/callback`, y restaura la sesión tras F5 mediante `prompt=none` cuando la pestaña tenía sesión activa.
   - `UserStore` se hidrata con los claims (`sub`, `name`, `email`, `organization`, `roles`) del `id_token`; toda autorización real la valida cada microservicio por introspección RFC 7662. Toda redirección de sesión inválida apunta a `/login`.

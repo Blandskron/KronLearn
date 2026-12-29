@@ -10,7 +10,7 @@
 | Ruta | Guard | Feature |
 |---|---|---|
 | `/`, `/verify`, `/u/:handle` | Pública | Landing Page (Kroni SVG, FAQ, Transparencia IA), verificación de certificados y portafolio |
-| `/login`, `/register`, `/auth/callback` | Pública (lazy) | Acceso OpenID Connect (PKCE `S256`) y callback de retorno con KronIAM |
+| `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/callback` | Pública (lazy) | Acceso, registro (`prompt=create`) y recuperación de marca propia en 1 clic (PKCE `S256`, sin marca de proveedor externo; cierre de sesión hacia `/`) |
 | `/dashboard` | `AuthGuard` | Panel adaptativo del estudiante y generador de cursos multi-idioma |
 | `/profile/{init,detect,finalize}` | `AuthGuard` | Onboarding, idioma del curso, diagnóstico y resumen cognitivo |
 | `/cursos/list`, `/cursos/catalogo` | `AuthGuard` | Mis cursos y catálogo de instructores (inscripción) |
