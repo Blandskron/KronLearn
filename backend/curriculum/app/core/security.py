@@ -1,7 +1,9 @@
-"""Autenticación KronIAM (RFC 7662) y X-API-KEY interna delegadas a kronlearn_shared."""
+"""Autenticación KronIAM (RFC 7662), cuentas de servicio y X-API-KEY interna delegadas a kronlearn_shared."""
 
-from fastapi import Header
-from kronlearn_shared.security import APIKeyValidator, AuthUser, create_auth_dependency
+from fastapi import Depends, Header
+from fastapi.security import HTTPAuthorizationCredentials
+from kronlearn_shared.security import AuthUser, create_auth_dependency, verify_internal_caller
+from kronlearn_shared.security.kroniam import _bearer_scheme
 
 from app.core.config import get_settings
 
@@ -16,12 +18,28 @@ get_current_user = create_auth_dependency(
 )
 
 
-def verify_internal_api_key(x_api_key: str | None = Header(default=None, alias="X-API-KEY")) -> str:
+def verify_internal_api_key(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+) -> str:
     cfg = get_settings()
     keys = [k.strip() for k in cfg.INTERNAL_API_KEYS.split(",") if k.strip()]
     if cfg.IA_CURRICULUM_TOKEN and cfg.IA_CURRICULUM_TOKEN.strip():
         keys.append(cfg.IA_CURRICULUM_TOKEN.strip())
-    return APIKeyValidator(keys).as_dependency()(x_api_key=x_api_key)
+    return verify_internal_caller(
+        x_api_key=x_api_key,
+        credentials=credentials,
+        valid_keys=keys,
+        kroniam_config={
+            "server_url": cfg.KRONIAM_SERVER_URL,
+            "client_id": cfg.KRONIAM_API_CLIENT_ID,
+            "client_secret": cfg.KRONIAM_API_CLIENT_SECRET,
+            "resource": cfg.KRONIAM_RESOURCE,
+            "issuer": cfg.KRONIAM_ISSUER or None,
+            "allowed_organizations": cfg.KRONIAM_ALLOWED_ORGANIZATIONS,
+            "admin_subs": cfg.KRONIAM_ADMIN_SUBS,
+        },
+    )
 
 
 __all__ = ["AuthUser", "get_current_user", "verify_internal_api_key"]

@@ -17,7 +17,7 @@ from kronlearn_shared.contracts import (
     StudyEventContract,
     StudyEventResultContract,
 )
-from kronlearn_shared.security import APIKeyValidator, SlidingWindowRateLimiter
+from kronlearn_shared.security import SlidingWindowRateLimiter, create_internal_service_dependency
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -69,8 +69,23 @@ def _require_admin(user: AuthUser, detail: str) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
 
-def _verify_internal_issuer(x_api_key: str | None) -> str:
-    return APIKeyValidator(get_settings().internal_api_keys).verify_service(x_api_key)
+def _kroniam_config() -> dict[str, str | None]:
+    cfg = get_settings()
+    return {
+        "server_url": cfg.KRONIAM_SERVER_URL,
+        "client_id": cfg.KRONIAM_API_CLIENT_ID,
+        "client_secret": cfg.KRONIAM_API_CLIENT_SECRET,
+        "resource": cfg.KRONIAM_RESOURCE,
+        "issuer": cfg.KRONIAM_ISSUER or None,
+        "allowed_organizations": cfg.KRONIAM_ALLOWED_ORGANIZATIONS,
+        "admin_subs": cfg.KRONIAM_ADMIN_SUBS,
+    }
+
+
+require_internal_issuer = create_internal_service_dependency(
+    valid_keys_provider=lambda: get_settings().internal_api_keys,
+    kroniam_config_provider=_kroniam_config,
+)
 
 
 def _notify_after_commit(background_tasks: BackgroundTasks, notifications: list[PendingNotification]) -> None:
@@ -135,13 +150,12 @@ def add_points_internal(
     payload: PointsAwardContract,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    issuer: str = Depends(require_internal_issuer),
 ):
-    """Otorgamiento desde otros servicios (X-API-KEY validada en tiempo constante).
+    """Otorgamiento desde otros servicios (cuenta de servicio KronIAM o X-API-KEY).
 
     La idempotencia se acota por (servicio emisor, usuario, idempotency_key) y es persistente.
     """
-    issuer = _verify_internal_issuer(x_api_key)
     if not payload.idempotency_key:
         logger.warning(
             "Otorgamiento sin idempotency_key (emisor=%s, source=%s): un reintento podría duplicar puntos",
@@ -258,10 +272,9 @@ def record_study_event(
     payload: StudyEventContract,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    issuer: str = Depends(require_internal_issuer),
 ):
-    """Registro de estudio sin puntos desde otros servicios (X-API-KEY). Idempotente por día local."""
-    issuer = _verify_internal_issuer(x_api_key)
+    """Registro de estudio sin puntos desde otros servicios (cuenta de servicio KronIAM o X-API-KEY)."""
     outcome = StreakService.record_event(
         db,
         user_ref=payload.user_ref,
@@ -304,10 +317,9 @@ def update_my_preferences(
 def export_user_data(
     user_ref: str,
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    issuer: str = Depends(require_internal_issuer),
 ):
     """Portabilidad DSAR: todos los datos de gamificación del usuario (orquestado por learner-profile)."""
-    issuer = _verify_internal_issuer(x_api_key)
     logger.info("Exportación DSAR de gamificación solicitada por %s", issuer)
     return PrivacyService.export(db, user_ref)
 
@@ -316,10 +328,9 @@ def export_user_data(
 def erase_user_data(
     user_ref: str,
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    issuer: str = Depends(require_internal_issuer),
 ):
     """Supresión DSAR: borra saldo, historial, insignias, racha, días y rechazos del usuario. Idempotente."""
-    issuer = _verify_internal_issuer(x_api_key)
     logger.info("Supresión DSAR de gamificación solicitada por %s", issuer)
     return PrivacyService.erase(db, user_ref)
 
@@ -327,8 +338,7 @@ def erase_user_data(
 @router.get("/internal/leaderboard/hidden-handles", response_model=HiddenLeaderboardHandlesContract)
 def get_hidden_handles(
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    _issuer: str = Depends(require_internal_issuer),
 ):
     """Handles seudonimizados de quienes no quieren aparecer (challenges los excluye de la liga semanal)."""
-    _verify_internal_issuer(x_api_key)
     return PrivacyService.hidden_handles(db)

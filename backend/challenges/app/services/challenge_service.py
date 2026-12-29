@@ -16,7 +16,7 @@ from kronlearn_shared.contracts import (
     profile_url,
 )
 from kronlearn_shared.http import InternalServiceClient, send_notification
-from kronlearn_shared.security import AuthUser, pseudonymize_ref, resolve_internal_api_key
+from kronlearn_shared.security import AuthUser, aresolve_internal_auth, pseudonymize_ref, resolve_internal_api_key
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -74,6 +74,13 @@ class ChallengeService:
         )
 
     @classmethod
+    async def _internal_auth(cls, settings) -> tuple[str | None, str | None]:
+        raw_internal = getattr(settings, "INTERNAL_API_KEYS", "") or os.getenv("INTERNAL_API_KEYS", "")
+        return await aresolve_internal_auth(
+            raw_internal, cls.SERVICE_NAME, legacy_token=getattr(settings, "IA_CHALLENGES_TOKEN", "")
+        )
+
+    @classmethod
     async def _award_duel_points(
         cls,
         *,
@@ -83,9 +90,9 @@ class ChallengeService:
         is_tie: bool,
     ) -> None:
         settings = get_settings()
-        api_key = cls._internal_api_key(settings)
-        if not api_key:
-            logger.warning("XP de duelo omitida: sin INTERNAL_API_KEYS ni IA_CHALLENGES_TOKEN")
+        svc_token, api_key = await cls._internal_auth(settings)
+        if not svc_token and not api_key:
+            logger.warning("XP de duelo omitida: sin credenciales internas configuradas")
             return
 
         for item in score_rows:
@@ -111,6 +118,7 @@ class ChallengeService:
             res = await cls._http_client.post_json(
                 gamification_url(settings.GAMIFICATION_URL, "award"),
                 payload=award.model_dump(mode="json"),
+                token=svc_token,
                 api_key=api_key,
                 default={},
                 retries=2,
@@ -134,9 +142,9 @@ class ChallengeService:
     ) -> None:
         """Aviso según NotificationSendContract. Nombra al otro participante por su handle, nunca por su user_ref."""
         settings = get_settings()
-        api_key = cls._internal_api_key(settings)
-        if not api_key:
-            logger.warning("Notificación '%s' omitida: sin INTERNAL_API_KEYS ni IA_CHALLENGES_TOKEN", notif_type)
+        svc_token, api_key = await cls._internal_auth(settings)
+        if not svc_token and not api_key:
+            logger.warning("Notificación '%s' omitida: sin credenciales internas configuradas", notif_type)
             return
         try:
             notification = NotificationSendContract(
@@ -146,7 +154,9 @@ class ChallengeService:
             # El reto ya está guardado: un aviso fuera de contrato se descarta sin revertirlo.
             logger.error("Notificación '%s' fuera de contrato, no enviada: %s", notif_type, exc.errors(include_input=False))
             return
-        await send_notification(cls._http_client, settings.NOTIFICATIONS_URL, notification, api_key=api_key)
+        await send_notification(
+            cls._http_client, settings.NOTIFICATIONS_URL, notification, token=svc_token, api_key=api_key
+        )
 
     @classmethod
     async def get_available(cls, user: AuthUser) -> AvailableChallengesOut:
@@ -375,10 +385,11 @@ class ChallengeService:
         if cached and cached[0] > now:
             return cached[1]
         settings = get_settings()
-        api_key = cls._internal_api_key(settings)
+        svc_token, api_key = await cls._internal_auth(settings)
         res = await cls._http_client.get_json(
             gamification_url(settings.GAMIFICATION_URL, "hidden_handles"),
-            api_key=api_key or None,
+            token=svc_token,
+            api_key=api_key,
             default={},
         )
         if res.ok and isinstance(res.data, dict):

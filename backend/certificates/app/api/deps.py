@@ -1,6 +1,7 @@
 import hmac
 from typing import Generator
 from fastapi import Depends, Header, HTTPException, status
+from kronlearn_shared.security import AuthUser, SERVICE_SUBJECT_TYPES, extract_service_identity
 from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import SessionLocal
@@ -66,9 +67,27 @@ def require_issuer_or_internal(
     )
 
     if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
         try:
-            user = get_current_user(authorization=authorization)
-            if is_internal or _has_privilege(user, {"admin", "issuer"}):
+            user = verify_jwt_and_get_payload(token, allow_service_subjects=True)
+            if is_internal:
+                return user
+            subject_type = str(user.get("subject_type") or "user").strip().lower()
+            if subject_type in SERVICE_SUBJECT_TYPES:
+                raw_scopes = user.get("scopes") or user.get("groups") or []
+                scopes = [str(s) for s in raw_scopes] if isinstance(raw_scopes, (list, tuple, set)) else []
+                machine_user = AuthUser(
+                    user_ref=str(user.get("sub") or "service"),
+                    scopes=scopes,
+                    subject_type=subject_type,
+                )
+                if extract_service_identity(machine_user) or _has_privilege(user, {"admin", "issuer"}):
+                    return user
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Emisión restringida a cuentas de servicio autorizadas",
+                )
+            if _has_privilege(user, {"admin", "issuer"}):
                 return user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

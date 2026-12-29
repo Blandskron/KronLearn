@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from conftest import INTERNAL_HEADERS, LEVELS_KEY, bearer, ledger_rows
+from conftest import INTERNAL_HEADERS, LEVELS_KEY, bearer, ledger_rows, service_bearer
 
 URL = "/api/v1/gamification/points/add-internal"
 
@@ -28,7 +28,7 @@ def test_rejects_missing_api_key_with_standard_error(client):
     assert r.status_code == 401
     body = r.json()
     assert body["error_code"] == "unauthorized"
-    assert body["detail"] == "X-API-KEY requerida"
+    assert body["detail"] == "Credenciales de servicio (Bearer o X-API-KEY) requeridas"
     assert body["trace_id"]
 
 
@@ -126,3 +126,22 @@ def test_ledger_sum_always_matches_balance(client, app_and_engine):
     assert balance == 32
     assert sum(r.delta_applied for r in rows) == balance
     assert all(r.balance_after >= 0 for r in rows)
+
+
+def test_award_accepts_kroniam_service_account_and_rejects_human_token(client, app_and_engine):
+    res = _award(
+        client,
+        user_ref="u-svc-gam",
+        points=25,
+        idempotency_key="svc-lvl-1",
+        headers=service_bearer("levels"),
+    )
+    assert res.status_code == 200, res.text
+    assert ledger_rows(app_and_engine[1], "u-svc-gam")[0].issuer_service == "levels"
+
+    # Un token de servicio no puede usar rutas humanas.
+    assert client.get("/api/v1/gamification/points/me", headers=service_bearer("levels")).status_code == 401
+
+    # Un token humano (incluso con rol service.levels) no puede usar rutas internas.
+    spoof = _award(client, user_ref="u-svc-gam", points=10, headers=bearer("u-human", groups=("service.levels",)))
+    assert spoof.status_code == 401

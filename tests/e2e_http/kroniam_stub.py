@@ -49,8 +49,10 @@ class KronIAMStubServer:
 
         self._lock = threading.Lock()
         self._tokens: dict[str, dict[str, Any]] = {}
+        self._service_clients: dict[str, dict[str, Any]] = {}
         self._introspection_count = 0
         self._discovery_count = 0
+        self._token_issue_count = 0
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -83,6 +85,32 @@ class KronIAMStubServer:
     def discovery_count(self) -> int:
         with self._lock:
             return self._discovery_count
+
+    @property
+    def token_issue_count(self) -> int:
+        with self._lock:
+            return self._token_issue_count
+
+    def register_service_client(
+        self,
+        client_id: str,
+        client_secret: str,
+        *,
+        roles: Iterable[str],
+        subject_type: str = "service",
+        organization: str | None = ...,  # type: ignore[assignment]
+        ttl_seconds: float = 600.0,
+    ) -> tuple[str, str]:
+        resolved_org = self.organization if organization is ... else organization
+        with self._lock:
+            self._service_clients[client_id] = {
+                "secret": client_secret,
+                "roles": list(roles),
+                "subject_type": subject_type,
+                "organization": resolved_org,
+                "ttl_seconds": ttl_seconds,
+            }
+        return client_id, client_secret
 
     def start(self) -> KronIAMStubServer:
         if self._httpd is not None:
@@ -135,6 +163,49 @@ class KronIAMStubServer:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
             def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                raw_body = self.rfile.read(length) if length > 0 else b""
+                form = parse_qs(raw_body.decode("utf-8", errors="replace"), keep_blank_values=True)
+
+                if self.path == "/oauth/token":
+                    creds = stub._extract_basic_auth(self.headers.get("Authorization"))
+                    if creds is None:
+                        self._send_json(
+                            HTTPStatus.UNAUTHORIZED,
+                            {"error": "invalid_client"},
+                            extra_headers={"WWW-Authenticate": 'Basic realm="kroniam"'},
+                        )
+                        return
+                    cid, csec = creds
+                    with stub._lock:
+                        client = stub._service_clients.get(cid)
+                    if client is None or not hmac.compare_digest(csec, str(client["secret"])):
+                        self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "invalid_client"})
+                        return
+                    if (form.get("grant_type") or [""])[0] != "client_credentials":
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "unsupported_grant_type"})
+                        return
+                    resource = (form.get("resource") or [""])[0].strip()
+                    if not resource or resource.rstrip("/").lower() != stub.resource.rstrip("/").lower():
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_target"})
+                        return
+                    ttl = float(client["ttl_seconds"])
+                    tok = stub.issue_token(
+                        cid,
+                        roles=client["roles"],
+                        organization=client["organization"],
+                        subject_type=str(client["subject_type"]),
+                        aud=[stub.resource],
+                        ttl_seconds=ttl,
+                    )
+                    with stub._lock:
+                        stub._token_issue_count += 1
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"access_token": tok, "token_type": "Bearer", "expires_in": int(ttl)},
+                    )
+                    return
+
                 if self.path != "/oauth/introspect":
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                     return
@@ -147,9 +218,6 @@ class KronIAMStubServer:
                     )
                     return
 
-                length = int(self.headers.get("Content-Length", "0") or 0)
-                raw_body = self.rfile.read(length) if length > 0 else b""
-                form = parse_qs(raw_body.decode("utf-8", errors="replace"), keep_blank_values=True)
                 token_value = (form.get("token") or [""])[0]
 
                 with stub._lock:
@@ -188,16 +256,24 @@ class KronIAMStubServer:
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.stop()
 
-    def _verify_basic_auth(self, header: str | None) -> bool:
+    @staticmethod
+    def _extract_basic_auth(header: str | None) -> tuple[str, str] | None:
         if not header or not header.startswith("Basic "):
-            return False
+            return None
         try:
             decoded = base64.b64decode(header[6:].strip()).decode("utf-8")
         except (ValueError, UnicodeDecodeError):
-            return False
+            return None
         client_id, sep, client_secret = decoded.partition(":")
         if not sep:
+            return None
+        return client_id, client_secret
+
+    def _verify_basic_auth(self, header: str | None) -> bool:
+        creds = self._extract_basic_auth(header)
+        if creds is None:
             return False
+        client_id, client_secret = creds
         return hmac.compare_digest(client_id, self.client_id) and hmac.compare_digest(
             client_secret, self.client_secret
         )

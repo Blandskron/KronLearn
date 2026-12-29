@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 from kronlearn_shared.contracts import gamification_url, notifications_url
 from kronlearn_shared.http import InternalServiceClient, ServiceResult
-from kronlearn_shared.security import resolve_internal_api_key
+from kronlearn_shared.security import aresolve_internal_auth, resolve_internal_api_key
 
 from app.core.config import Settings, get_settings
 
@@ -127,14 +127,21 @@ class PrivacyOrchestrator:
         return resolve_internal_api_key(settings.INTERNAL_API_KEYS, SERVICE_NAME)
 
     @classmethod
+    async def _internal_auth(cls, settings: Settings) -> tuple[str | None, str | None]:
+        return await aresolve_internal_auth(settings.INTERNAL_API_KEYS, SERVICE_NAME)
+
+    @classmethod
     async def export_all(cls, user_ref: str) -> FanOutResult:
         settings = get_settings()
-        api_key = cls._api_key(settings)
+        svc_token, api_key = await cls._internal_auth(settings)
         targets = [t for t in TARGETS if t.export_url is not None]
-        if not api_key:
-            return FanOutResult(ok={}, failed={t.name: "sin INTERNAL_API_KEYS" for t in targets})
+        if not svc_token and not api_key:
+            return FanOutResult(ok={}, failed={t.name: "sin credenciales internas" for t in targets})
         results = await asyncio.gather(
-            *(cls._client().get_json(t.export_url(settings, user_ref), api_key=api_key, default={}) for t in targets)
+            *(
+                cls._client().get_json(t.export_url(settings, user_ref), token=svc_token, api_key=api_key, default={})
+                for t in targets
+            )
         )
         return cls._collect(targets, results)
 
@@ -143,16 +150,16 @@ class PrivacyOrchestrator:
         """Pide la supresión a cada servicio (o solo a ``only`` en un reintento). Los borrados son
         idempotentes en los receptores, así que reintentar es seguro."""
         settings = get_settings()
-        api_key = cls._api_key(settings)
+        svc_token, api_key = await cls._internal_auth(settings)
         targets = [t for t in TARGETS if only is None or t.name in only]
-        if not api_key:
-            return FanOutResult(ok={}, failed={t.name: "sin INTERNAL_API_KEYS" for t in targets})
+        if not svc_token and not api_key:
+            return FanOutResult(ok={}, failed={t.name: "sin credenciales internas" for t in targets})
 
         async def _erase(target: PrivacyTarget) -> ServiceResult:
             url = target.erase_url(settings, user_ref)
             if target.erase_method == "DELETE":
-                return await cls._client().delete_json(url, api_key=api_key, default={}, retries=1)
-            return await cls._client().post_json(url, None, api_key=api_key, default={}, retries=1)
+                return await cls._client().delete_json(url, token=svc_token, api_key=api_key, default={}, retries=1)
+            return await cls._client().post_json(url, None, token=svc_token, api_key=api_key, default={}, retries=1)
 
         results = await asyncio.gather(*(_erase(t) for t in targets))
         return cls._collect(targets, results)

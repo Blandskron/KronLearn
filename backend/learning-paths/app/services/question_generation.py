@@ -32,7 +32,7 @@ from app.services.common import (
     QUESTIONS_TEMPLATE,
     SOURCE_BLUEPRINT,
     course_source,
-    internal_api_key,
+    internal_auth,
     is_certifiable,
     question_source,
 )
@@ -104,11 +104,13 @@ class QuestionGenerator:
             question_count=MIN_QUESTIONS_PER_LEVEL,
         )
         settings = get_settings()
+        svc_token, api_key = await internal_auth(settings)
         async with gate:
             res = await generation_client.post_json(
                 evaluation_url(settings.EVALUATION_URL, "generate_questions"),
                 request.model_dump(),
-                api_key=internal_api_key(settings),
+                token=svc_token,
+                api_key=api_key,
                 default={},
             )
         if not res.ok:

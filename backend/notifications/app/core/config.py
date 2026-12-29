@@ -70,10 +70,18 @@ class Settings(BaseSettings):
             database=self.POSTGRES_DB,
         )
 
+    @property
+    def has_kroniam_introspection(self) -> bool:
+        return bool(
+            self.KRONIAM_SERVER_URL.strip()
+            and self.KRONIAM_API_CLIENT_ID.strip()
+            and self.KRONIAM_API_CLIENT_SECRET.strip()
+        )
+
     @model_validator(mode="after")
     def _require_internal_keys_in_production(self) -> "Settings":
-        if self.is_production and not self.INTERNAL_API_KEYS.strip():
-            raise ValueError("INTERNAL_API_KEYS es obligatoria en producción")
+        if self.is_production and not self.INTERNAL_API_KEYS.strip() and not self.has_kroniam_introspection:
+            raise ValueError("INTERNAL_API_KEYS o introspección KronIAM es obligatoria en producción")
         return self
 
 

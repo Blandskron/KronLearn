@@ -20,7 +20,7 @@ from kronlearn_shared.contracts import (
 from kronlearn_shared.http import InternalServiceClient
 from kronlearn_shared.observability import get_trace_id
 from kronlearn_shared.orchestration import MIN_LESSONS_FOR_CERTIFICATE, validate_pedagogical_coherence
-from kronlearn_shared.security import resolve_internal_api_key
+from kronlearn_shared.security import aresolve_internal_auth
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -368,13 +368,14 @@ class CurriculumAIService:
         triggered = False
 
         if req.decision == "approved" and settings.LEVELS_URL:
-            # learning-paths solo acepta la identidad `curriculum:` (los tokens IA_* ya no sirven allí).
-            api_key = resolve_internal_api_key(settings.INTERNAL_API_KEYS, "curriculum")
+            # learning-paths solo acepta la identidad `curriculum` (cuenta de servicio KronIAM o clave interna).
+            svc_token, api_key = await aresolve_internal_auth(settings.INTERNAL_API_KEYS, "curriculum")
             approval = LevelApprovalContract(user_ref=req.user_ref, reviewer_ref=reviewer_ref, note=req.reviewer_note)
             result = await cls._get_http_client().post_json(
                 learning_paths_url(settings.LEVELS_URL, "approve_level", level_id=quote(level_id, safe="")),
                 payload=approval.model_dump(mode="json"),
-                api_key=api_key or None,
+                token=svc_token,
+                api_key=api_key,
                 default={},
             )
             triggered = result.ok

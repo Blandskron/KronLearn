@@ -3,7 +3,7 @@
 from fastapi import HTTPException
 from kronlearn_shared.contracts import MIN_LESSONS_FOR_CERTIFICATE
 from kronlearn_shared.http import InternalServiceClient
-from kronlearn_shared.security import resolve_internal_api_key
+from kronlearn_shared.security import aresolve_internal_auth, resolve_internal_api_key
 
 from app.core.config import Settings
 from app.models.level import Course
@@ -29,6 +29,11 @@ def problem(status_code: int, code: str, message: str, headers: dict[str, str] |
 def internal_api_key(settings: Settings) -> str:
     """Identidad `levels:` de INTERNAL_API_KEYS para las llamadas salientes."""
     return resolve_internal_api_key(settings.INTERNAL_API_KEYS, SERVICE_NAME)
+
+
+async def internal_auth(settings: Settings) -> tuple[str | None, str | None]:
+    """Resuelve cuenta de servicio KronIAM (``service.levels``) o clave interna heredada."""
+    return await aresolve_internal_auth(settings.INTERNAL_API_KEYS, SERVICE_NAME)
 
 
 def course_source(course: Course) -> str:

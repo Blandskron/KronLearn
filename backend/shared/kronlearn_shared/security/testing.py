@@ -43,8 +43,10 @@ class KronIAMMock:
 
         self._lock = threading.Lock()
         self._tokens: dict[str, dict[str, Any]] = {}
+        self._service_clients: dict[str, dict[str, Any]] = {}
         self._discovery_count = 0
         self._introspection_count = 0
+        self._token_issue_count = 0
         self._patch_get: Any = None
         self._patch_post: Any = None
 
@@ -57,6 +59,33 @@ class KronIAMMock:
     def introspection_count(self) -> int:
         with self._lock:
             return self._introspection_count
+
+    @property
+    def token_issue_count(self) -> int:
+        with self._lock:
+            return self._token_issue_count
+
+    def register_service_client(
+        self,
+        client_id: str,
+        client_secret: str,
+        *,
+        roles: Iterable[str],
+        subject_type: str = "service",
+        organization: str | None = ...,  # type: ignore[assignment]
+        ttl_seconds: float = 600.0,
+    ) -> tuple[str, str]:
+        """Registra una cuenta de servicio/agente capaz de pedir tokens vía ``client_credentials``."""
+        resolved_org = self.organization if organization is ... else organization
+        with self._lock:
+            self._service_clients[client_id] = {
+                "secret": client_secret,
+                "roles": list(roles),
+                "subject_type": subject_type,
+                "organization": resolved_org,
+                "ttl_seconds": ttl_seconds,
+            }
+        return client_id, client_secret
 
     def _handle_get(self, orig_get: Any, url: str, *args: Any, **kwargs: Any) -> httpx.Response:
         if isinstance(url, str) and url.rstrip("/") == f"{self.server_url}/.well-known/openid-configuration":
@@ -77,6 +106,39 @@ class KronIAMMock:
         return orig_get(url, *args, **kwargs)
 
     def _handle_post(self, orig_post: Any, url: str, *args: Any, **kwargs: Any) -> httpx.Response:
+        if isinstance(url, str) and url.rstrip("/") == f"{self.server_url}/oauth/token":
+            req = httpx.Request("POST", url)
+            auth = kwargs.get("auth")
+            data = kwargs.get("data") or {}
+            if not isinstance(data, dict) or data.get("grant_type") != "client_credentials":
+                return httpx.Response(400, json={"error": "unsupported_grant_type"}, request=req)
+            if not isinstance(auth, tuple) or len(auth) != 2:
+                return httpx.Response(401, json={"error": "invalid_client"}, request=req)
+            cid, csec = str(auth[0]), str(auth[1])
+            with self._lock:
+                client = self._service_clients.get(cid)
+            if client is None or not hmac.compare_digest(csec, str(client["secret"])):
+                return httpx.Response(401, json={"error": "invalid_client"}, request=req)
+            resource = str(data.get("resource") or "").strip()
+            if not resource or resource.rstrip("/").lower() != self.resource.rstrip("/").lower():
+                return httpx.Response(400, json={"error": "invalid_target"}, request=req)
+            ttl = float(client["ttl_seconds"])
+            token = self.issue_token(
+                cid,
+                roles=client["roles"],
+                organization=client["organization"],
+                subject_type=str(client["subject_type"]),
+                aud=[self.resource],
+                ttl_seconds=ttl,
+            )
+            with self._lock:
+                self._token_issue_count += 1
+            return httpx.Response(
+                200,
+                json={"access_token": token, "token_type": "Bearer", "expires_in": int(ttl)},  # nosec B105
+                request=req,
+            )
+
         if isinstance(url, str) and url.rstrip("/") == f"{self.server_url}/oauth/introspect":
             req = httpx.Request("POST", url)
             auth = kwargs.get("auth")
@@ -209,6 +271,25 @@ class KronIAMMock:
         with self._lock:
             self._tokens[opaque] = payload
         return opaque
+
+    def issue_service_token(
+        self,
+        service_name: str,
+        *,
+        subject_type: str = "service",
+        roles: Iterable[str] | None = None,
+        organization: str | None = ...,  # type: ignore[assignment]
+        ttl_seconds: float = 600.0,
+    ) -> str:
+        """Emite un token opaco de cuenta de servicio o agente con el rol ``service.<service_name>``."""
+        resolved_roles = list(roles) if roles is not None else [f"service.{service_name.strip().lower()}"]
+        return self.issue_token(
+            f"svc-{service_name.strip().lower()}",
+            roles=resolved_roles,
+            organization=organization,
+            subject_type=subject_type,
+            ttl_seconds=ttl_seconds,
+        )
 
     def revoke_token(self, token: str) -> None:
         with self._lock:

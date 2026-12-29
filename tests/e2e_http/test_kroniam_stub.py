@@ -11,8 +11,10 @@ from kroniam_stub import KronIAMStubServer
 
 from kronlearn_shared.security import (
     AuthUser,
+    ServiceTokenProvider,
     clear_kroniam_caches,
     create_auth_dependency,
+    create_internal_service_dependency,
     introspect_kroniam_token,
 )
 
@@ -106,3 +108,66 @@ def test_kroniam_stub_full_http_introspection_and_revocation():
                 issuer=stub.issuer,
             )
         assert exc.value.status_code == 503
+
+
+def test_kroniam_stub_http_client_credentials_service_and_agent_accounts():
+    """Valida emisión HTTP real client_credentials + introspección RFC 7662 con subject_type=service/agent."""
+    with KronIAMStubServer() as stub:
+        env = stub.env_vars()
+        stub.register_service_client("svc-ops", "ops-secret", roles=["service.ops"], subject_type="service")
+        stub.register_service_client("agt-ops", "agt-secret", roles=["service.ops"], subject_type="agent")
+        stub.register_service_client("svc-levels", "lvl-secret", roles=["service.levels"], subject_type="service")
+
+        app = FastAPI()
+        ops_dep = create_internal_service_dependency(
+            valid_keys_provider=lambda: "",
+            kroniam_config_provider=lambda: {
+                "server_url": env["KRONIAM_SERVER_URL"],
+                "client_id": env["KRONIAM_API_CLIENT_ID"],
+                "client_secret": env["KRONIAM_API_CLIENT_SECRET"],
+                "resource": env["KRONIAM_RESOURCE"],
+                "issuer": env["KRONIAM_ISSUER"],
+                "allowed_organizations": env["KRONIAM_ALLOWED_ORGANIZATIONS"],
+            },
+            allowed_services_provider=lambda: ("ops",),
+        )
+
+        @app.post("/internal/ops")
+        def run_ops(caller: str = Depends(ops_dep)):
+            return {"caller": caller}
+
+        client = TestClient(app)
+
+        ops_token = ServiceTokenProvider(
+            server_url_provider=lambda: stub.base_url,
+            client_id_provider=lambda: "svc-ops",
+            client_secret_provider=lambda: "ops-secret",
+            resource_provider=lambda: stub.resource,
+        ).get_token(raise_on_error=True)
+        assert ops_token and stub.token_issue_count == 1
+        r_ops = client.post("/internal/ops", headers=stub.bearer_headers(ops_token))
+        assert r_ops.status_code == 200
+        assert r_ops.json() == {"caller": "ops"}
+
+        agt_token = ServiceTokenProvider(
+            server_url_provider=lambda: stub.base_url,
+            client_id_provider=lambda: "agt-ops",
+            client_secret_provider=lambda: "agt-secret",
+            resource_provider=lambda: stub.resource,
+        ).get_token(raise_on_error=True)
+        assert agt_token
+        assert client.post("/internal/ops", headers=stub.bearer_headers(agt_token)).status_code == 200
+
+        # Servicio con otra identidad -> 403.
+        lvl_token = ServiceTokenProvider(
+            server_url_provider=lambda: stub.base_url,
+            client_id_provider=lambda: "svc-levels",
+            client_secret_provider=lambda: "lvl-secret",
+            resource_provider=lambda: stub.resource,
+        ).get_token(raise_on_error=True)
+        assert lvl_token
+        assert client.post("/internal/ops", headers=stub.bearer_headers(lvl_token)).status_code == 403
+
+        # Usuario humano -> 401 aunque tenga rol service.ops.
+        human = stub.issue_token("human-1", roles=["service.ops", "admin"], subject_type="person")
+        assert client.post("/internal/ops", headers=stub.bearer_headers(human)).status_code == 401

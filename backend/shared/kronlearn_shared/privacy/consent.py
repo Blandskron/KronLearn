@@ -25,6 +25,7 @@ from urllib.parse import quote
 
 from kronlearn_shared.contracts.profile import CONSENT_PURPOSES, ConsentStatusContract, profile_url
 from kronlearn_shared.http import InternalServiceClient
+from kronlearn_shared.security.kroniam import ServiceTokenProvider
 
 logger = logging.getLogger("kronlearn.privacy.consent")
 
@@ -35,17 +36,32 @@ class ConsentChecker:
         *,
         profile_base_url: Callable[[], str],
         api_key: Callable[[], str | None],
+        token_provider: ServiceTokenProvider | Callable[[], str | None] | None = None,
         ttl_seconds: float = 60.0,
         timeout_seconds: float = 3.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._base_url = profile_base_url
         self._api_key = api_key
+        self._token_provider = token_provider if token_provider is not None else ServiceTokenProvider.from_env()
         self._ttl = ttl_seconds
         self._clock = clock
         self._client = InternalServiceClient(timeout_seconds=timeout_seconds)
         self._cache: dict[str, tuple[float, frozenset[str]]] = {}
         self._lock = Lock()
+
+    async def _resolve_credentials(self) -> tuple[str | None, str | None]:
+        if isinstance(self._token_provider, ServiceTokenProvider):
+            if self._token_provider.is_configured():
+                token = await self._token_provider.aget_token()
+                if token:
+                    return token, None
+        elif callable(self._token_provider):
+            token = self._token_provider()
+            if token:
+                return token, None
+        key = self._api_key()
+        return None, (key or None)
 
     async def granted(self, user_ref: str) -> frozenset[str]:
         now = self._clock()
@@ -54,12 +70,12 @@ class ConsentChecker:
         if hit and now - hit[0] < self._ttl:
             return hit[1]
 
-        key = self._api_key()
-        if not key:
-            logger.warning("Consentimiento no verificable: sin clave interna; se asume sin consentimiento")
+        token, key = await self._resolve_credentials()
+        if not token and not key:
+            logger.warning("Consentimiento no verificable: sin credenciales internas; se asume sin consentimiento")
             return frozenset()
         url = profile_url(self._base_url(), "consent_status", user_ref=quote(user_ref, safe=""))
-        res = await self._client.get_json(url, api_key=key, default={})
+        res = await self._client.get_json(url, token=token, api_key=key, default={})
         if not res.ok:
             logger.warning("Consentimiento no verificable (status=%s); se asume sin consentimiento", res.status_code)
             return frozenset()

@@ -37,10 +37,21 @@ def test_ready_reports_503_when_the_database_fails(client, monkeypatch):
 def test_production_requires_internal_api_keys(monkeypatch):
     from app.core.config import Settings
 
+    for key in ("KRONIAM_SERVER_URL", "KRONIAM_API_CLIENT_ID", "KRONIAM_API_CLIENT_SECRET"):
+        monkeypatch.delenv(key, raising=False)
     base = dict(POSTGRES_USER="u", POSTGRES_PASSWORD="p", POSTGRES_DB="d", POSTGRES_HOST="h")
     with pytest.raises(ValidationError, match="INTERNAL_API_KEYS"):
         Settings(_env_file=None, APP_ENV="production", INTERNAL_API_KEYS="", **base)
     assert Settings(_env_file=None, APP_ENV="production", INTERNAL_API_KEYS="profile:x", **base).is_production
+    assert Settings(
+        _env_file=None,
+        APP_ENV="production",
+        INTERNAL_API_KEYS="",
+        KRONIAM_SERVER_URL="https://id.kronlearn.local",
+        KRONIAM_API_CLIENT_ID="api",
+        KRONIAM_API_CLIENT_SECRET="api-sec",
+        **base,
+    ).is_production
     assert not Settings(_env_file=None, APP_ENV="dev", INTERNAL_API_KEYS="", **base).is_production
 
 

@@ -104,7 +104,7 @@ $appEnvText = ($prepOutput -join "`n") + "`n"
 [IO.File]::WriteAllText((Join-Path $root "kroniam\app.env"), $appEnvText, (New-Object Text.UTF8Encoding $false))
 
 foreach ($line in $prepOutput) {
-    if ($line -match '^(KRONIAM_(?:ISSUER|SERVER_URL|FRONTEND_CLIENT_ID|API_CLIENT_ID|API_CLIENT_SECRET))=(.*)$') {
+    if ($line -match '^(KRONIAM_(?:ISSUER|SERVER_URL|FRONTEND_CLIENT_ID|API_CLIENT_ID|API_CLIENT_SECRET|SVC_[A-Z_]+_CLIENT_(?:ID|SECRET)))=(.*)$') {
         Set-EnvValue $lines $Matches[1] $Matches[2]
     }
 }

@@ -61,3 +61,40 @@ def test_each_issuer_only_sends_its_types(send, key, notif_type, expected):
     assert r.status_code == expected, r.text
     if expected == 403:
         assert r.json()["error_code"] == "forbidden"
+
+
+def test_kroniam_service_account_identifies_issuer_and_enforces_allowed_types(client, kroniam_mock, sessions):
+    from app.models.notification import Notification
+
+    svc_levels = kroniam_mock.issue_service_token("levels")
+    headers = kroniam_mock.bearer_headers(svc_levels)
+    ok = client.post(
+        "/api/v1/notifications/send",
+        json={
+            "user_ref": "u-svc",
+            "type": "certificate_review_requested",
+            "payload": {"message": "Nueva solicitud"},
+            "idempotency_key": "svc-notif-1",
+        },
+        headers=headers,
+    )
+    assert ok.status_code == 201, ok.text
+    with sessions() as db:
+        row = db.query(Notification).filter_by(user_ref="u-svc").one()
+        assert row.issuer == "levels"
+
+    forbidden = client.post(
+        "/api/v1/notifications/send",
+        json={"user_ref": "u-svc", "type": "badge_awarded", "payload": {"message": "No permitido"}},
+        headers=headers,
+    )
+    assert forbidden.status_code == 403
+
+    # Un token humano con rol service.levels no puede hacerse pasar por servicio en rutas internas.
+    human_spoof = kroniam_mock.issue_token("human-1", roles=["service.levels"])
+    spoof = client.post(
+        "/api/v1/notifications/send",
+        json={"user_ref": "u-svc", "type": "certificate_review_requested", "payload": {"message": "Spoof"}},
+        headers=kroniam_mock.bearer_headers(human_spoof),
+    )
+    assert spoof.status_code == 401

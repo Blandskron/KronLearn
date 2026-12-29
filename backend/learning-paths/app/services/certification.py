@@ -6,7 +6,7 @@ from kronlearn_shared.contracts import CertificateCreateContract
 
 from app.core.config import get_settings
 from app.models.level import Course
-from app.services.common import http_client, internal_api_key
+from app.services.common import http_client, internal_auth
 
 logger = logging.getLogger(__name__)
 
@@ -31,11 +31,12 @@ async def issue_certificate(
         evaluation_score=score,
         idempotency_key=f"course:{course.id}:user:{user_ref}",
     )
+    svc_token, api_key = await internal_auth(settings)
     res = await http_client.post_json(
         f"{settings.CERTIFICATES_URL.rstrip('/')}/certificates/",
         payload=payload.model_dump(mode="json", exclude_none=True),
-        token=token,
-        api_key=internal_api_key(settings),
+        token=svc_token or token,
+        api_key=api_key,
         default={},
         retries=2,
     )

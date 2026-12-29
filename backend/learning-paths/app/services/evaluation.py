@@ -32,7 +32,7 @@ from app.services.common import (
     SOURCE_CATALOG,
     course_source,
     http_client,
-    internal_api_key,
+    internal_auth,
     non_certifiable_reason,
     problem,
 )
@@ -85,9 +85,12 @@ class LevelEvaluationService:
         settings = get_settings()
         if points == 0:
             return
-        api_key = internal_api_key(settings)
-        if not api_key:
-            logger.warning("Puntos omitidos (%s): sin INTERNAL_API_KEYS configurada", idempotency_key)
+        svc_token, api_key = await internal_auth(settings)
+        if not svc_token and not api_key:
+            logger.warning(
+                "Puntos omitidos (%s): sin INTERNAL_API_KEYS ni cuenta de servicio KronIAM configurada",
+                idempotency_key,
+            )
             return
         award = PointsAwardContract(
             user_ref=user_ref,
@@ -100,6 +103,7 @@ class LevelEvaluationService:
         res = await http_client.post_json(
             gamification_url(settings.GAMIFICATION_URL, "award"),
             payload=award.model_dump(mode="json"),
+            token=svc_token,
             api_key=api_key,
             default={},
             retries=2,
