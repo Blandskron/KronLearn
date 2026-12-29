@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from app.core.config import get_settings
 from app.models.level import CertificateReview
-from app.services.common import http_client, internal_api_key
+from app.services.common import http_client, internal_auth
 
 logger = logging.getLogger(__name__)
 
@@ -81,16 +81,16 @@ def review_decided(review: CertificateReview, *, course_title: str) -> dict[str,
 async def notify(notification: dict[str, Any]) -> None:
     """Valida contra el contrato y envía. Nunca lanza: un aviso perdido no deshace la revisión."""
     settings = get_settings()
-    api_key = internal_api_key(settings)
-    if not api_key:
-        logger.warning("Aviso '%s' omitido: sin INTERNAL_API_KEYS", notification.get("type"))
+    svc_token, api_key = await internal_auth(settings)
+    if not svc_token and not api_key:
+        logger.warning("Aviso '%s' omitido: sin credenciales internas", notification.get("type"))
         return
     try:
         contract = NotificationSendContract.model_validate(notification)
     except ValidationError as exc:
         logger.error("Aviso '%s' fuera de contrato, no enviado: %s", notification.get("type"), exc.errors(include_input=False))
         return
-    await send_notification(http_client, settings.NOTIFICATIONS_URL, contract, api_key=api_key)
+    await send_notification(http_client, settings.NOTIFICATIONS_URL, contract, token=svc_token, api_key=api_key)
 
 
 async def deliver(notification: dict[str, Any], background: BackgroundTasks | None) -> None:

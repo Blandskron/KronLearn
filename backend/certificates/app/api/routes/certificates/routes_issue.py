@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
-from kronlearn_shared.security import APIKeyValidator
+from fastapi.security import HTTPAuthorizationCredentials
+from kronlearn_shared.security import verify_internal_caller
+from kronlearn_shared.security.kroniam import _bearer_scheme
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user, require_admin_user, require_issuer_or_internal
@@ -74,11 +76,24 @@ def get_my_certificates(
 @router.post("/internal/erasure/{user_ref}")
 def erase_user_certificates_route(
     user_ref: str,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
     db: Session = Depends(get_db),
 ):
-    """Endpoint interno (X-API-KEY) para anonimizar PII en certificados conforme a GDPR Art. 17."""
+    """Endpoint interno (cuenta de servicio KronIAM o X-API-KEY) para anonimizar PII en certificados (GDPR Art. 17)."""
     settings = get_settings()
-    validator = APIKeyValidator([k.strip() for k in settings.INTERNAL_API_KEYS.split(",") if k.strip()])
-    validator.verify(x_api_key)
+    verify_internal_caller(
+        x_api_key=x_api_key,
+        credentials=credentials,
+        valid_keys=settings.INTERNAL_API_KEYS,
+        kroniam_config={
+            "server_url": settings.KRONIAM_SERVER_URL,
+            "client_id": settings.KRONIAM_API_CLIENT_ID,
+            "client_secret": settings.KRONIAM_API_CLIENT_SECRET,
+            "resource": settings.KRONIAM_RESOURCE,
+            "issuer": settings.KRONIAM_ISSUER or None,
+            "allowed_organizations": settings.KRONIAM_ALLOWED_ORGANIZATIONS,
+            "admin_subs": settings.KRONIAM_ADMIN_SUBS,
+        },
+    )
     return erase_user_certificates_service(db, user_ref=user_ref)

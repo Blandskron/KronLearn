@@ -744,3 +744,20 @@ def test_ops_regenerates_backup_questions_without_touching_attempted_levels(tmp_
         again = client.post(regen, headers={"X-API-KEY": "ops:ops-secret"}).json()
         assert again["levels_regenerated"] == 0 and again["levels_kept_attempted"] == 1
         assert "kronlearn_learning_paths_question_regenerations_total" in client.get("/metrics").text
+
+
+def test_internal_ops_endpoint_accepts_kroniam_service_ops_and_rejects_others(tmp_path, monkeypatch):
+    app, human_token = _build_test_app(tmp_path, monkeypatch)
+    assert _ACTIVE_KRONIAM is not None
+    ops_token = _ACTIVE_KRONIAM.issue_service_token("ops")
+    levels_token = _ACTIVE_KRONIAM.issue_service_token("levels")
+    human_spoof = _ACTIVE_KRONIAM.issue_token("human-ops", roles=["service.ops"])
+
+    with TestClient(app) as client:
+        url = "/api/v1/levels/internal/sync/retry"
+        assert client.post(url, headers={"Authorization": f"Bearer {ops_token}"}).status_code == 200
+        assert client.post(url, headers={"Authorization": f"Bearer {levels_token}"}).status_code == 403
+        assert client.post(url, headers={"Authorization": f"Bearer {human_token}"}).status_code == 401
+        assert client.post(url, headers={"Authorization": f"Bearer {human_spoof}"}).status_code == 401
+        # Un token de servicio no puede llamar a rutas de estudiante.
+        assert client.get("/api/v1/levels/me", headers={"Authorization": f"Bearer {ops_token}"}).status_code == 401

@@ -6,7 +6,7 @@
 - `AGENTS.md`: reglas, protocolo de trabajo, procedimientos al modificar el módulo y **criterios de aceptación** con sus comandos.
 - `docs/TECHNICAL.md`: endpoints, contratos, modelos de datos e integraciones.
 
-Documentos transversales únicos en la raíz: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA_SCHEMA.md`](DATA_SCHEMA.md) (inventario de tablas), [`RUNBOOK.md`](RUNBOOK.md) (operación y migraciones), [`PRIVACY.md`](PRIVACY.md) (privacidad y cumplimiento), [`SECURITY.md`](SECURITY.md), [`ROADMAP.md`](ROADMAP.md) y [`CHANGELOG.md`](CHANGELOG.md).
+Documentos transversales únicos en la raíz (1 archivo por tema): [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DATA_SCHEMA.md`](DATA_SCHEMA.md) (inventario de las 46 tablas), [`RUNBOOK.md`](RUNBOOK.md) (operación y migraciones), [`PRIVACY.md`](PRIVACY.md) (privacidad y cumplimiento), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) (contribución, código de conducta y gobernanza), [`ROADMAP.md`](ROADMAP.md) y [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Reglas Globales
 1. Antes de editar un módulo, lee su `AGENTS.md` y su `docs/TECHNICAL.md`.

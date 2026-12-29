@@ -12,7 +12,7 @@ from typing import Any
 
 from kronlearn_shared.contracts import NotificationSendContract
 from kronlearn_shared.http import InternalServiceClient, send_notification
-from kronlearn_shared.security import resolve_internal_api_key
+from kronlearn_shared.security import aresolve_internal_auth
 from pydantic import ValidationError
 
 from app.core.config import get_settings
@@ -80,9 +80,9 @@ class Notifier:
     @classmethod
     async def send_all(cls, notifications: list[PendingNotification]) -> None:
         settings = get_settings()
-        api_key = resolve_internal_api_key(settings.internal_api_keys, SERVICE_NAME)
-        if not api_key:
-            logger.warning("Notificaciones omitidas (%d): sin INTERNAL_API_KEYS configurada", len(notifications))
+        svc_token, api_key = await aresolve_internal_auth(settings.internal_api_keys, SERVICE_NAME)
+        if not svc_token and not api_key:
+            logger.warning("Notificaciones omitidas (%d): sin credenciales internas configuradas", len(notifications))
             return
         for item in notifications:
             # send_notification reintenta errores transitorios: la idempotency_key evita duplicados.
@@ -91,4 +91,6 @@ class Notifier:
             except ValidationError as exc:
                 logger.error("Notificación %s fuera de contrato, no enviada: %s", item.type, exc.errors(include_input=False))
                 continue
-            await send_notification(cls._client(), settings.NOTIFICATIONS_URL, contract, api_key=api_key)
+            await send_notification(
+                cls._client(), settings.NOTIFICATIONS_URL, contract, token=svc_token, api_key=api_key
+            )

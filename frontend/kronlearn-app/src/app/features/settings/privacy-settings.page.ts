@@ -342,7 +342,7 @@ export class SettingsPrivacyPage implements OnInit {
     try {
       await this.privacyApi.eraseMyAccount();
       this.statusMessage.set(
-        'Datos de KronLearn eliminados conforme a ARCO/ARCOP. Cerrando sesión en KronIAM (tus credenciales pueden eliminarse desde la consola de KronIAM).'
+        'Datos de KronLearn eliminados conforme a ARCO/ARCOP. Cerrando sesión.'
       );
       this.profileStore.clear();
       await firstValueFrom(this.authService.logout());

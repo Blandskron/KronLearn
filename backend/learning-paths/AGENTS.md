@@ -7,14 +7,14 @@ Cursos del estudiante y su progreso: materializa los `CourseBlueprint` de curric
 - **Desbloqueo por curso**: el nivel 1 de cada curso empieza disponible; el bloqueo se calcula curso por curso, nunca entre cursos.
 - **Clave solo en servidor**: nunca aceptar `correct_option` del cliente ni exponerla en `GET /levels/{id}/questions`; la corrección revela acierto y explicación, no la letra.
 - **Lecturas sin escritura**: `GET /levels/me` y `/levels/me/summary` solo consultan.
-- **Identidad de servicio**: las llamadas salientes firman con `levels:` de `INTERNAL_API_KEYS`; las rutas internas usan `require_service(...)` (los tokens `IA_*` ya no se aceptan).
+- **Identidad de servicio**: las llamadas salientes autentican con `svc-levels` (`client_credentials`, rol `service.levels`) o el respaldo `levels:` de `INTERNAL_API_KEYS`; las rutas internas usan `require_service(...)` (`verify_internal_caller`; los tokens `IA_*` ya no se aceptan).
 - **Catálogo**: lo publicado es inmutable; editar no altera las copias ni los intentos de los inscritos. El certificado de un curso de catálogo se emite solo tras la revisión del instructor.
 - **Avisos**: la revisión de certificados avisa al autor y al estudiante con `app/services/notifier.py` (contrato compartido, `idempotency_key`, después de responder). Un aviso nunca condiciona ni revierte la operación.
 - **Esquema**: las tablas se crean solo desde `db/` (Alembic); `app/models` es un espejo.
 
 ## Protocolo de Trabajo
 1. Consultar `docs/TECHNICAL.md`.
-2. Validar con `PYTHONPATH=backend/learning-paths python -m pytest backend/learning-paths/tests -v`.
+2. Validar con `PYTHONPATH="backend/learning-paths;backend/shared;db" python -m pytest backend/learning-paths/tests -v`.
 
 ## Al modificar el módulo
 1. Toda ruta nueva hacia otro servicio se registra en `kronlearn-shared` (`*_ENDPOINTS`) con su contrato y prueba de proveedor.

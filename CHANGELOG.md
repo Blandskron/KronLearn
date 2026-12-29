@@ -1,5 +1,45 @@
 # Registro de Cambios (`CHANGELOG.md`)
 
+## [Sin publicar] — Cuentas de servicio/agente en KronIAM `1.1.0` (`client_credentials` + `subject_type`) y consolidación final de documentación `.md`
+> Verificado: registro en vivo de las 11 cuentas de servicio `svc-*` contra `blandskron/kroniam:1.1.0` (`kroniam register-application /kit/app.toml`), Ruff (`backend db tests`), Bandit (`-c pyproject.toml`), `db/tests` (`14/14`), `backend/shared/tests` (`106/106`), `tests/e2e_http/test_kroniam_stub.py` (`2/2`), las suites pytest de los 10 microservicios FastAPI en verde, 50 archivos `.md` canónicos (1 por tema en la raíz + 3 por módulo) e higiene de ramas (`main` / `develop`) con `npm run quality` (`kronforge validate` en `PASS` `0/0` + `kronforge score`).
+
+### Cuentas de Servicio y Agente en KronIAM `1.1.0` (`backend/shared` `0.16.0` + 10 servicios + `kroniam/`)
+- **`kronlearn-shared` `0.16.0`**:
+  - `ServiceTokenProvider` obtiene y cachea en memoria tokens opacos OAuth 2.0 `client_credentials` (`resource=<KRONIAM_RESOURCE>`, margen de seguridad de 30 s sobre `expires_in`) contra `/oauth/token` de KronIAM; `AuthUser.is_machine_subject` y `extract_service_identity()` validan `subject_type in {"service", "agent"}` y exigen exactamente un rol `service.<nombre>`.
+  - `verify_internal_caller`, `create_internal_service_dependency`, `resolve_internal_auth` / `aresolve_internal_auth` y `create_internal_or_admin_dependency` unifican la autenticación inter-servicio: priorizan `Authorization: Bearer` de cuenta de servicio KronIAM con exclusión mutua estricta respecto de tokens humanos (`401` si un token humano intenta usar rutas internas o si un token de servicio intenta usar rutas humanas) y mantienen respaldo compatible a `X-API-KEY` (`INTERNAL_API_KEYS`).
+  - `create_internal_privacy_router`, `ConsentChecker` y `send_notification` adoptan automáticamente tokens de cuenta de servicio KronIAM con respaldo a `X-API-KEY`; `KronIAMMock` y `tests/e2e_http/kroniam_stub.py` incorporan `POST /oauth/token` (`grant_type=client_credentials`), `register_service_client()` e `issue_service_token()`.
+- **10 microservicios FastAPI y despliegue (`kroniam/app.toml`, `deploy/docker-compose.yml`, `scripts/up.ps1`)**:
+  - `kroniam/app.toml` declara los 11 roles `service.{profile,gamification,levels,activities,notifications,evaluation,curriculum,certificates,coaching,challenges,ops}` y los 11 clientes `svc-*` (`kind = "service"`).
+  - `deploy/docker-compose.yml` inyecta a cada contenedor únicamente su propio par `KRONIAM_SERVICE_CLIENT_ID`/`SECRET` (principio de mínimo privilegio), `scripts/up.ps1` sincroniza `KRONIAM_SVC_*` en `.env` y los validadores de `APP_ENV=prod` en `gamification`, `notifications` y `learner-profile` permiten operar exclusivamente con credenciales de servicio KronIAM sin `INTERNAL_API_KEYS`.
+
+### Depuración, Fusión y Actualización Integral de Archivos `.md` (50 archivos canónicos)
+- **Eliminación y fusión en la raíz (10 documentos únicos, 1 por tema)**: fusionado `CODE_OF_CONDUCT.md` dentro de [`CONTRIBUTING.md`](CONTRIBUTING.md) y eliminados `CODE_OF_CONDUCT.md`, `CLAUDE.md` y `GEMINI.md` (conservando [`AGENTS.md`](AGENTS.md) como fuente única en la raíz y `.github/copilot-instructions.md` en `.github/`).
+- **Sincronización de [`DATA_SCHEMA.md`](DATA_SCHEMA.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`SECURITY.md`](SECURITY.md), [`PRIVACY.md`](PRIVACY.md), [`RUNBOOK.md`](RUNBOOK.md), [`ROADMAP.md`](ROADMAP.md) y los 13 módulos (`39` archivos)**: completado el inventario exacto de las 46 tablas en `DATA_SCHEMA.md` (`user_flashcard_progress`, `certificate_credentials`, `certificate_audit_events`), documentado el flujo `first_party` y las cuentas `svc-*` en los 13 módulos, y depurada la tarea completada en `ROADMAP.md` (restan 6 tareas hacia `v1.0.0`).
+
+## [Sin publicar] — Validación operativa local en vivo contra KronIAM `1.1.0`, marca propia (`first_party`) y registro abierto
+> Verificado en vivo sobre el stack Docker local completo levantado con `npm run up` (`postgres`, `db-migrate` en `0`, `mailpit`, `blandskron/kroniam:1.1.0`, 10 microservicios FastAPI y `frontend` sanos), navegador real sobre `http://localhost:4200`, `http://localhost:8080` y `http://localhost:8025`, logs de contenedores (0 errores `5xx` / `Traceback`), `typecheck`, `eslint --max-warnings=0`, Vitest, `ng build` (Browser + SSR), Playwright `e2e/smoke.spec.ts` (`3/3` sobre el stack Docker) y `npm run quality` (`kronforge validate` + `score`).
+
+### Marca propia (`first_party = true`) y registro abierto (`signup` / `recovery`)
+- **`kroniam/app.toml` + `kroniam/capabilities.toml` + `kroniam/preparar.sh`**: activado `first_party = true` (ADR-25 de KronIAM: oculta marca/pie de KronIAM y omite la pantalla de permiso OAuth `"Permitir"` y el paso intermedio al cerrar sesión) y habilitadas de forma declarativa las capacidades `email`, `signup` (expone `prompt=create`) y `recovery`.
+- **`deploy/docker-compose.yml`, `scripts/up.ps1`, `.env.example` y [`RUNBOOK.md`](RUNBOOK.md)**: añadido `mailpit` (`ghcr.io/axllent/mailpit:latest`, bandeja web local en `http://localhost:8025`, remitente `KronLearn <hola@kronlearn.local>`) para probar registro abierto y recuperación por correo en local sin servidor SMTP externo.
+- **Frontend (`frontend/kronlearn-app`)**: eliminadas todas las menciones visibles a KronIAM, OpenID Connect y PKCE en `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/callback` y `/settings/privacy`; `/login` y `/register` inician el acceso/registro automáticamente en 1 clic desde la landing (sin pantalla intermedia ni bucles gracias a `?reason=expired` / `?manual=1`), el cierre de sesión retorna a la landing (`/`) y se añaden `login.page.spec.ts`, `register.page.spec.ts` y `e2e/smoke.spec.ts` actualizado.
+- **Prueba en vivo de registro abierto**: verificado de extremo a extremo desde `Crear cuenta gratis` (`prompt=create`) → `Crear una cuenta · KronLearn` → correo desde `KronLearn <hola@kronlearn.local>` en Mailpit → activación de cuenta y acceso a KronLearn con APIs en `200 OK` y sin marca KronIAM visible.
+
+### Validación End-to-End de Identidad y Seguridad (KronIAM `1.1.0`)
+- **Arranque local y propietario**: levantado el stack con `npm run up`, completada la contraseña del propietario (`admin@kronlearn.local`) mediante enlace de un solo uso (`kroniam recover owner`) y verificado el registro de la aplicación `kronlearn` (clientes `frontend` PKCE y `api` de introspección RFC 7662) en `Organización principal`.
+- **Login OIDC + PKCE `S256` y `/auth/callback`**: validados redirección a `/oauth/authorize`, consentimiento, retorno a `/auth/callback` con validación de `state`, `iss` (RFC 9207) y `nonce`, canje en `POST /oauth/token` (`200 OK`) e introspección real `POST /oauth/introspect` desde los microservicios (`notifications`, `gamification`, `profile`, `levels`, `activities` en `200 OK`, sin errores CORS/CSP).
+- **Recarga completa F5 (`prompt=none`)**: validada la restauración silenciosa tras recargar la página (sin solicitar credenciales y conservando sesiones en memoria) con intercambio de código en `/auth/callback` y llamadas posteriores a `/api/*` en `200 OK`.
+- **Roles de aplicación (`admin`, `instructor`, `user`)**:
+  - Sin rol concedido en KronLearn, `/admin` redirige a `/forbidden` (`403`).
+  - Con rol `Administrador` (`admin`), cargan `/admin` (política IA y cola de apelaciones `200 OK`) y `/autoria` (`200 OK`).
+  - Con rol `Instructor` (`instructor`), carga `/autoria` (`/api/levels/api/v1/levels/catalog/authoring` → `200 OK`) y `/admin` redirige a `/forbidden`.
+  - Con rol `Estudiante` (`user`), cargan `/cursos/catalogo` y `/api/levels/me` (`200 OK`), mientras `/autoria` y `/admin` redirigen a `/forbidden`.
+- **Cierre de sesión (`end_session_endpoint`)**: cierre desde KronLearn vía `/oauth/logout` con `id_token_hint` y `post_logout_redirect_uri`, retorno a `/login`, bloqueo de restauración silenciosa al entrar en `/dashboard` y solicitud obligatoria de credenciales al reintentar el acceso SSO.
+- **Revocación y suspensión inmediata**:
+  - Al retirar el permiso de KronLearn desde `/account/` en KronIAM, la siguiente navegación SPA en la pestaña ya autenticada (`/challenges/me`) recibió `401 Unauthorized` inmediato desde el backend (introspección RFC 7662), falló la renovación (`POST /oauth/token` → `400`) y `errorInterceptor` redirigió automáticamente a `/login`.
+  - Al suspender la cuenta desde la consola administrativa de KronIAM (`Estado: Suspendido`, trazado en `/console/audit/`), los intentos de reingreso OIDC fueron bloqueados de inmediato.
+- **[`ROADMAP.md`](ROADMAP.md)**: cerrada la etapa de validación operativa local de KronIAM (restan 7 tareas hacia `v1.0.0`).
+
 ## [Sin publicar] — Cierre de etapa: higiene de ramas (`main`/`develop`), auditoría Markdown y `ROADMAP.md` único
 > Verificado: solo permanecen las ramas `main` y `develop` (local y remoto), 53 archivos `.md` canónicos sin duplicados, `npx --yes kronforge validate .` (`PASS`, `0` errores, `0` advertencias) y `npx --yes kronforge score .`.
 

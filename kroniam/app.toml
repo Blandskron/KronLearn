@@ -2,6 +2,8 @@
 # Tras cambiarlo, ejecuta otra vez kroniam.sh o kroniam.ps1.
 code = "kronlearn"
 name = "KronLearn"
+# Aplicación propia (ADR-25): oculta la marca de KronIAM y omite la pantalla de consentimiento.
+first_party = true
 # Identificador de la API de KronLearn: audiencia de los tokens emitidos para los microservicios.
 resource = "http://localhost:4200"
 
@@ -18,6 +20,51 @@ name = "Instructor"
 code = "user"
 name = "Estudiante"
 
+# Roles de identidad interna para cuentas de servicio/agente (ADR-27, client_credentials).
+[[roles]]
+code = "service.profile"
+name = "Servicio learner-profile"
+
+[[roles]]
+code = "service.gamification"
+name = "Servicio gamification"
+
+[[roles]]
+code = "service.levels"
+name = "Servicio learning-paths"
+
+[[roles]]
+code = "service.activities"
+name = "Servicio activities"
+
+[[roles]]
+code = "service.notifications"
+name = "Servicio notifications"
+
+[[roles]]
+code = "service.evaluation"
+name = "Servicio evaluation"
+
+[[roles]]
+code = "service.curriculum"
+name = "Servicio curriculum"
+
+[[roles]]
+code = "service.certificates"
+name = "Servicio certificates"
+
+[[roles]]
+code = "service.coaching"
+name = "Servicio coaching"
+
+[[roles]]
+code = "service.challenges"
+name = "Servicio challenges"
+
+[[roles]]
+code = "service.ops"
+name = "Operación (ops)"
+
 # Cliente SPA (Angular) con código de autorización y PKCE S256 (sin secreto).
 [[clients]]
 name = "frontend"
@@ -30,3 +77,70 @@ post_logout_redirect_uris = ["http://localhost:4200/", "http://localhost:4200/lo
 name = "api"
 kind = "api"
 secret_file = "/data/api.secret"
+
+# Cuentas de servicio (client_credentials + subject_type="service") con mínimo privilegio por servicio.
+[[clients]]
+name = "svc-profile"
+kind = "service"
+roles = ["service.profile"]
+secret_file = "/data/svc-profile.secret"
+
+[[clients]]
+name = "svc-gamification"
+kind = "service"
+roles = ["service.gamification"]
+secret_file = "/data/svc-gamification.secret"
+
+[[clients]]
+name = "svc-levels"
+kind = "service"
+roles = ["service.levels"]
+secret_file = "/data/svc-levels.secret"
+
+[[clients]]
+name = "svc-activities"
+kind = "service"
+roles = ["service.activities"]
+secret_file = "/data/svc-activities.secret"
+
+[[clients]]
+name = "svc-notifications"
+kind = "service"
+roles = ["service.notifications"]
+secret_file = "/data/svc-notifications.secret"
+
+[[clients]]
+name = "svc-evaluation"
+kind = "service"
+roles = ["service.evaluation"]
+secret_file = "/data/svc-evaluation.secret"
+
+[[clients]]
+name = "svc-curriculum"
+kind = "service"
+roles = ["service.curriculum"]
+secret_file = "/data/svc-curriculum.secret"
+
+[[clients]]
+name = "svc-certificates"
+kind = "service"
+roles = ["service.certificates"]
+secret_file = "/data/svc-certificates.secret"
+
+[[clients]]
+name = "svc-coaching"
+kind = "service"
+roles = ["service.coaching"]
+secret_file = "/data/svc-coaching.secret"
+
+[[clients]]
+name = "svc-challenges"
+kind = "service"
+roles = ["service.challenges"]
+secret_file = "/data/svc-challenges.secret"
+
+[[clients]]
+name = "svc-ops"
+kind = "service"
+roles = ["service.ops"]
+secret_file = "/data/svc-ops.secret"

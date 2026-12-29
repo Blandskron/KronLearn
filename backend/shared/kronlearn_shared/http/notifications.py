@@ -16,10 +16,12 @@ async def send_notification(
     base_url: str,
     notification: NotificationSendContract,
     *,
-    api_key: str,
+    api_key: str | None = None,
+    token: str | None = None,
 ) -> ServiceResult[dict[str, Any]]:
     """Envía un aviso validado por el contrato. Nunca lanza: devuelve ``ServiceResult``.
 
+    Acepta cuenta de servicio KronIAM (``token``) y/o clave interna heredada (``api_key``).
     Con ``idempotency_key`` reintenta errores transitorios (el receptor devuelve el aviso existente si
     el envío se repite); sin ella no reintenta, porque un reintento podría duplicar el aviso. Un fallo
     queda en el log con el tipo de aviso (nunca el ``user_ref``) y no debe revertir la operación de
@@ -28,6 +30,7 @@ async def send_notification(
     result = await client.post_json(
         notifications_url(base_url, "send"),
         notification.model_dump(mode="json"),
+        token=token,
         api_key=api_key,
         default={},
         retries=NOTIFICATION_RETRIES if notification.idempotency_key else 0,

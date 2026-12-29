@@ -93,9 +93,9 @@ if ($isNewEnv -or $filled.Count -gt 0) {
 }
 
 # --- 3. Arrancar y registrar aplicación en KronIAM ---------------------------
-Write-Step "Arrancando KronIAM (blandskron/kroniam:1.1.0) y registrando KronLearn"
-docker @compose up -d --wait kroniam
-if ($LASTEXITCODE -ne 0) { Stop-WithError "No se pudo arrancar KronIAM." }
+Write-Step "Arrancando Mailpit y KronIAM (blandskron/kroniam:1.1.0) y registrando KronLearn"
+docker @compose up -d --wait mailpit kroniam
+if ($LASTEXITCODE -ne 0) { Stop-WithError "No se pudo arrancar Mailpit o KronIAM." }
 
 $prepOutput = docker @compose exec -T kroniam sh /kit/preparar.sh $AdminEmail
 if ($LASTEXITCODE -ne 0) { Stop-WithError "Falló el registro de KronLearn en KronIAM." }
@@ -104,7 +104,7 @@ $appEnvText = ($prepOutput -join "`n") + "`n"
 [IO.File]::WriteAllText((Join-Path $root "kroniam\app.env"), $appEnvText, (New-Object Text.UTF8Encoding $false))
 
 foreach ($line in $prepOutput) {
-    if ($line -match '^(KRONIAM_(?:ISSUER|SERVER_URL|FRONTEND_CLIENT_ID|API_CLIENT_ID|API_CLIENT_SECRET))=(.*)$') {
+    if ($line -match '^(KRONIAM_(?:ISSUER|SERVER_URL|FRONTEND_CLIENT_ID|API_CLIENT_ID|API_CLIENT_SECRET|SVC_[A-Z_]+_CLIENT_(?:ID|SECRET)))=(.*)$') {
         Set-EnvValue $lines $Matches[1] $Matches[2]
     }
 }
@@ -160,8 +160,9 @@ foreach ($url in "http://localhost:4200/", "http://localhost:8080/health/ready")
 
 Write-Host ""
 Write-Host "=== KronLearn está listo ===" -ForegroundColor Green
-Write-Host "  Aplicación:       http://localhost:4200"
-Write-Host "  Consola KronIAM:  http://localhost:8080"
-Write-Host "  Logs:             npm run logs"
-Write-Host "  Detener:          npm run down"
+Write-Host "  Aplicación:          http://localhost:4200"
+Write-Host "  Bandeja correo dev:  http://localhost:8025"
+Write-Host "  Consola KronIAM:     http://localhost:8080"
+Write-Host "  Logs:                npm run logs"
+Write-Host "  Detener:             npm run down"
 Write-Host "  (Si fue el primer arranque de KronIAM, revisa el enlace de contraseña mostrado arriba.)"

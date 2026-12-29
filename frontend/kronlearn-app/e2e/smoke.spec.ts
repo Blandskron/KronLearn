@@ -13,8 +13,13 @@ test.describe('KronLearn Smoke E2E', () => {
     await expect(page).toHaveURL(/\/(login|forbidden)/);
   });
 
-  test('pantalla de login carga correctamente con botón de KronIAM', async ({ page }) => {
-    await page.goto('/login');
-    await expect(page.getByRole('button', { name: /Entrar con KronIAM/i })).toBeVisible();
+  test('pantallas de acceso manual (/login y /register) muestran marca KronLearn sin exponer el proveedor interno', async ({ page }) => {
+    await page.goto('/login?manual=1');
+    await expect(page.getByRole('button', { name: /Iniciar sesión/i })).toBeVisible();
+    await expect(page.getByText(/KronIAM/i)).toHaveCount(0);
+
+    await page.goto('/register?manual=1');
+    await expect(page.getByRole('button', { name: /Crear cuenta/i })).toBeVisible();
+    await expect(page.getByText(/KronIAM/i)).toHaveCount(0);
   });
 });

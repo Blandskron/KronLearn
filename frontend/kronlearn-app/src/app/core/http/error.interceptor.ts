@@ -62,7 +62,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             StorageUtil.clearSession();
             StorageUtil.clearLocal();
             if (!isPublicRoute(router.url)) {
-              router.navigateByUrl('/login');
+              router.navigateByUrl('/login?reason=expired');
             }
             return throwError(() => refreshErr);
           })

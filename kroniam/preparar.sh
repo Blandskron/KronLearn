@@ -26,6 +26,10 @@ fi
 kroniam register-application /kit/app.toml > "$trabajo/registro"
 grep -v '^Issuer: ' "$trabajo/registro" >&2
 
+if [ -n "${KRONIAM_SMTP_HOST:-}" ] && [ -f /kit/capabilities.toml ]; then
+  kroniam config apply /kit/capabilities.toml >&2
+fi
+
 echo "# Lo escribe kroniam.sh o kroniam.ps1. Lleva secretos: no lo subas a Git."
 echo "KRONIAM_ISSUER=$KRONIAM_PUBLIC_URL"
 echo "KRONIAM_SERVER_URL=$KRONIAM_INTERNAL_URL"

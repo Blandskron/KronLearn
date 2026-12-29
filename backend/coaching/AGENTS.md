@@ -10,7 +10,7 @@ Mantiene el contexto conversacional y emocional del estudiante, genera acompaña
 
 ## Protocolo de Trabajo
 1. Consultar `docs/TECHNICAL.md`.
-2. Validar con `PYTHONPATH=backend/coaching python -m pytest backend/coaching/tests -v`.
+2. Validar con `PYTHONPATH="backend/coaching;backend/shared;db" python -m pytest backend/coaching/tests -v`.
 
 ## Al modificar el módulo
 1. Agrega nuevas reglas éticas en `_BIASED_PHRASES` (`app/schemas/coaching.py`); `apply_bias_guard` las aplicará automáticamente con `re.IGNORECASE`.

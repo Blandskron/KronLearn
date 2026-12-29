@@ -8,10 +8,10 @@ Prefijo canónico `/api/v1/certificates/*` (con alias retrocompatible `/certific
 |---|---|---|---|
 | `GET` | `/`, `/health`, `/ready` | Pública | Observabilidad y readiness de PostgreSQL |
 | `GET` | `/.well-known/jwks.json` | Pública | Clave pública Ed25519 del emisor (RFC 8037) |
-| `POST` | `/api/v1/certificates/` | KronIAM Bearer (`admin`/`issuer`) o `X-API-KEY` | Emite credencial idempotente (`201` creada / `200` replay) con `user_ref` destino y reglas deterministas (`achievement >= 70`, `mastery >= 85`) |
+| `POST` | `/api/v1/certificates/` | KronIAM Bearer (`admin`/`issuer` o `service.*`) o `X-API-KEY` | Emite credencial idempotente (`201` creada / `200` replay) con `user_ref` destino y reglas deterministas (`achievement >= 70`, `mastery >= 85`) |
 | `GET` | `/api/v1/certificates/me` | KronIAM Bearer | Lista paginada (`limit`/`offset`) de `CertificatePublic` del estudiante autenticado |
 | `POST` | `/api/v1/certificates/{code}/revoke` | KronIAM Bearer (`admin`/`issuer`) | Revoca un certificado con trazabilidad pseudonimizada (`409` si ya fue revocado) |
-| `POST` | `/api/v1/certificates/internal/erasure/{user_ref}` | `X-API-KEY` | Anonimiza PII del titular (`status=redacted`, GDPR Art. 17) |
+| `POST` | `/api/v1/certificates/internal/erasure/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` | Anonimiza PII del titular (`status=redacted`, GDPR Art. 17) |
 | `GET` | `/api/v1/certificates/{code}` | Pública (rate-limited) | Verifica validez, revocación, expiración o anonimización |
 | `GET` | `/api/v1/certificates/{code}/html` | Pública (rate-limited) | Renderiza HTML autocontenido con CSS inline y CSP (`?lang=es\|en&theme=light\|dark`) |
 | `GET` | `/api/v1/certificates/{code}/download` | Pública (rate-limited) | Descarga PDF A4 horizontal en memoria sin mutar DB + `X-Credential-SHA256` |

@@ -23,7 +23,13 @@ Los cambios visibles van en [`CHANGELOG.md`](CHANGELOG.md); los de operación, e
 ## Gobernanza
 **KronLearn** es Open Source (MIT), liderado por **Bastián Landskron (`@Blandskron`)** con mantenedores por módulo, siguiendo el marco **KronForge**. Los mantenedores del ecosistema aprueban cambios en `backend/shared`, `db/`, `ARCHITECTURE.md` y políticas de seguridad; los de módulo, la calidad y los criterios de aceptación de su módulo.
 
+## Código de Conducta
+Nos comprometemos a mantener una comunidad abierta, respetuosa e inclusiva para todas las personas colaboradoras, estudiantes e investigadoras, sin distinción de edad, experiencia, género, identidad, origen o creencias:
+- **Comportamiento esperado:** lenguaje respetuoso, constructivo y empático; retroalimentación técnica enfocada en el código y la arquitectura; aprendizaje continuo.
+- **Comportamiento inaceptable:** acoso, insultos, ataques personales, discriminación, publicación de información privada de terceros o explotación deliberada de vulnerabilidades sin divulgación responsable.
+- **Reporte confidencial:** `legal@blandskron.com`.
+
 ## Soporte y contacto
 - Documentación técnica: el `README.md` y `docs/TECHNICAL.md` de cada módulo; despliegue local en `RUNBOOK.md`.
 - Seguridad (sin issues públicos): `security@blandskron.com` — ver [`SECURITY.md`](SECURITY.md).
-- Legal y licenciamiento: `legal@blandskron.com`.
+- Legal, conducta y licenciamiento: `legal@blandskron.com`.

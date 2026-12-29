@@ -20,19 +20,19 @@
 | `GET` | `/api/v1/gamification/badges/me` | KronIAM Bearer | `BadgesContract` (catálogo completo con `unlocked` y `awarded_at`) |
 | `GET` | `/api/v1/gamification/points/me/history?limit&offset` | KronIAM Bearer | `PointsHistoryContract` (sin emisor ni actor) |
 | `POST` | `/api/v1/gamification/points/add` | KronIAM Bearer (`admin`) | `{target_user_ref, points, reason, idempotency_key?}` → `PointsAwardResultContract` |
-| `POST` | `/api/v1/gamification/points/add-internal` | `X-API-KEY` | `PointsAwardContract` → `PointsAwardResultContract` |
+| `POST` | `/api/v1/gamification/points/add-internal` | KronIAM Bearer (`service.*`) o `X-API-KEY` | `PointsAwardContract` → `PointsAwardResultContract` |
 | `GET` | `/api/v1/gamification/ranking?limit&offset` | KronIAM Bearer | `list[LeaderboardEntryContract]` (`handle` seudonimizado, `is_me`; empates comparten `rank`) |
 | `GET` | `/api/v1/gamification/ranking/me` | KronIAM Bearer | `LeaderboardEntryContract` con la posición propia, aunque esté fuera de la página visible |
 | `GET` | `/api/v1/gamification/ranking/admin?limit&offset` | KronIAM Bearer (`admin`) | `[{rank, user_ref, handle, total_points}]` |
 | `GET` | `/api/v1/gamification/streak/me` | KronIAM Bearer (+ `X-Timezone` opcional) | `StreakStatusOut` (`current_streak`, `longest_streak`, `freeze_available`, `timezone`, `last_study_date`, `studied_today`, `at_risk`, `active_dates`) |
 | `PUT` | `/api/v1/gamification/streak/settings` | KronIAM Bearer | `{timezone}` (IANA) → `StreakStatusOut`; `422` si la zona no existe |
-| `POST` | `/api/v1/gamification/streak/events` | `X-API-KEY` | `StudyEventContract` → `StudyEventResultContract` |
+| `POST` | `/api/v1/gamification/streak/events` | KronIAM Bearer (`service.*`) o `X-API-KEY` | `StudyEventContract` → `StudyEventResultContract` |
 | `POST` | `/api/v1/gamification/streak/checkin` | KronIAM Bearer | **Obsoleto**: no suma días; solo guarda `timezone` si llega. Devuelve `StreakStatusOut` |
 | `GET` | `/api/v1/gamification/preferences/me` | KronIAM Bearer | `GamificationPreferencesContract` (`show_in_leaderboard`, `true` por defecto) |
 | `PUT` | `/api/v1/gamification/preferences/me` | KronIAM Bearer | `GamificationPreferencesContract` → la preferencia guardada; invalida la caché del ranking de la réplica |
-| `GET` | `/api/v1/gamification/internal/users/{user_ref}/export` | `X-API-KEY` | `GamificationExportContract` (saldo, preferencias, ledger sin `actor_ref`, insignias, racha, días de estudio, rechazos) |
-| `DELETE` | `/api/v1/gamification/internal/users/{user_ref}` | `X-API-KEY` | `GamificationErasureResultContract` (`deleted` por tabla, `actor_refs_redacted`). Idempotente: un usuario sin datos devuelve ceros |
-| `GET` | `/api/v1/gamification/internal/leaderboard/hidden-handles` | `X-API-KEY` | `HiddenLeaderboardHandlesContract` (`handles` seudonimizados; lo usa la liga semanal de `challenges-service`) |
+| `GET` | `/api/v1/gamification/internal/users/{user_ref}/export` | KronIAM Bearer (`service.*`) o `X-API-KEY` | `GamificationExportContract` (saldo, preferencias, ledger sin `actor_ref`, insignias, racha, días de estudio, rechazos) |
+| `DELETE` | `/api/v1/gamification/internal/users/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` | `GamificationErasureResultContract` (`deleted` por tabla, `actor_refs_redacted`). Idempotente: un usuario sin datos devuelve ceros |
+| `GET` | `/api/v1/gamification/internal/leaderboard/hidden-handles` | KronIAM Bearer (`service.*`) o `X-API-KEY` | `HiddenLeaderboardHandlesContract` (`handles` seudonimizados; lo usa la liga semanal de `challenges-service`) |
 
 Todos los endpoints autenticados del estudiante tienen límite por usuario (ventana deslizante de 60 s, por réplica): lecturas `RATE_LIMIT_READS_PER_MINUTE` (120) y escrituras `RATE_LIMIT_WRITES_PER_MINUTE` (20). Al superarlo responden `429`.
 `nginx` del frontend responde `403` a `points/add-internal`, `internal/` y `streak/events`: solo se llaman entre servicios.
@@ -43,7 +43,7 @@ Todos los endpoints autenticados del estudiante tienen límite por usuario (vent
 - **Ledger**: cada movimiento se inserta en `points_transactions` (delta pedido y aplicado, saldo resultante, `source`, `source_ref`, `reason`, `issuer_service`, `actor_ref`, `idempotency_key`) en la misma transacción que actualiza `user_points`. Invariante: la suma de `delta_applied` por usuario es igual a `total_points`.
 - **Concurrencia**: la fila de `user_points` se bloquea con `SELECT … FOR UPDATE`; no hay actualizaciones perdidas.
 - **Idempotencia persistente**: única por `(issuer_service, user_ref, idempotency_key)`. Un reenvío responde `duplicate: true` y `applied_delta: 0`. Un fallo revierte la transacción completa y no consume la clave. Sin `idempotency_key` se acepta (contrato 1.x) pero se registra una advertencia.
-- **Emisor**: se identifica por el prefijo de la entrada de `INTERNAL_API_KEYS` usada (`levels:…` → `levels`); entradas sin prefijo → `unknown`. Los ajustes administrativos usan `issuer_service = admin` y guardan `actor_ref`.
+- **Emisor**: se identifica por el rol `service.<nombre>` del token `client_credentials` de KronIAM (o por el prefijo `levels:…` de `INTERNAL_API_KEYS`; entradas sin prefijo → `unknown`). Los ajustes administrativos usan `issuer_service = admin` y guardan `actor_ref`.
 - **Saldo**: nunca baja de 0; la respuesta informa `requested_delta` y `applied_delta`. `delta_points` se mantiene como alias obsoleto de `applied_delta`.
 - **Tope diario por emisor**: un servicio no puede sumar más de `POINTS_DAILY_CAP_PER_ISSUER` XP (2000) a un mismo usuario por día UTC. Se cuentan los `delta_applied` positivos del día; el control se hace con la fila del saldo bloqueada, así que no se puede saltar con peticiones concurrentes. Si un movimiento lo supera, no se aplica nada: se guarda el intento en `points_award_rejections` (`reason = daily_cap`), se registra una advertencia y se responde `429` con `Retry-After` hasta la medianoche UTC (el cliente compartido no reintenta esperas de más de 30 s). Los ajustes administrativos y los descuentos no tienen tope. `0` lo desactiva.
 - **Ajuste administrativo**: `reason` (3–255) y `target_user_ref` obligatorios; `|points| ≤ ADMIN_ADJUSTMENT_LIMIT` (5000 por defecto).
@@ -66,13 +66,13 @@ Todos los endpoints autenticados del estudiante tienen límite por usuario (vent
 - Retención: `db/scripts/retention_manager.py` consolida el ledger de más de 365 días en un movimiento `consolidated` por usuario (el saldo no cambia), borra días de estudio de más de 365 días y rechazos de más de 90.
 
 ## Configuración
-- `APP_ENV` (o `ENV`): `dev` por defecto. Con `prod`/`production` el servicio no arranca sin `INTERNAL_API_KEYS` ni `PII_PSEUDONYM_SALT`.
+- `APP_ENV` (o `ENV`): `dev` por defecto. Con `prod`/`production` el servicio no arranca sin `PII_PSEUDONYM_SALT` ni credenciales inter-servicio (`KRONIAM_SERVICE_CLIENT_ID`/`SECRET` + introspección, o `INTERNAL_API_KEYS`).
 - `ADMIN_ADJUSTMENT_LIMIT`: límite absoluto por ajuste administrativo (por defecto `5000`).
 - `RANKING_CACHE_SECONDS` (30; `0` la desactiva).
 - `POINTS_PER_TIER` (5000), `STREAK_DEFAULT_TIMEZONE` (`UTC`, validada al arrancar), `STREAK_FREEZE_MAX` (2), `STREAK_FREEZE_EVERY_DAYS` (7), `STREAK_LOSS_NOTIFY_MIN` (3).
 - `METRICS_TOKEN` (vacío: `/metrics` abierto solo en la red interna).
 - `POINTS_DAILY_CAP_PER_ISSUER` (2000; `0` lo desactiva), `RATE_LIMIT_READS_PER_MINUTE` (120), `RATE_LIMIT_WRITES_PER_MINUTE` (20).
-- `NOTIFICATIONS_URL` (`http://notifications:8005`) y `HTTP_TIMEOUT_SECONDS` (5). Las notificaciones usan la entrada `gamification:…` de `INTERNAL_API_KEYS` si existe.
+- `NOTIFICATIONS_URL` (`http://notifications:8005`) y `HTTP_TIMEOUT_SECONDS` (5). Las notificaciones usan `svc-gamification` (`service.gamification`) o la entrada `gamification:…` de `INTERNAL_API_KEYS`.
 
 ## Métricas (`GET /metrics`, formato Prometheus)
 | Métrica | Etiquetas | Qué mide |

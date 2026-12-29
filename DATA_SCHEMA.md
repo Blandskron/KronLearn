@@ -30,13 +30,13 @@ Documentación canónica del modelo de datos de **KronLearn** (`kronlearn_db`), 
 | --- | --- |
 | `course_blueprints`, `curriculum_reviews`, `quick_training` | `backend/curriculum` |
 | `level_questions`, `user_level_progress` (estado `in_progress`/`passed`), `level_attempts` (historial de intentos), `user_course_completions` | `backend/learning-paths`. `course_levels` es único por `(course_id, order_index)`. Las rúbricas viven en el blueprint de curriculum (`rubrics` y `rubric_criteria` se retiraron en `0018`). Catálogo de instructores (`0019`): `catalog_courses` (borrador), `catalog_course_versions` (versiones publicadas e inmutables), `catalog_enrollments` (versión recibida y copia en `courses`) y `certificate_reviews` (revisión del instructor antes del certificado) |
-| `user_activity_progress` | `backend/activities` / progreso (el progreso por nivel vive en `user_level_progress`, learning-paths; `user_course_progress` y `ai_traces` se retiraron en `0016`) |
+| `user_activity_progress`, `user_flashcard_progress` | `backend/activities` / progreso granular y repaso espaciado SM-2 (el progreso por nivel vive en `user_level_progress`, learning-paths; `user_course_progress` y `ai_traces` se retiraron en `0016`) |
 | `evaluations`, `evaluation_appeals`, `peer_reviews`, `debate_prompts`, `debate_answers` | `backend/evaluation` |
 | `coaching_user_context`, `coaching_conversation_turns`, `coaching_interactions` | `backend/coaching` |
 | `challenges`, `challenge_duel_scores` | `backend/challenges` |
 | `user_points`, `points_transactions`, `user_streaks`, `user_study_days`, `user_badges`, `points_award_rejections` | `backend/gamification` (saldo, ledger, rachas, insignias, preferencia de visibilidad y rechazos por tope diario; única fuente de rangos) |
 | `notifications` | `backend/notifications`. Desde `0020`: `issuer` (servicio emisor), `idempotency_key` (única por emisor y destinatario) y `read_at` |
-| `certificates` | `backend/certificates` |
+| `certificates`, `certificate_credentials`, `certificate_audit_events` | `backend/certificates` (certificados emitidos, snapshots W3C VC 2.0 / SHA-256 y auditoría pseudonimizada) |
 
 ### Identidad Externa (KronIAM)
 - La autenticación, emisión de sesiones OIDC, recuperación de contraseñas, organizaciones y roles viven en **KronIAM** (`blandskron/kroniam:1.1.0`, almacén propio en el volumen `kroniam_data`).

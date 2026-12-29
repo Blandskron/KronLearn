@@ -1,7 +1,7 @@
 <kl-auth-layout>
   <section class="auth-card" aria-labelledby="login-heading">
     <h1 id="login-heading" class="auth-title">Inicia sesión en KronLearn</h1>
-    <p class="auth-subtitle">Accede con tu cuenta única mediante KronIAM.</p>
+    <p class="auth-subtitle">Continúa tu ruta de aprendizaje personalizada.</p>
 
     <div class="auth-form-stack">
       @if (formError()) {
@@ -10,18 +10,14 @@
         </div>
       }
 
-      <p class="auth-helper-text">
-        Usamos autenticación segura OpenID Connect (PKCE) gestionada por KronIAM.
-      </p>
-
       <kl-button
         variant="primary"
         [block]="true"
         [loading]="loading()"
         [disabled]="loading()"
-        (click)="loginWithKroniam()"
+        (click)="login()"
       >
-        Entrar con KronIAM
+        {{ loading() ? 'Abriendo acceso...' : 'Iniciar sesión' }}
       </kl-button>
 
       @if (canRegister()) {
@@ -29,9 +25,9 @@
           variant="secondary"
           [block]="true"
           [disabled]="loading()"
-          (click)="registerWithKroniam()"
+          (click)="register()"
         >
-          Crear cuenta en KronIAM
+          Crear cuenta gratis
         </kl-button>
       }
 

@@ -6,7 +6,7 @@ from typing import Any
 
 from kronlearn_shared.contracts import StudyEventContract, gamification_url, learning_paths_url, profile_url
 from kronlearn_shared.http import InternalServiceClient, ServiceResult
-from kronlearn_shared.security import resolve_internal_api_key
+from kronlearn_shared.security import aresolve_internal_auth
 
 from app.core.config import get_settings
 
@@ -65,11 +65,11 @@ class ServiceClients:
         Es idempotente por día local y lleva el instante del hecho, por lo que reintentar es seguro.
         """
         settings = get_settings()
-        api_key = resolve_internal_api_key(
+        svc_token, api_key = await aresolve_internal_auth(
             settings.INTERNAL_API_KEYS, SERVICE_NAME, legacy_token=settings.IA_ACTIVITIES_TOKEN
         )
-        if not api_key:
-            logger.warning("Evento de estudio omitido (actividad %s): sin INTERNAL_API_KEYS", activity_id)
+        if not svc_token and not api_key:
+            logger.warning("Evento de estudio omitido (actividad %s): sin credenciales internas", activity_id)
             return
         event = StudyEventContract(
             user_ref=user_ref, source="activity_completed", source_ref=activity_id, occurred_at=occurred_at
@@ -77,6 +77,7 @@ class ServiceClients:
         res = await cls._client().post_json(
             gamification_url(settings.GAMIFICATION_URL, "study_event"),
             event.model_dump(mode="json"),
+            token=svc_token,
             api_key=api_key,
             default={},
             retries=2,

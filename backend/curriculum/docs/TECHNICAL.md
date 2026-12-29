@@ -12,9 +12,9 @@
 | `GET` | `/api/v1/curriculum/courses/{course_id}` | KronIAM Bearer | Obtiene un `CourseBlueprint` propio por `course_id` |
 | `DELETE` | `/api/v1/curriculum/courses/{course_id}` | KronIAM Bearer | Elimina un `CourseBlueprint` propio por `course_id` (`204 No Content`) |
 | `GET` | `/api/v1/curriculum/reviews` | KronIAM Bearer | Lista revisiones pedagógicas (estudiantes ven solo las propias; revisores pueden filtrar por `level_id`/`user_ref`) |
-| `PATCH` | `/api/v1/curriculum/levels/{level_id}/approve` | KronIAM Bearer (`admin`, `instructor`, `reviewer`) | Revisión pedagógica asistida; si se aprueba, llama a `POST /api/v1/levels/internal/levels/{level_id}/approve` de learning-paths (`LevelApprovalContract`, con el revisor) usando la clave `curriculum:` |
-| `GET` | `/api/v1/curriculum/internal/privacy/export/{user_ref}` | `X-API-KEY` | Exportación DSAR interna de `course_blueprints` y `curriculum_reviews` |
-| `DELETE` | `/api/v1/curriculum/internal/privacy/erasure/{user_ref}` | `X-API-KEY` | Supresión DSAR interna de `course_blueprints` y `curriculum_reviews` |
+| `PATCH` | `/api/v1/curriculum/levels/{level_id}/approve` | KronIAM Bearer (`admin`, `instructor`, `reviewer`) | Revisión pedagógica asistida; si se aprueba, llama a `POST /api/v1/levels/internal/levels/{level_id}/approve` de learning-paths (`LevelApprovalContract`, con el revisor) usando `svc-curriculum` (`service.curriculum`) o respaldo `curriculum:` |
+| `GET` | `/api/v1/curriculum/internal/privacy/export/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` | Exportación DSAR interna de `course_blueprints` y `curriculum_reviews` |
+| `DELETE` | `/api/v1/curriculum/internal/privacy/erasure/{user_ref}` | KronIAM Bearer (`service.*`) o `X-API-KEY` | Supresión DSAR interna de `course_blueprints` y `curriculum_reviews` |
 | `GET` | `/api/v1/training/` | KronIAM Bearer | Lista prácticas rápidas activas y paginadas (`topic`, `limit`, `offset`, sin `correct_option`) |
 | `GET` | `/api/v1/training/random` | KronIAM Bearer | Práctica rápida aleatoria activa (opcionalmente filtrada por `topic`) |
 | `POST` | `/api/v1/training/` | KronIAM Bearer (`admin`, `instructor`, `reviewer`) | Crea ejercicio de práctica rápida |

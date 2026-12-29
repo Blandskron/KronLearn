@@ -1,0 +1,12 @@
+# Capacidades activas de KronIAM para KronLearn. No lleva secretos: se puede subir a Git.
+# El servidor SMTP se configura por variables de entorno (KRONIAM_SMTP_*); en local apunta a Mailpit.
+test_recipient = "admin@kronlearn.local"
+
+[email]
+enabled = true
+
+[signup]
+enabled = true
+
+[recovery]
+enabled = true

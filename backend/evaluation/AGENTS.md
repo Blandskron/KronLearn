@@ -24,4 +24,4 @@ Ejecuta el motor de evaluación por rúbricas dinámicas (`EvaluationAndAdaptati
 3. `POST /peer-review` persiste en `peer_reviews`, valida existencia (`404`) y bloquea auto-revisión (`403`).
 4. `POST /api/v1/evaluation/internal/questions/generate` solo acepta la identidad de `QUESTION_GENERATION_ALLOWED_SERVICES` (`levels`); sin modelo o al vencer el tiempo responde `source=fallback` sin preguntas (nunca plantillas). La ruta pública `generate-level` se retiró (`404`).
 5. `/api/v1/forum/*` requiere token Bearer de KronIAM (`401` sin credenciales), escapa comodines LIKE y protege moderación con RBAC.
-6. Los endpoints DSAR (`/internal/privacy/*`) exigen `X-API-KEY` y están bloqueados externamente en `nginx.conf`.
+6. Los endpoints DSAR (`/internal/privacy/*`) exigen cuenta de servicio KronIAM (`service.*`) o `X-API-KEY` y están bloqueados externamente en `nginx.conf`.

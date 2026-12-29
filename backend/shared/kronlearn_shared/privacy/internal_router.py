@@ -19,10 +19,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Path
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import Field
 
 from kronlearn_shared.contracts.base import KronLearnBaseModel
-from kronlearn_shared.security.api_key import APIKeyValidator
+from kronlearn_shared.security.api_key import verify_internal_caller
+from kronlearn_shared.security.kroniam import _bearer_scheme, kroniam_config_from_env
 
 logger = logging.getLogger("kronlearn.privacy")
 
@@ -43,19 +45,29 @@ def create_internal_privacy_router(
     export_user_data: Callable[[Any, str], dict[str, Any]],
     erase_user_data: Callable[[Any, str], dict[str, int]],
     internal_keys_provider: Callable[[], Iterable[str | None] | str | None],
+    kroniam_config_provider: Callable[[], dict[str, str | None] | None] | None = None,
     tags: list[str] | None = None,
 ) -> APIRouter:
     """Crea el router interno de privacidad de ``service``.
 
     ``export_user_data(db, user_ref)`` devuelve un dict serializable sin identidades de terceros.
     ``erase_user_data(db, user_ref)`` borra sin hacer commit y devuelve ``{tabla: filas_borradas}``.
-    ``internal_keys_provider`` se evalúa en cada petición, así la rotación de claves no exige reiniciar.
+    Acepta tanto cuentas de servicio/agente de KronIAM (``Authorization: Bearer``) como ``X-API-KEY``.
     """
 
     router = APIRouter(prefix="/internal/privacy", tags=tags or [f"{service}-privacy"])
+    cfg_provider = kroniam_config_provider or kroniam_config_from_env
 
-    def _caller(x_api_key: str | None = Header(default=None, alias="X-API-KEY")) -> str:
-        return APIKeyValidator(internal_keys_provider()).verify_service(x_api_key)
+    def _caller(
+        credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+        x_api_key: str | None = Header(default=None, alias="X-API-KEY"),
+    ) -> str:
+        return verify_internal_caller(
+            x_api_key=x_api_key,
+            credentials=credentials,
+            valid_keys=internal_keys_provider(),
+            kroniam_config=cfg_provider(),
+        )
 
     user_ref_path = Path(..., min_length=1, max_length=MAX_USER_REF_LENGTH)
 

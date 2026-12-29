@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     KRONIAM_RESOURCE: str = "http://localhost:4200"
     KRONIAM_API_CLIENT_ID: str = ""
     KRONIAM_API_CLIENT_SECRET: str = ""
+    KRONIAM_SERVICE_CLIENT_ID: str = ""
+    KRONIAM_SERVICE_CLIENT_SECRET: str = ""
     KRONIAM_ALLOWED_ORGANIZATIONS: str = ""
     KRONIAM_ADMIN_SUBS: str = ""
     INTERNAL_API_KEYS: str = ""
@@ -78,14 +80,24 @@ class Settings(BaseSettings):
             raise ValueError(f"STREAK_DEFAULT_TIMEZONE no es una zona IANA válida: {value!r}") from exc
         return value
 
+    @property
+    def has_kroniam_service_auth(self) -> bool:
+        return bool(
+            self.KRONIAM_SERVER_URL.strip()
+            and self.KRONIAM_API_CLIENT_ID.strip()
+            and self.KRONIAM_API_CLIENT_SECRET.strip()
+            and self.KRONIAM_SERVICE_CLIENT_ID.strip()
+            and self.KRONIAM_SERVICE_CLIENT_SECRET.strip()
+        )
+
     @model_validator(mode="after")
     def _require_secrets_in_production(self) -> "Settings":
         """Falla al arrancar en producción si faltan secretos sin los cuales el servicio opera degradado en silencio."""
         if not self.is_production:
             return self
         missing = []
-        if not self.internal_api_keys:
-            missing.append("INTERNAL_API_KEYS")
+        if not self.internal_api_keys and not self.has_kroniam_service_auth:
+            missing.append("INTERNAL_API_KEYS (o KRONIAM_SERVICE_CLIENT_ID/SECRET)")
         if not self.PII_PSEUDONYM_SALT.strip():
             missing.append("PII_PSEUDONYM_SALT")
         if missing:

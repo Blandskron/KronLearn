@@ -161,7 +161,7 @@ export class KroniamService {
     }
     const resp = await fetch(`${resolvedIssuer}/.well-known/openid-configuration`);
     if (!resp.ok) {
-      throw new Error('No se pudo cargar la configuración OpenID Connect de KronIAM.');
+      throw new Error('No se pudo cargar la configuración de acceso.');
     }
     const data = (await resp.json()) as OidcMetadata;
     this.metadataCache = { issuer: resolvedIssuer, data };
@@ -187,7 +187,7 @@ export class KroniamService {
 
     const cfg = await this.loadConfig();
     if (!cfg.clientId) {
-      throw new Error('Falta configurar KRONIAM_FRONTEND_CLIENT_ID en kroniam-config.json.');
+      throw new Error('No se pudo iniciar la autenticación: falta configurar el acceso de la aplicación.');
     }
     const meta = await this.loadMetadata(cfg.issuer);
 
@@ -252,7 +252,7 @@ export class KroniamService {
 
     // RFC 9207: verificar siempre iss, incluso ante respuestas con error.
     if (params.get('iss') !== meta.issuer) {
-      throw new Error('El emisor (iss) de la respuesta no coincide con KronIAM.');
+      throw new Error('El emisor de la respuesta de acceso no coincide.');
     }
 
     const oauthError = params.get('error');
@@ -297,7 +297,7 @@ export class KroniamService {
     // Validamos claims críticos del ID Token; la autorización real se comprueba en el backend por introspección.
     const claims = decodeJwtPayload<IdTokenClaims>(tokens.id_token);
     if (claims.iss && claims.iss.replace(/\/+$/, '') !== meta.issuer.replace(/\/+$/, '')) {
-      throw new Error('El emisor del ID Token no coincide con KronIAM.');
+      throw new Error('El emisor del token de identidad no coincide.');
     }
     if (!audienceIncludes(claims.aud, cfg.clientId)) {
       throw new Error('La audiencia del ID Token no coincide con este cliente.');

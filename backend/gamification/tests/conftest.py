@@ -22,6 +22,11 @@ def bearer(sub: str, groups: tuple[str, ...] = ("user",)) -> dict[str, str]:
     return _KRONIAM.bearer_headers(make_token(sub, groups))
 
 
+def service_bearer(service_name: str, *, subject_type: str = "service") -> dict[str, str]:
+    token = _KRONIAM.issue_service_token(service_name, subject_type=subject_type)
+    return _KRONIAM.bearer_headers(token)
+
+
 INTERNAL_HEADERS = {"X-API-KEY": INTERNAL_KEY}
 
 

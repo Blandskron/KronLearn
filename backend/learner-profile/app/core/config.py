@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     KRONIAM_RESOURCE: str = "http://localhost:4200"
     KRONIAM_API_CLIENT_ID: str = ""
     KRONIAM_API_CLIENT_SECRET: str = ""
+    KRONIAM_SERVICE_CLIENT_ID: str = ""
+    KRONIAM_SERVICE_CLIENT_SECRET: str = ""
     KRONIAM_ALLOWED_ORGANIZATIONS: str = ""
     KRONIAM_ADMIN_SUBS: str = ""
     CORS_ALLOW_ORIGINS: str = "http://localhost:4200"
@@ -83,15 +85,25 @@ class Settings(BaseSettings):
     def erasure_retry_services(self) -> frozenset[str]:
         return self._split(self.ERASURE_RETRY_ALLOWED_SERVICES)
 
+    @property
+    def has_kroniam_service_auth(self) -> bool:
+        return bool(
+            self.KRONIAM_SERVER_URL.strip()
+            and self.KRONIAM_API_CLIENT_ID.strip()
+            and self.KRONIAM_API_CLIENT_SECRET.strip()
+            and self.KRONIAM_SERVICE_CLIENT_ID.strip()
+            and self.KRONIAM_SERVICE_CLIENT_SECRET.strip()
+        )
+
     @model_validator(mode="after")
     def _require_secrets_in_production(self) -> "Settings":
         if not self.is_production:
             return self
         missing = [
-            name
-            for name in ("INTERNAL_API_KEYS", "PII_ENCRYPTION_KEY", "PII_PSEUDONYM_SALT")
-            if not getattr(self, name).strip()
+            name for name in ("PII_ENCRYPTION_KEY", "PII_PSEUDONYM_SALT") if not getattr(self, name).strip()
         ]
+        if not self.INTERNAL_API_KEYS.strip() and not self.has_kroniam_service_auth:
+            missing.insert(0, "INTERNAL_API_KEYS (o KRONIAM_SERVICE_CLIENT_ID/SECRET)")
         if missing:
             raise ValueError(f"En producción faltan variables obligatorias: {', '.join(missing)}")
         return self

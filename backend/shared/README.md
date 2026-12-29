@@ -1,6 +1,6 @@
 # `kronlearn-shared`
 
-Paquete Python compartido (`kronlearn_shared`) que provee los **contratos estructurados**, la **seguridad estándar** (introspección KronIAM RFC 7662, `X-API-KEY` y simulador en memoria `KronIAMMock` para pruebas), la **observabilidad** (`/health`, `/ready`, `X-Trace-ID`, logging JSON) y el **orquestador extensible** para todos los microservicios de **KronLearn**.
+Paquete Python compartido (`kronlearn_shared`) que provee los **contratos estructurados**, la **seguridad estándar** (introspección KronIAM RFC 7662, cuentas de servicio/agente OAuth 2.0 `client_credentials` con `ServiceTokenProvider` y `verify_internal_caller`, respaldo `X-API-KEY` y simulador en memoria `KronIAMMock` para pruebas), la **observabilidad** (`/health`, `/ready`, `X-Trace-ID`, logging JSON) y el **orquestador extensible** para todos los microservicios de **KronLearn**.
 
 ## Estructura
 
@@ -12,7 +12,7 @@ kronlearn-shared/
 │   └── TECHNICAL.md
 ├── kronlearn_shared/
 │   ├── contracts/         # Esquemas Pydantic v2 compartidos (incluye gamification.py)
-│   ├── security/          # KronIAM RFC 7662, APIKeyValidator (hmac.compare_digest) y KronIAMMock (testing.py)
+│   ├── security/          # KronIAM RFC 7662 + ServiceTokenProvider, verify_internal_caller / APIKeyValidator y KronIAMMock (testing.py)
 │   ├── observability/     # /health, /ready, CorrelationIdMiddleware, JSON logging, ErrorResponse
 │   ├── orchestration/     # AgentOrchestrator y validadores pedagógicos
 │   └── cors.py            # build_cors_config seguro
@@ -44,5 +44,5 @@ get_current_user = create_kroniam_dependency(
 ## Pruebas
 
 ```bash
-python -m pytest backend/shared/tests -v
+PYTHONPATH="backend/shared;db" python -m pytest backend/shared/tests -v
 ```

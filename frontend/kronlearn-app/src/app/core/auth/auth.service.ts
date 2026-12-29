@@ -80,13 +80,13 @@ export class AuthService {
         if (logoutUrl) {
           this.redirectExternal(logoutUrl);
         } else {
-          void this.router.navigateByUrl('/login');
+          void this.router.navigateByUrl('/');
         }
         return { message: 'Sesión cerrada.' };
       }),
       catchError(() => {
         this.clearSession();
-        void this.router.navigateByUrl('/login');
+        void this.router.navigateByUrl('/');
         return of({ message: 'Sesión cerrada localmente.' });
       }),
       shareReplay(1)

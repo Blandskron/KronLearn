@@ -13,10 +13,10 @@ import { KlAuthLayoutComponent, KlButtonComponent } from '../../../design-system
       <section class="kl-reset-card" aria-labelledby="forgot-heading">
         <h1 id="forgot-heading" class="kl-reset-title">Recuperar contraseña</h1>
         <p class="kl-reset-subtitle">
-          Tu contraseña se gestiona de forma segura en KronIAM. Abre el acceso de KronIAM y elige la opción de recuperación.
+          Te ayudaremos a restablecer tu acceso mediante un enlace enviado a tu correo electrónico.
         </p>
         <div class="kl-reset-actions">
-          <kl-button variant="primary" [block]="true" (click)="openKroniam()">Ir a KronIAM</kl-button>
+          <kl-button variant="primary" [block]="true" (click)="startRecovery()">Recuperar acceso</kl-button>
           <a routerLink="/login" class="kl-reset-link">Volver al inicio de sesión</a>
         </div>
       </section>
@@ -42,7 +42,7 @@ import { KlAuthLayoutComponent, KlButtonComponent } from '../../../design-system
 export class ForgotPasswordPage {
   private readonly authService = inject(AuthService);
 
-  openKroniam(): void {
+  startRecovery(): void {
     void this.authService.loginWithKroniam('/dashboard');
   }
 }

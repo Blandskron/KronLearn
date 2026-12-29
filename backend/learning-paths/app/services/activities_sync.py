@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.core.metrics import ACTIVITY_SYNCS
 from app.models.level import Course
 from app.repositories.levels_repo import LevelsRepository
-from app.services.common import http_client, internal_api_key
+from app.services.common import http_client, internal_auth
 
 logger = logging.getLogger(__name__)
 
@@ -141,17 +141,19 @@ class ActivitiesSync:
             course.sync_status = SYNC_SYNCED
             db.commit()
             return True
-        api_key = internal_api_key(settings)
-        ok = bool(settings.ACTIVITIES_URL and api_key)
+        svc_token, api_key = await internal_auth(settings)
+        ok = bool(settings.ACTIVITIES_URL and (svc_token or api_key))
         if not ok:
-            logger.warning("Sincronización con activities omitida: falta ACTIVITIES_URL o la clave levels:")
+            logger.warning("Sincronización con activities omitida: falta ACTIVITIES_URL o credenciales internas")
         if ok:
             base = settings.ACTIVITIES_URL.rstrip("/")
             batches = [("/api/v1/activities/batch", payload["activities"])]
             if payload.get("glossary"):
                 batches.append(("/api/v1/glossary/batch", payload["glossary"]))
             for path, body in batches:
-                res = await http_client.post_json(base + path, payload=body, api_key=api_key, default={}, retries=2)
+                res = await http_client.post_json(
+                    base + path, payload=body, token=svc_token, api_key=api_key, default={}, retries=2
+                )
                 if not res.ok:
                     logger.warning("Sincronización %s del curso %s falló: %s", path, course.id, res.error)
                     ok = False

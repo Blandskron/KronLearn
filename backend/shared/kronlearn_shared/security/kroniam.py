@@ -16,8 +16,10 @@ Reglas del contrato de KronIAM:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -50,20 +52,86 @@ class AuthUser(BaseModel):
         user_roles = {s.strip().lower() for s in self.scopes if isinstance(s, str) and s.strip()}
         return bool(user_roles & normalized_allowed)
 
+    @property
+    def is_machine_subject(self) -> bool:
+        """Indica si el token pertenece a una cuenta de servicio o agente (no a una persona)."""
+        return self.subject_type.strip().lower() in SERVICE_SUBJECT_TYPES
+
+
 # Tope del contrato de KronIAM (60 s como máximo).
 MAX_INTROSPECTION_CACHE_SECONDS = 60.0
 DEFAULT_HTTP_TIMEOUT_SECONDS = 10.0
+# Tipos de sujeto no humanos según el contrato de KronIAM 1.1.0 (ADR-27).
+SERVICE_SUBJECT_TYPES = frozenset({"service", "agent"})
+# Prefijo canónico de roles de identidad de servicio en kroniam/app.toml (ej. service.levels, service.ops).
+SERVICE_ROLE_PREFIX = "service."
+SERVICE_TOKEN_SAFETY_MARGIN_SECONDS = 30.0
+_SERVICE_NAME_MAX_LEN = 64
 
 _cache_lock = threading.Lock()
 _discovery_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _introspection_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_service_token_cache: dict[str, tuple[float, str]] = {}
 
 
 def clear_kroniam_caches() -> None:
-    """Limpia las cachés en memoria de descubrimiento e introspección (útil en tests)."""
+    """Limpia las cachés en memoria de descubrimiento, introspección y tokens de servicio (útil en tests)."""
     with _cache_lock:
         _discovery_cache.clear()
         _introspection_cache.clear()
+        _service_token_cache.clear()
+
+
+def kroniam_config_from_env() -> dict[str, str | None]:
+    """Lee la configuración estándar de introspección KronIAM desde variables de entorno."""
+    issuer = os.getenv("KRONIAM_ISSUER", "").strip()
+    resource = os.getenv("KRONIAM_RESOURCE", "").strip()
+    return {
+        "server_url": os.getenv("KRONIAM_SERVER_URL", "").strip(),
+        "client_id": os.getenv("KRONIAM_API_CLIENT_ID", "").strip(),
+        "client_secret": os.getenv("KRONIAM_API_CLIENT_SECRET", "").strip(),
+        "resource": resource or None,
+        "issuer": issuer or None,
+        "allowed_organizations": os.getenv("KRONIAM_ALLOWED_ORGANIZATIONS", "").strip(),
+        "admin_subs": os.getenv("KRONIAM_ADMIN_SUBS", "").strip(),
+    }
+
+
+def is_kroniam_introspection_configured(cfg: dict[str, str | None] | None) -> bool:
+    """Indica si existen credenciales completas para introspectar tokens contra KronIAM."""
+    if not cfg:
+        return False
+    return bool(
+        str(cfg.get("server_url") or "").strip()
+        and str(cfg.get("client_id") or "").strip()
+        and str(cfg.get("client_secret") or "").strip()
+    )
+
+
+def extract_service_identity(user: AuthUser) -> str | None:
+    """Extrae el nombre de servicio de un token ``service``/``agent`` mediante su rol ``service.<nombre>``.
+
+    Exige mínimo privilegio: exactamente un rol con prefijo ``service.``; si faltan o hay varios
+    distintos, devuelve ``None`` para que el receptor rechace con ``403``.
+    """
+    if not user.is_machine_subject:
+        return None
+    identities: set[str] = set()
+    for raw_role in user.scopes:
+        if not isinstance(raw_role, str):
+            continue
+        cleaned = raw_role.strip().lower()
+        if not cleaned.startswith(SERVICE_ROLE_PREFIX):
+            continue
+        name = cleaned[len(SERVICE_ROLE_PREFIX) :]
+        if not name or len(name) > _SERVICE_NAME_MAX_LEN:
+            continue
+        if not all(ch.isalnum() or ch in "-_" for ch in name):
+            continue
+        identities.add(name)
+    if len(identities) != 1:
+        return None
+    return next(iter(identities))
 
 
 def _parse_csv_set(raw: Iterable[str] | str | None) -> frozenset[str]:
@@ -80,18 +148,16 @@ def _normalize_resource(resource: str | None) -> str | None:
     return cleaned.lower() if cleaned else None
 
 
-def _get_introspection_endpoint(
+def _get_oidc_metadata(
     server_url: str,
     timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
-) -> str:
+) -> dict[str, Any]:
     normalized = server_url.strip().rstrip("/")
     now = time.time()
     with _cache_lock:
         cached = _discovery_cache.get(normalized)
         if cached and cached[0] > now:
-            endpoint = cached[1].get("introspection_endpoint")
-            if isinstance(endpoint, str) and endpoint.strip():
-                return endpoint
+            return cached[1]
 
     discovery_url = f"{normalized}/.well-known/openid-configuration"
     try:
@@ -105,17 +171,149 @@ def _get_introspection_endpoint(
             detail="Servicio de autenticación KronIAM no disponible",
         ) from exc
 
+    # Cacheamos el descubrimiento 5 minutos para no repetir la consulta en cada arranque.
+    with _cache_lock:
+        _discovery_cache[normalized] = (now + 300.0, metadata)
+    return metadata
+
+
+def _get_introspection_endpoint(
+    server_url: str,
+    timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+) -> str:
+    metadata = _get_oidc_metadata(server_url, timeout=timeout)
     endpoint = metadata.get("introspection_endpoint")
     if not isinstance(endpoint, str) or not endpoint.strip():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Metadatos OIDC de KronIAM sin introspection_endpoint",
         )
-
-    # Cacheamos el descubrimiento 5 minutos para no repetir la consulta en cada arranque.
-    with _cache_lock:
-        _discovery_cache[normalized] = (now + 300.0, metadata)
     return endpoint.strip()
+
+
+def _get_token_endpoint(
+    server_url: str,
+    timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+) -> str:
+    metadata = _get_oidc_metadata(server_url, timeout=timeout)
+    endpoint = metadata.get("token_endpoint")
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Metadatos OIDC de KronIAM sin token_endpoint",
+        )
+    return endpoint.strip()
+
+
+class ServiceTokenProvider:
+    """Obtiene y cachea tokens OAuth 2.0 ``client_credentials`` de una cuenta de servicio en KronIAM 1.1.0.
+
+    Contrato de KronIAM (ADR-27):
+    - ``resource`` es obligatorio y fija la audiencia del token emitido.
+    - Los tokens duran ~10 minutos sin refresh token; al acercarse su expiración se pide uno nuevo.
+    - La caché incluye la huella SHA-256 del secreto para reflejar rotaciones sin reiniciar el proceso.
+    """
+
+    def __init__(
+        self,
+        *,
+        server_url_provider: Callable[[], str],
+        client_id_provider: Callable[[], str],
+        client_secret_provider: Callable[[], str],
+        resource_provider: Callable[[], str],
+        timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+        safety_margin_seconds: float = SERVICE_TOKEN_SAFETY_MARGIN_SECONDS,
+    ) -> None:
+        self._server_url_provider = server_url_provider
+        self._client_id_provider = client_id_provider
+        self._client_secret_provider = client_secret_provider
+        self._resource_provider = resource_provider
+        self._timeout = timeout
+        self._safety_margin = max(0.0, safety_margin_seconds)
+
+    @classmethod
+    def from_env(cls, *, prefix: str = "KRONIAM_SERVICE") -> ServiceTokenProvider:
+        """Crea un proveedor que lee ``<prefix>_CLIENT_ID`` / ``<prefix>_CLIENT_SECRET`` en cada consulta."""
+        clean_prefix = prefix.strip().rstrip("_")
+        return cls(
+            server_url_provider=lambda: os.getenv("KRONIAM_SERVER_URL", "").strip(),
+            client_id_provider=lambda: os.getenv(f"{clean_prefix}_CLIENT_ID", "").strip(),
+            client_secret_provider=lambda: os.getenv(f"{clean_prefix}_CLIENT_SECRET", "").strip(),
+            resource_provider=lambda: os.getenv("KRONIAM_RESOURCE", "").strip(),
+        )
+
+    def _resolved(self) -> tuple[str, str, str, str]:
+        return (
+            self._server_url_provider().strip().rstrip("/"),
+            self._client_id_provider().strip(),
+            self._client_secret_provider().strip(),
+            self._resource_provider().strip(),
+        )
+
+    def is_configured(self) -> bool:
+        server_url, client_id, client_secret, resource = self._resolved()
+        return bool(server_url and client_id and client_secret and resource)
+
+    @staticmethod
+    def _token_cache_key(server_url: str, client_id: str, client_secret: str, resource: str) -> str:
+        secret_fp = hashlib.sha256(client_secret.encode("utf-8")).hexdigest()[:16]
+        return f"{server_url}|{client_id}|{resource}|{secret_fp}"
+
+    def get_token(self, *, raise_on_error: bool = False) -> str | None:
+        """Devuelve un token opaco vigente de servicio o ``None`` si no está configurado (o falla)."""
+        server_url, client_id, client_secret, resource = self._resolved()
+        if not (server_url and client_id and client_secret and resource):
+            return None
+
+        key = self._token_cache_key(server_url, client_id, client_secret, resource)
+        now = time.time()
+        with _cache_lock:
+            cached = _service_token_cache.get(key)
+            if cached and cached[0] > now:
+                return cached[1]
+
+        try:
+            endpoint = _get_token_endpoint(server_url, timeout=self._timeout)
+            response = httpx.post(
+                endpoint,
+                data={"grant_type": "client_credentials", "resource": resource},
+                auth=(client_id, client_secret),
+                timeout=self._timeout,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (HTTPException, httpx.HTTPError, ValueError) as exc:
+            logger.warning(
+                "Error obteniendo token client_credentials para cliente %s en %s: %s",
+                client_id,
+                server_url,
+                exc,
+            )
+            if raise_on_error:
+                raise RuntimeError("No se pudo obtener token de servicio en KronIAM") from exc
+            return None
+
+        token = str(payload.get("access_token") or "").strip() if isinstance(payload, dict) else ""
+        if not token:
+            logger.warning("Respuesta client_credentials de KronIAM sin access_token para cliente %s", client_id)
+            if raise_on_error:
+                raise RuntimeError("Respuesta de KronIAM sin access_token")
+            return None
+
+        raw_expires = payload.get("expires_in", 600)
+        try:
+            expires_in = max(0.0, float(raw_expires))
+        except (TypeError, ValueError):
+            expires_in = 600.0
+        usable_ttl = max(0.0, min(expires_in - self._safety_margin, expires_in * 0.9))
+        if usable_ttl > 0.0:
+            with _cache_lock:
+                _service_token_cache[key] = (time.time() + usable_ttl, token)
+        return token
+
+    async def aget_token(self, *, raise_on_error: bool = False) -> str | None:
+        """Versión asíncrona sin bloquear el event loop."""
+        return await asyncio.to_thread(self.get_token, raise_on_error=raise_on_error)
 
 
 def _cache_key(server_url: str, client_id: str, token: str) -> str:
